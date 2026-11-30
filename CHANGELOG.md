@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 3.1.0 - 2026-11-30
+
+### Upgrading from 3.0
+
+- The command-line tool is now `cobo` instead of `runcobo`. Replace `runcobo
+  routes` with `cobo routes` in scripts; `make build` and `make install` now
+  produce `bin/cobo`. The `routes` output is a table with method, path and
+  action columns.
+- Runcobo now installs from public repositories only. Remove any SSH access
+  that was configured only for request-validation or crsql.
+
+### Commands
+
+- Add `cobo dev`, `cobo db`, `cobo generate` and `cobo crsql` for development
+  servers, databases, migrations and typed query generation.
+- Manage migrations with the bundled dbmate, including `staging` and
+  `production` targets for `cobo db migrate`, `db status` and `db wait`.
+- Load application routes from `src/app.cr` or a custom entry and render them
+  as a table with color control.
 
 ### Request handling
 
@@ -9,6 +27,13 @@
   are logged once, and can be rendered in an application-specific format.
 - Remove request-owned upload files after the whole handler chain, including
   requests that a middleware ends before an action runs.
+
+### Dependencies
+
+- Require request-validation `~> 1.0` from the public
+  `shootingfly/request-validation` repository.
+- Generate queries with crsql `~> 1.0` from the public
+  `shootingfly/sqlc-gen-crystal` repository.
 
 ## 3.0.0 - 2026-11-21
 
