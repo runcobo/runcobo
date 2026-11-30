@@ -214,3 +214,70 @@ describe "unhandled errors over HTTP" do
     end
   end
 end
+
+class LifecycleEarlyRejectHandler
+  include HTTP::Handler
+
+  def call(context)
+    context.response.status_code = 401
+    context.response.print("denied")
+  end
+end
+
+private def raw_post(size : Int32, chunked : Bool) : HTTP::Request
+  body = "x" * size
+  raw = String.build do |io|
+    io << "POST /files HTTP/1.1\r\nHost: example\r\n"
+    if chunked
+      io << "Transfer-Encoding: chunked\r\n\r\n" << size.to_s(16) << "\r\n" << body << "\r\n0\r\n\r\n"
+    else
+      io << "Content-Length: " << size << "\r\n\r\n" << body
+    end
+  end
+  HTTP::Request.from_io(IO::Memory.new(raw)).as(HTTP::Request)
+end
+
+describe "unread request bodies" do
+  it "are consumed after an early response so the connection stays usable" do
+    [false, true].each do |chunked|
+      request = raw_post(100_000, chunked)
+      context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
+      HTTP::Server.build_middleware([Runcobo::RequestTracker.new, LifecycleEarlyRejectHandler.new] of HTTP::Handler).call(context)
+      request.body.not_nil!.read(Bytes.new(1)).should eq(0)
+      context.response.headers["Connection"]?.should be_nil
+    end
+  end
+
+  it "close the connection when more than the limit remains" do
+    [false, true].each do |chunked|
+      request = raw_post(Runcobo::RequestTracker::UNREAD_BODY_LIMIT + 10_000, chunked)
+      context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
+      HTTP::Server.build_middleware([Runcobo::RequestTracker.new, LifecycleEarlyRejectHandler.new] of HTTP::Handler).call(context)
+      context.response.headers["Connection"].should eq("close")
+    end
+  end
+
+  it "let a client that sends the whole body first read the early response" do
+    server = Runcobo::Server.new([LifecycleEarlyRejectHandler.new] of HTTP::Handler)
+    server.host = "127.0.0.1"
+    server.port = 0
+    done = Channel(Nil).new(1)
+    spawn do
+      server.listen
+      done.send(nil)
+    end
+    until server.instance.listening?
+      Fiber.yield
+    end
+    address = server.instance.addresses.first.as(Socket::IPAddress)
+    client = HTTP::Client.new(address.address, address.port)
+    3.times do
+      response = client.post("/files", body: IO::Memory.new("x" * 200_000))
+      response.status_code.should eq(401)
+      response.body.should eq("denied")
+    end
+    client.close
+    server.close
+    done.receive
+  end
+end
