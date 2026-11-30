@@ -85,6 +85,7 @@ module Runcobo
     def self.default_handlers : Array(HTTP::Handler)
       handlers = [] of HTTP::Handler
       handlers << Runcobo::LogHandler.new unless ENV["SKIP_LOG"]? == "true"
+      handlers << Runcobo::ErrorHandler.new
       handlers << Runcobo::RouteHandler.new
       handlers << Runcobo::RouteNotFoundHandler.new
       handlers
