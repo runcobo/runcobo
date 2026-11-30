@@ -1,3 +1,5 @@
+require "./dbmate"
+
 module Runcobo::Tasks
   class Migrations
     TABLE = "schema_migrations"
@@ -63,22 +65,15 @@ module Runcobo::Tasks
         url = "#{url}#{separator}sslmode=#{mode}"
       end
       environment["DATABASE_URL"] = url
-      dbmate = if executable = Process.executable_path
-                 Process.find_executable(File.join(File.dirname(executable), "runcobo-dbmate"))
-               end
-      begin
-        args = ["--env-file", "/dev/null", "--migrations-table", TABLE, "--no-dump-schema"]
-        args.concat(["--migrations-dir", directory.to_s]) if directory
-        args << "--migration-lock" if operation.in?("migrate", "rollback")
-        args.concat(options.global_args)
-        args << operation
-        args << "--strict" unless operation == "wait"
-        args.concat(options.command_args)
-        @database.runner.run(dbmate || "dbmate", args, chdir: settings.root, env: environment, check: operation != "status")
-      rescue error : IO::Error
-        raise error if dbmate || Process.find_executable("dbmate", path: environment["PATH"]?, pwd: settings.root)
-        raise ArgumentError.new("dbmate was not found. Run make install or install dbmate 2.38.2 or later on PATH")
-      end
+      dbmate = Dbmate.new(settings.root, @database.runner, environment["PATH"]?).executable
+      args = ["--env-file", "/dev/null", "--migrations-table", TABLE, "--no-dump-schema"]
+      args.concat(["--migrations-dir", directory.to_s]) if directory
+      args << "--migration-lock" if operation.in?("migrate", "rollback")
+      args.concat(options.global_args)
+      args << operation
+      args << "--strict" unless operation == "wait"
+      args.concat(options.command_args)
+      @database.runner.run(dbmate, args, chdir: settings.root, env: environment, check: operation != "status")
     end
   end
 end

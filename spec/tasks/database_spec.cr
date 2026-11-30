@@ -82,11 +82,13 @@ describe Runcobo::Tasks::Database do
       end
       settings = TaskSpec.settings(root)
       database = Runcobo::Tasks::Database.new(settings, runner)
-      database.migrate("test")
-      database.rollback("test")
+      dbmate = TaskSpec.with_dbmate_on_path(root) do
+        database.migrate("test")
+        database.rollback("test")
+      end
       runner.calls.map { |call| call[:args][-2] }.should eq(%w(migrate rollback))
       runner.calls.each do |call|
-        call[:command].should eq("dbmate")
+        call[:command].should eq(dbmate)
         call[:args].should contain("--migration-lock")
         call[:args].should contain("--no-dump-schema")
         call[:args].should contain("--strict")

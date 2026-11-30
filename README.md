@@ -1019,18 +1019,13 @@ live under `.local/`; add `/.local/`, `/bin/` and `/db/schema.snapshot.sql` to t
 application's ignore file. PostgreSQL server and client programs must be on the
 command search path. An existing cluster requires the matching ownership marker.
 
-`make install` installs `cobo` and the pinned dbmate binary side by side.
-Installing Runcobo as a dependency with `shards install` also puts
-`runcobo-dbmate` in the application's `bin/` directory. The installer downloads
-[dbmate 2.38.2](https://github.com/amacneil/dbmate/releases/tag/v2.38.2) on
-supported macOS and Linux architectures and verifies its checksum. It needs
-`curl` and either `sha256sum` or `shasum`.
-
-`cobo` looks for `runcobo-dbmate` beside its own executable, then for `dbmate`
-on the command search path. If you only need the framework library, use
-`shards install --skip-postinstall --skip-executables` to skip downloading
-and copying dependency tools. If you build `cobo` yourself, keep its output in
-the application's `bin/` directory or provide dbmate 2.38.2 or later on the
+Installing Runcobo as a dependency downloads no tools. `cobo` looks for
+`runcobo-dbmate` beside its own executable (installed by `make install`), then
+for `dbmate` on the command search path. If neither exists, the first database
+command downloads [dbmate 2.38.2](https://github.com/amacneil/dbmate/releases/tag/v2.38.2)
+into `.local/runcobo/dbmate/` and verifies its checksum; later commands reuse it.
+The download supports macOS and Linux and needs `curl` and either `sha256sum`
+or `shasum`. Without network access, install dbmate 2.38.2 or later on the
 command search path.
 
 ```sh
