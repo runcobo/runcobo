@@ -10,7 +10,7 @@
 Runcobo is a general purpose framework built on Crystal.
 
 Runcobo 3.0 uses request-validation contracts for typed request inputs. It is a
-breaking change from 2.x; see the migration notes below. Version `3.1.0` depends
+breaking change from 2.x; see the migration notes below. Version `3.1.1` depends
 on the tagged jbuilder `1.1.0` and request-validation `1.0` releases.
 
 ### Commands
