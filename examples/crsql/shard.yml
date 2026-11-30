@@ -13,8 +13,8 @@ dependencies:
 
 development_dependencies:
   crsql:
-    git: git@github.com:shootingfly/crsql.git
-    commit: 21a76cdadc3bdeff7315de39414f956de8f23002
+    github: shootingfly/sqlc-gen-crystal
+    version: ~> 1.0.0
 
 targets:
   server:

@@ -53,17 +53,9 @@ jobs:
           path: .request-validation
           ssh-key: ${{ secrets.REQUEST_VALIDATION_SSH_KEY }}
           persist-credentials: false
-      - name: Check out private crsql generator
-        uses: actions/checkout@v7
-        with:
-          repository: shootingfly/crsql
-          ref: b942f51a76cd4b48f1ffc058fe5d0d6df2cad63c
-          path: .crsql
-          ssh-key: ${{ secrets.CRSQL_SSH_KEY }}
-          persist-credentials: false
       - name: Use checked-out dependency
         run: |
-          printf 'dependencies:\n  request_validation:\n    path: "%s/.request-validation"\n  crsql:\n    path: "%s/.crsql"\n' "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/runcobo-shard.override.yml"
+          printf 'dependencies:\n  request_validation:\n    path: "%s/.request-validation"\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/runcobo-shard.override.yml"
       - uses: crystal-lang/install-crystal@v1
         with:
           crystal: ${{ matrix.crystal }}

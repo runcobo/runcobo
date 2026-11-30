@@ -31,5 +31,5 @@ development_dependencies:
     github: will/crystal-pg
     version: ~> 0.31.0
   crsql:
-    git: git@github.com:shootingfly/crsql.git
-    commit: b942f51a76cd4b48f1ffc058fe5d0d6df2cad63c
+    github: shootingfly/sqlc-gen-crystal
+    version: ~> 1.0.0
