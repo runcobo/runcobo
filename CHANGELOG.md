@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.2 - 2026-11-30
+
+### Fixes
+
+- Percent-decode route parameters after matching the raw path. For example,
+  `/users/%E5%BC%A0%E4%B8%89` now gives `张三`, and an encoded `%2F` stays
+  inside its parameter. Applications that decoded route parameters themselves
+  should remove that step to avoid decoding twice.
+- Ignore multipart parts with an empty filename and an empty body in `upload`
+  and `uploads`. Browsers send these for file inputs with no selection, so a
+  required upload now reports `missing`, and an unselected input beside a real
+  file is no longer a duplicate.
+
 ## 3.1.1 - 2026-11-30
 
 ### Fixes
