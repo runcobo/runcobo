@@ -1,4 +1,5 @@
 require "http/server/handler"
+require "uri"
 
 module Runcobo
   class RouteHandler
@@ -8,7 +9,9 @@ module Runcobo
       url = "/#{context.request.method}#{context.request.path}"
       result = Runcobo::Action::TREE.find(url)
       if result.found?
-        context.request.route_params = result.params
+        # Match on the raw path, then decode each value, so an encoded "/"
+        # stays inside its parameter instead of changing which route matches.
+        context.request.route_params = result.params.transform_values { |value| URI.decode(value) }
         build_action(result.payload, context).call
       else
         call_next(context)

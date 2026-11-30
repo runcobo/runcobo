@@ -15,6 +15,21 @@ class EightKindsRouterSpec < BaseAction
   end
 end
 
+class DecodedNameRouteContract < RequestValidation::Contract
+  schema do
+    required :name, String
+  end
+end
+
+class DecodedRouteSpec < BaseAction
+  get "/decoded/:name/suffix"
+  url DecodedNameRouteContract
+
+  call do
+    render_plain "#{input.name}|#{request.route_params["name"]}"
+  end
+end
+
 describe "Route" do
   client = run_server
 
@@ -28,5 +43,20 @@ describe "Route" do
     client.patch("/patch/example").body.should eq "/patch/example"
     client.exec("LINK", "/link/example").body.should eq "/link/example"
     client.head("/head/example").body.should eq "" # HEAD request always returns blank response
+  end
+
+  it "decodes each route parameter after matching the raw path" do
+    {
+      "%E5%BC%A0%E4%B8%89" => "张三",
+      "%30%34%32"          => "042",
+      "a%2Fb"              => "a/b",
+      "a+b"                => "a+b",
+      "100%25"             => "100%",
+      "plain"              => "plain",
+    }.each do |raw, decoded|
+      response = client.get("/decoded/#{raw}/suffix")
+      response.status_code.should eq(200)
+      response.body.should eq("#{decoded}|#{decoded}")
+    end
   end
 end
