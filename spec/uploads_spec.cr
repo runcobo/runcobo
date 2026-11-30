@@ -173,6 +173,41 @@ describe "uploaded files in actions" do
     end
   end
 
+  it "treats a file input with no selection as absent" do
+    before = temporary_upload_paths
+    response = dispatch_upload_request(multipart_upload_request(files: [{"file", "", "", "application/octet-stream"}]))
+    response.status_code.should eq(422)
+    JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("missing")
+    temporary_upload_paths.should eq(before)
+  end
+
+  it "ignores unselected inputs beside real files" do
+    response = dispatch_upload_request(multipart_upload_request(files: [
+      {"file", "", "", "application/octet-stream"}, {"file", "real.txt", "hello", "text/plain"},
+    ]))
+    response.status_code.should eq(200)
+    JSON.parse(response.body)["filename"].as_s.should eq("real.txt")
+
+    response = dispatch_upload_request(multipart_upload_request("/uploads_spec/many", files: [
+      {"files", "one.txt", "one", "text/plain"}, {"files", "", "", "application/octet-stream"},
+      {"files", "two.txt", "two", "text/plain"},
+    ]))
+    response.status_code.should eq(200)
+    JSON.parse(response.body).as_a.map { |file| file["name"].as_s }.should eq(%w(one.txt two.txt))
+  end
+
+  it "keeps empty named files and unnamed files with content" do
+    response = dispatch_upload_request(multipart_upload_request(files: [{"file", "empty.txt", "", "text/plain"}]))
+    response.status_code.should eq(200)
+    JSON.parse(response.body)["size"].as_i.should eq(0)
+
+    response = dispatch_upload_request(multipart_upload_request(files: [{"file", "", "hello", "text/plain"}]))
+    response.status_code.should eq(200)
+    body = JSON.parse(response.body)
+    body["filename"].as_s.should eq("")
+    body["body"].as_s.should eq("hello")
+  end
+
   it "cleans temporary files when business code or a contract fails" do
     expect_raises(Exception, "business failure after upload") do
       dispatch_upload_request(multipart_upload_request("/uploads_spec/failure"))

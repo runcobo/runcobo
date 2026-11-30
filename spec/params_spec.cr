@@ -69,4 +69,10 @@ describe "parameter sources" do
     response.status_code.should eq(200)
     response.body.should eq("3")
   end
+
+  it "converts decoded path parameters" do
+    response = client.get("/url_params/%31/%32")
+    response.status_code.should eq(200)
+    response.body.should eq("3")
+  end
 end

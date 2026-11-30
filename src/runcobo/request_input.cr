@@ -143,7 +143,10 @@ module Runcobo
       end
       fields = multipart_form(limit)
       file_error(name, :invalid_type) if fields.has_key?(name)
-      @multipart_files[name]?.try(&.dup) || [] of UploadFile
+      files = @multipart_files[name]?.try(&.dup) || [] of UploadFile
+      # Browsers send an empty filename and body for a file input with no
+      # selection; treat it as absent. A named or non-empty part is a file.
+      files.reject { |file| file.filename.empty? && file.size == 0 }
     end
 
     def cleanup_uploads : Nil

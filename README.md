@@ -190,6 +190,9 @@ end
 
 ### URL Params
 URL Params can be declared in the route like `/add/:apple_count/:banana_count`. And then you should use `url` method to declare the type of URL params.
+Routes match the raw request path, and each parameter value is percent-decoded
+afterwards: `/users/%E5%BC%A0%E4%B8%89` gives `张三`, and an encoded `%2F` stays
+inside its parameter as `/`. A `+` is kept as is.
 
 ```crystal
 class FruitCountContract < RequestValidation::Contract
@@ -1261,6 +1264,12 @@ Uploaded files are request-owned temporary files. They are removed when the
 action finishes, and `Runcobo::Server` also removes them after the whole handler
 chain, so a middleware that reads an upload and ends the request early does not
 leave files behind. Save a file with `UploadFile#save` before the request ends.
+
+A part with an empty filename and an empty body is a file input with no
+selection, as browsers send it. `upload` and `uploads` ignore such parts, so a
+required upload reports `missing` and an unselected input beside a real file
+is not a duplicate. A part with a filename, even for an empty file, or with
+content but no filename is still an uploaded file.
 
 Framework logs use the global Crystal logging builder under the `runcobo` source.
 `Log.setup`, `Log.setup_from_env`, and `Log.capture` control both framework and
