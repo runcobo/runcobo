@@ -2,6 +2,9 @@ require "http/server"
 
 module Runcobo
   # Stop admission before closing listeners, then wait for admitted requests.
+  #
+  # The tracker wraps every handler, so it also releases request-owned uploads
+  # when a middleware parses a body and ends the request before an action runs.
   class RequestTracker
     include HTTP::Handler
     @active = 0
@@ -25,6 +28,7 @@ module Runcobo
       begin
         call_next(context)
       ensure
+        context.request.runcobo_input?.try(&.cleanup_uploads)
         notify = @mutex.synchronize do
           @active -= 1
           @active == 0 && @waiting

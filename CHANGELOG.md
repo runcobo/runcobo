@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Request handling
+
+- Add `Runcobo::ErrorHandler` to the default handlers. Unhandled exceptions
+  before headers are sent now return a 500 response that keeps `X-Request-Id`,
+  are logged once, and can be rendered in an application-specific format.
+- Remove request-owned upload files after the whole handler chain, including
+  requests that a middleware ends before an action runs.
+
 ## 3.0.0 - 2026-11-21
 
 ### Breaking changes

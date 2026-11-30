@@ -228,4 +228,10 @@ class HTTP::Request
   def runcobo_input : Runcobo::RequestInput
     @runcobo_input ||= Runcobo::RequestInput.new(self)
   end
+
+  # :nodoc:
+  # Returns the input only when a handler has already read the request.
+  def runcobo_input? : Runcobo::RequestInput?
+    @runcobo_input
+  end
 end

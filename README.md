@@ -496,6 +496,38 @@ end
 The callback owns the complete missing response, including empty bodies. Without
 a callback, the existing 404 text response is unchanged.
 
+# Unhandled errors
+
+`Runcobo::ErrorHandler` is part of the default handlers. When an action or
+middleware raises before response headers are sent, it discards the partial
+response, returns `500`, keeps the `X-Request-Id` header and logs the exception
+once under the `runcobo` source. The default body is the same plain
+`500 Internal Server Error` text as Crystal's server.
+
+Render a consistent error body for your application:
+
+```crystal
+Runcobo.start handlers: [
+  Runcobo::LogHandler.new,
+  Runcobo::ErrorHandler.new do |context, error|
+    context.response.content_type = "application/json"
+    context.response.print({error: "internal_error", request_id: context.request.request_id}.to_json)
+  end,
+  Runcobo::RouteHandler.new,
+  Runcobo::RouteNotFoundHandler.new,
+] of HTTP::Handler
+```
+
+The block receives a reset response whose status is already 500; change the
+status if needed. If the block raises, the default response is used and both
+exceptions are logged. Avoid putting exception messages in public responses.
+
+When you pass your own handler list, place `ErrorHandler` after `LogHandler` and
+before the handlers it should protect. Without it, Crystal's server answers with
+its own 500 response, which drops `X-Request-Id`. Exceptions raised after headers
+are sent, such as during a streamed response, and client disconnects are
+re-raised so the server closes the interrupted connection.
+
 # Static files and uploads
 
 Mount a directory by placing `StaticFiles` before the action router:
@@ -1235,6 +1267,11 @@ exceeding the grace period are reported; repeated `close` calls are harmless.
 `UploadFile#save` writes to a temporary file beside the destination and renames it
 only after copying succeeds. A failed copy removes its temporary output and
 preserves an existing destination.
+
+Uploaded files are request-owned temporary files. They are removed when the
+action finishes, and `Runcobo::Server` also removes them after the whole handler
+chain, so a middleware that reads an upload and ends the request early does not
+leave files behind. Save a file with `UploadFile#save` before the request ends.
 
 Framework logs use the global Crystal logging builder under the `runcobo` source.
 `Log.setup`, `Log.setup_from_env`, and `Log.capture` control both framework and
