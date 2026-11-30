@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.3 - 2026-11-30
+
+### Fixes
+
+- Read up to 256 KiB of a request body that the handlers left unread, as Go's
+  net/http does, before the response is sent. Clients that send the whole body
+  before reading the response, such as Ruby's Net::HTTP, now receive early
+  responses like 401 or 415 instead of a connection reset, and the connection
+  stays reusable. Larger unread bodies get `Connection: close`.
+
 ## 3.1.2 - 2026-11-30
 
 ### Fixes
