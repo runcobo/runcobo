@@ -924,7 +924,7 @@ table %|class="table table-hover"| {
 
 # Database access
 
-Runcobo supports [crsql](https://github.com/shootingfly/crsql) through a complete
+Runcobo supports [crsql](https://github.com/shootingfly/sqlc-gen-crystal) through a complete
 [PostgreSQL example](examples/crsql/README.md). Request contracts produce typed
 inputs, named queries generate typed data-access methods, and actions explicitly
 construct their responses. The example includes partial updates with presence
@@ -1140,7 +1140,7 @@ The development branch requires Crystal >= 1.22.0 and < 2.0.0, with Shards
 and Make installed. Automated checks run on Crystal 1.22.0 and 1.22.3.
 Installation and development checks require read access to the private
 `shootingfly/request-validation` runtime dependency. Generator development checks
-also require the private `shootingfly/crsql` repository. Generation uses sqlc
+install crsql 1.0 from the public `shootingfly/sqlc-gen-crystal` repository. Generation uses sqlc
 1.31.1; database tests use a dedicated PostgreSQL database.
 
 ```shell
