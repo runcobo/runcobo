@@ -23,8 +23,8 @@ dependencies:
   water:
     github: shootingfly/water
   request_validation:
-    git: git@github.com:shootingfly/request-validation.git
-    version: 0.1.0
+    github: shootingfly/request-validation
+    version: ~> 1.0
 
 development_dependencies:
   pg:
@@ -32,4 +32,4 @@ development_dependencies:
     version: ~> 0.31.0
   crsql:
     github: shootingfly/sqlc-gen-crystal
-    version: ~> 1.0.0
+    version: ~> 1.0

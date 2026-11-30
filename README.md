@@ -11,7 +11,7 @@ Runcobo is a general purpose framework built on Crystal.
 
 Runcobo 3.0 uses request-validation contracts for typed request inputs. It is a
 breaking change from 2.x; see the migration notes below. Version `3.0.0` depends
-on the tagged jbuilder `1.1.0` and private request-validation `0.1.0` releases.
+on the tagged jbuilder `1.1.0` and request-validation `1.0` releases.
 
 ### Commands
 
@@ -87,9 +87,7 @@ See [https://crystal-lang.org/install/](https://crystal-lang.org/install) to ins
 
 ### Install Runcobo
 You can install Runcobo from sources. Crystal >= 1.22.0 and < 2.0.0 is required.
-The request-validation dependency is private: configure an authenticated Git
-connection with read access to `shootingfly/request-validation` before installing.
-The manifest uses the repository's secure-shell Git address.
+All dependencies are public; no repository credentials are needed.
 
 ```shell
 git clone https://github.com/runcobo/runcobo.git
@@ -329,9 +327,9 @@ separately with `upload` or `uploads`.
 ### Declare separate source contracts
 
 Declare a `RequestValidation::Contract` and bind it to the action's input source.
-Runcobo loads request-validation through the normal entry point. Installing the
-framework requires read access to the private `shootingfly/request-validation`
-repository; the pinned dependency is installed transitively.
+Runcobo loads request-validation through the normal entry point. The
+[request-validation](https://github.com/shootingfly/request-validation)
+dependency is installed transitively with the framework.
 
 ```crystal
 require "runcobo"
@@ -1115,12 +1113,12 @@ sql:
 ```
 
 Migrations are the only structure source; snapshots are optional generated references.
-The first generator command installs the framework-pinned private crsql dependency
+The first generator command installs the framework-pinned crsql dependency
 under `.local/runcobo/codegen/` and compiles `bin/crsql`. Subsequent calls reuse it;
-a framework toolchain change triggers a rebuild. This requires private repository
-read access, Crystal, Shards and sqlc 1.31.1. Projects do not need a crsql dependency
-in their application manifest. The framework distributes only a pinned dependency
-manifest, not private generator source. Compiled applications need only their
+a framework toolchain change triggers a rebuild. This requires Crystal, Shards and
+sqlc 1.31.1. Projects do not need a crsql dependency in their application manifest.
+The framework distributes only a pinned dependency manifest, not generator source.
+Compiled applications need only their
 generated queries and database driver, without the generator or development cache.
 
 Configuration also accepts `migration_directory`, `rollback_directory`,
@@ -1138,9 +1136,8 @@ the consuming project, outside the framework commands.
 
 The development branch requires Crystal >= 1.22.0 and < 2.0.0, with Shards
 and Make installed. Automated checks run on Crystal 1.22.0 and 1.22.3.
-Installation and development checks require read access to the private
-`shootingfly/request-validation` runtime dependency. Generator development checks
-install crsql 1.0 from the public `shootingfly/sqlc-gen-crystal` repository. Generation uses sqlc
+Dependencies, including request-validation and the crsql 1.0 generator from
+`shootingfly/sqlc-gen-crystal`, install from public repositories. Generation uses sqlc
 1.31.1; database tests use a dedicated PostgreSQL database.
 
 ```shell
@@ -1149,22 +1146,19 @@ cd runcobo
 make check
 ```
 
-If you already have a local clone of request-validation, create the ignored
-`shard.override.yml` in the Runcobo root instead of downloading it:
+To develop against local clones of request-validation or crsql, create the
+ignored `shard.override.yml` in the Runcobo root:
 
 ```yaml
 dependencies:
   request_validation:
     path: ../request-validation
   crsql:
-    path: ../crsql
+    path: ../sqlc-gen-crystal
 ```
 
-Automated checks use separate read-only deploy keys in the repository secrets
-`REQUEST_VALIDATION_SSH_KEY` and `CRSQL_SSH_KEY` to check out pinned dependencies.
-They use a temporary dependency override, without embedding credentials in the
-shard manifest. Full checks on forks need equivalent private-repository access;
-GitHub does not expose upstream secrets to fork pull requests.
+Automated checks install the same public dependencies and need no repository
+secrets, so pull requests from forks run the full checks.
 
 `make check` installs dependencies, builds the framework and development generator, runs the specs, compiles the example application,
 checks formatting in `src` and `spec`, builds `bin/cobo`, and checks its `--version` and `--help`
