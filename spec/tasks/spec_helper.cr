@@ -31,6 +31,23 @@ module TaskSpec
     path
   end
 
+  # Puts an executable `dbmate` first on PATH for the block and returns its path.
+  def self.with_dbmate_on_path(root : Path, &) : String
+    directory = root / "fake-bin"
+    Dir.mkdir_p(directory)
+    executable = directory / "dbmate"
+    File.write(executable, "#!/bin/sh\nexit 0\n")
+    File.chmod(executable, 0o755)
+    previous = ENV["PATH"]?
+    ENV["PATH"] = [directory.to_s, previous].compact.join(':')
+    begin
+      yield
+    ensure
+      previous ? (ENV["PATH"] = previous) : ENV.delete("PATH")
+    end
+    executable.to_s
+  end
+
   def self.snapshot(root : Path)
     Dir.glob((root / "**/*").to_s).select { |path| File.file?(path) }.to_h do |file|
       path = Path[file]

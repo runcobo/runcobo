@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.1 - 2026-11-30
+
+### Fixes
+
+- Installing Runcobo as a dependency no longer runs a postinstall script or
+  downloads dbmate, so library-only projects install without `curl` or network
+  access to dbmate releases. The first database command downloads the pinned
+  dbmate into `.local/runcobo/dbmate/` when neither `runcobo-dbmate` nor
+  `dbmate` is installed.
+
 ## 3.1.0 - 2026-11-30
 
 ### Upgrading from 3.0

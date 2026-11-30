@@ -6,14 +6,16 @@ describe Runcobo::Tasks::Schema do
       TaskSpec.migration(root)
       runner = TaskSpec::FakeRunner.new
       runner.handler = ->(call : TaskSpec::Call) do
-        if call[:command] == "dbmate"
+        if File.basename(call[:command]) == "dbmate"
           Runcobo::Tasks::Result.new(1, error: "migration failed")
         else
           Runcobo::Tasks::Result.new(0)
         end
       end
       database = Runcobo::Tasks::Database.new(TaskSpec.settings(root), runner)
-      expect_raises(Runcobo::Tasks::CommandError, "migration failed") { Runcobo::Tasks::Schema.new(database).check }
+      TaskSpec.with_dbmate_on_path(root) do
+        expect_raises(Runcobo::Tasks::CommandError, "migration failed") { Runcobo::Tasks::Schema.new(database).check }
+      end
       runner.calls.first[:args].last.should start_with(%(CREATE SCHEMA "cobo_verify_))
       runner.calls.last[:args].last.should eq(runner.calls.first[:args].last.sub("CREATE SCHEMA", "DROP SCHEMA") + " CASCADE")
     end
