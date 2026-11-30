@@ -11,10 +11,9 @@ crsql nor sqlc at runtime.
 
 ## Install and run
 
-Use Crystal 1.22.x, Shards, PostgreSQL, and sqlc 1.31.1. request-validation is a
-private repository; your authenticated Git connection must have read access to
-it. crsql is installed from the public sqlc-gen-crystal repository. From this
-directory:
+Use Crystal 1.22.x, Shards, PostgreSQL, and sqlc 1.31.1. All dependencies,
+including request-validation and crsql, install from public repositories. From
+this directory:
 
 ```sh
 shards install
@@ -114,5 +113,5 @@ single-connection pools, actual server requests, and pool cleanup.
 
 Automated checks regenerate and compare the output, run the framework checks,
 and run this integration suite against PostgreSQL 16 on both supported Crystal
-versions. Private generator checkout uses the separate read-only `CRSQL_SSH_KEY`
-repository secret; the existing `REQUEST_VALIDATION_SSH_KEY` remains separate.
+versions. All dependencies install from public repositories, so the checks need no
+repository secrets.

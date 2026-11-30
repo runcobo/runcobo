@@ -45,17 +45,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Check out private request-validation dependency
-        uses: actions/checkout@v7
-        with:
-          repository: shootingfly/request-validation
-          ref: v0.1.0
-          path: .request-validation
-          ssh-key: ${{ secrets.REQUEST_VALIDATION_SSH_KEY }}
-          persist-credentials: false
-      - name: Use checked-out dependency
-        run: |
-          printf 'dependencies:\n  request_validation:\n    path: "%s/.request-validation"\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/runcobo-shard.override.yml"
       - uses: crystal-lang/install-crystal@v1
         with:
           crystal: ${{ matrix.crystal }}
@@ -74,4 +63,3 @@ jobs:
         run: make generate-check check integration
         env:
           RUNCOBO_DBMATE_INTEGRATION_URL: postgres://postgres:postgres@127.0.0.1:5432/runcobo_tasks_test
-          SHARDS_OVERRIDE: ${{ runner.temp }}/runcobo-shard.override.yml
