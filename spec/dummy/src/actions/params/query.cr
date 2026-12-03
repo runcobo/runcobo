@@ -8,9 +8,9 @@ end
 
 class Actions::Params::Query < BaseAction
   get "/params/query"
-  query QueryContract
 
   call do
+    input = validate(QueryContract)
     render_json({page: input.page, limit: input.limit, name: input.name})
   end
 end

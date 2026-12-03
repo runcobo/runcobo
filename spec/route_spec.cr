@@ -23,9 +23,9 @@ end
 
 class DecodedRouteSpec < BaseAction
   get "/decoded/:name/suffix"
-  url DecodedNameRouteContract
 
   call do
+    input = validate(DecodedNameRouteContract)
     render_plain "#{input.name}|#{request.route_params["name"]}"
   end
 end

@@ -4,8 +4,8 @@ def consume_name(name : String)
 end
 
 class FixtureAction < BaseAction
-  query CompileContract
   call do
+    input = validate(CompileContract)
     consume_name(input.nickname)
     render_plain "ok"
   end

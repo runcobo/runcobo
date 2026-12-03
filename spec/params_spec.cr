@@ -9,36 +9,36 @@ end
 
 class FormParamsSpec < BaseAction
   post "/form_params"
-  form SumContract
 
   call do
+    input = validate(SumContract)
     render_plain (input.a + input.b).to_s
   end
 end
 
 class JsonParamsSpec < BaseAction
   post "/json_params"
-  json SumContract
 
   call do
+    input = validate(SumContract)
     render_plain (input.a + input.b).to_s
   end
 end
 
 class QueryParamsSpec < BaseAction
   get "/query_params"
-  query SumContract
 
   call do
+    input = validate(SumContract)
     render_plain (input.a + input.b).to_s
   end
 end
 
 class UrlParamsSpec < BaseAction
   get "/url_params/:a/:b"
-  url SumContract
 
   call do
+    input = validate(SumContract)
     render_plain (input.a + input.b).to_s
   end
 end

@@ -3,16 +3,9 @@ require "./validation"
 require "./actions/router"
 require "./actions/redirector"
 require "./actions/render"
-require "./actions/pipe"
-require "./actions/params/form"
-require "./actions/params/json"
-require "./actions/params/query"
-require "./actions/params/url"
+require "./actions/filters"
 
 module Runcobo
-  annotation Parameter
-  end
-
   abstract class Action
     LAYOUT = ""
     # Radix Tree for classes inheriated from `BaseAction`
@@ -22,12 +15,8 @@ module Runcobo
     extend Runcobo::Router
     include Runcobo::Redirector
     include Runcobo::Render
-    include Runcobo::Pipe
+    include Runcobo::Filters
     include Runcobo::Validation
-    include Runcobo::Params::Form
-    include Runcobo::Params::Json
-    include Runcobo::Params::Query
-    include Runcobo::Params::Url
 
     abstract def call
 
@@ -44,22 +33,11 @@ module Runcobo
 
     macro call(&body)
       def call
-        %early_result = run_before_request_actions
-        return @context if %early_result.is_a?(Runcobo::Pipe::Byebye)
-        validate_declared_inputs
-        %pipe_result = call_before_actions
-        if %pipe_result.is_a?(Runcobo::Pipe::Byebye)
-          %context = @context
-        else
-          %context = {{ yield }}
-        end
-
-        %pipe_result = call_after_actions
-        if %pipe_result.is_a?(Runcobo::Pipe::Byebye)
-          @context
-        else
-          %context
-        end
+        %before = run_before_filters
+        return @context if %before.is_a?(Runcobo::Filters::Byebye)
+        %context = {{ yield }}
+        run_after_filters
+        %context
       rescue %validation_error : Runcobo::Validation::Failure
         render_validation_errors(%validation_error.issues, status_code: %validation_error.status_code)
       ensure

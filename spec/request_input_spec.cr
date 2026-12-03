@@ -43,8 +43,8 @@ class StrictNativeInputAction < BaseAction
 end
 
 abstract class CheckedInputAction < BaseAction
-  before_request authenticate_input
-  before_request read_input
+  before authenticate_input
+  before read_input
 
   def authenticate_input
     INPUT_EVENTS << :authenticate
@@ -77,19 +77,10 @@ end
 
 class DeclaredAndNativeInputAction < CheckedInputAction
   post "/native_input/shared"
-  json NativeInputContract
   call do
-    combined = validate(NativeInputContract)
-    render_json({declared_id: input.id, combined_id: combined.id, raw: raw_body})
-  end
-end
-
-class MultipleInputErrorsAction < BaseAction
-  post "/native_input/multiple_errors"
-  query NativeInputContract
-  json NativeInputContract
-  call do
-    render_plain "unreachable"
+    first = validate(NativeInputContract)
+    again = validate(NativeInputContract)
+    render_json({first_id: first.id, again_id: again.id, raw: raw_body})
   end
 end
 
@@ -242,22 +233,15 @@ describe "request-level contracts" do
     native_input_request("POST", "/native_input/retired", ForbiddenInputBody.new).status_code.should eq(410)
   end
 
-  it "shares the body across preparation, declared contracts and direct validation" do
+  it "shares the body across preparation and repeated validation" do
     stream = SinglePassInputBody.new(%({"id":12}))
     response = native_input_request("POST", "/native_input/shared", stream)
     response.status_code.should eq(200)
     body = JSON.parse(response.body)
-    body["declared_id"].as_i.should eq(12)
-    body["combined_id"].as_i.should eq(12)
+    body["first_id"].as_i.should eq(12)
+    body["again_id"].as_i.should eq(12)
     body["raw"].as_s.should eq(%({"id":12}))
     stream.eof_reads.should eq(1)
-  end
-
-  it "collects source errors alongside malformed structured input" do
-    response = native_input_request("POST", "/native_input/multiple_errors?id=bad", "{")
-    response.status_code.should eq(400)
-    errors = JSON.parse(response.body)["errors"].as_a
-    errors.map { |error| error["source"].as_s }.sort.should eq(%w(json query))
   end
 
   it "uses the same customizable error hook and lets programming errors propagate" do

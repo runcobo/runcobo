@@ -11,7 +11,7 @@ end
 
 class UploadActionSpec < BaseAction
   post "/uploads_spec/one"
-  before_request read_input
+  before read_input
 
   call do
     file = upload("file")
@@ -23,9 +23,9 @@ end
 
 class UploadFieldsActionSpec < BaseAction
   post "/uploads_spec/fields"
-  form UploadedFieldsContract
 
   call do
+    input = validate(UploadedFieldsContract)
     file = upload("file")
     OBSERVED_UPLOADS << file
     combined = validate(UploadedFieldsContract, strict: true)
@@ -64,8 +64,8 @@ end
 
 class UploadAuthenticationSpec < BaseAction
   post "/uploads_spec/denied"
-  before_request deny_upload
-  before_request read_input
+  before deny_upload
+  before read_input
 
   def deny_upload
     render_plain "denied", status_code: 401
@@ -134,7 +134,7 @@ describe "uploaded files in actions" do
     File.exists?(received.file.path).should be_false
   end
 
-  it "validates ordinary fields through both contract styles with native conversions" do
+  it "validates ordinary multipart fields with default and strict contracts" do
     fields = HTTP::Params.parse("count=12&tags=one&tags=two")
     request = multipart_upload_request("/uploads_spec/fields", fields)
     response = dispatch_upload_request(request)
