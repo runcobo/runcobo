@@ -5,7 +5,7 @@ module Runcobo::Tasks
   module Command
     HELP = <<-TEXT
       Project commands (configured in runcobo.yml):
-        dev                         Prepare and start the development server
+        dev                         Prepare the database, then build, run and rebuild on changes
         db ensure|prepare|seed|console [development|test]
         db migrate|status|wait [development|test|staging|production]
         db rollback [development|test|staging]
