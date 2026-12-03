@@ -6,7 +6,7 @@ module Runcobo::Tasks
 
     record Options, global_args : Array(String) = [] of String, command_args : Array(String) = [] of String
 
-    def initialize(@database : Database)
+    def initialize(@database : Database, @output : IO = STDOUT)
     end
 
     def files : Array(Path)
@@ -22,8 +22,11 @@ module Runcobo::Tasks
     end
 
     def run(url : String, operation : String, options = Options.new)
+      # dbmate refuses an empty migrations directory; a new project has nothing to apply yet.
+      paths = files
+      return report_no_migrations if paths.empty?
       Runcobo::Tasks.temporary_directory("cobo-migrations-") do |directory|
-        files.each { |path| stage(directory, path) }
+        paths.each { |path| stage(directory, path) }
         execute(url, directory, operation, options)
       end
     end
@@ -31,10 +34,16 @@ module Runcobo::Tasks
     def status(url : String, options = Options.new)
       # dbmate only needs the filenames to compare versions. This also lets
       # developers inspect pending migrations before writing their rollback.
+      paths = files
+      return report_no_migrations if paths.empty?
       Runcobo::Tasks.temporary_directory("cobo-status-") do |directory|
-        files.each { |path| File.write(directory / path.basename, "") }
+        paths.each { |path| File.write(directory / path.basename, "") }
         execute(url, directory, "status", options)
       end
+    end
+
+    private def report_no_migrations
+      @output.puts "No migrations in #{@database.settings.migration_directory}."
     end
 
     def stage(directory : Path, path : Path, *, schema_local : Bool = false)
