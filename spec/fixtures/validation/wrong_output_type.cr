@@ -4,8 +4,8 @@ def consume_id(id : String)
 end
 
 class FixtureAction < BaseAction
-  query CompileContract
   call do
+    input = validate(CompileContract)
     consume_id(input.id)
     render_plain "ok"
   end

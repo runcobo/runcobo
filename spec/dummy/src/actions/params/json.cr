@@ -9,11 +9,11 @@ end
 
 class Actions::Params::Json < BaseAction
   post "/params/json"
-  json UserContract
 
   property users : Array(User) = [] of User
 
   call do
+    input = validate(UserContract)
     users << User.new(code: input.code, name: input.name)
     render_jbuilder "users/index", layout: "runcobo"
   end

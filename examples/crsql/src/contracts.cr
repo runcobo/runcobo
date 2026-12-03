@@ -22,8 +22,13 @@ module CrSQLExample
 
   class UpdateAuthorContract < RequestValidation::Contract
     schema do
+      required :id, Int64
       optional :name, String
       optional :bio, String, nullable: true
+    end
+
+    rule :id do |id, errors|
+      errors.add(:id, :must_be_positive) unless id > 0
     end
 
     rule :name, :bio do |name, bio, errors|

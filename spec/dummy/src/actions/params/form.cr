@@ -6,9 +6,9 @@ end
 
 class Actions::Params::Form < BaseAction
   post "/params/form"
-  form FormContract
 
   call do
+    input = validate(FormContract)
     render_json({id: input.id, present: input.id_present?})
   end
 end

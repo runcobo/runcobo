@@ -4,8 +4,8 @@ def consume_id(id : Int64)
 end
 
 class FixtureAction < BaseAction
-  query CompileContract
   call do
+    input = validate(CompileContract)
     consume_id(input.id)
     nickname : String? = input.nickname
     render_json({id: input.id, nickname: nickname})

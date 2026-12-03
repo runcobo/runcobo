@@ -7,9 +7,9 @@ end
 
 class Actions::Params::Url < BaseAction
   get "/params/url/:id/:category"
-  url PathContract
 
   call do
+    input = validate(PathContract)
     render_json({id: input.id, category: input.category})
   end
 end

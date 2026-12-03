@@ -6,29 +6,23 @@ class IdContract < RequestValidation::Contract
   end
 end
 
-class ContractQuerySpec < BaseAction
-  get "/contracts/query"
-  query IdContract, unknown_keys: :reject
+class ContractStrictSpec < BaseAction
+  get "/contracts/strict"
 
   call do
+    input = validate(IdContract, strict: true)
     render_json({id: input.id})
   end
 end
 
-class ContractFormSpec < BaseAction
-  post "/contracts/form"
-  form IdContract
+class ContractIdSpec < BaseAction
+  get "/contracts/id"
+  get "/contracts/id/:id"
+  post "/contracts/id"
+  post "/contracts/id/:id"
 
   call do
-    render_json({id: input.id})
-  end
-end
-
-class ContractUrlSpec < BaseAction
-  get "/contracts/url/:id"
-  url IdContract
-
-  call do
+    input = validate(IdContract)
     render_json({id: input.id})
   end
 end
@@ -50,69 +44,28 @@ end
 
 class ContractJsonSpec < BaseAction
   post "/contracts/json"
-  json ProfileContract
 
   call do
+    input = validate(ProfileContract)
     render_json({name: input.name, active: input.active, age: input.age,
                  bio: input.bio, bio_present: input.bio_present?})
   end
 end
 
-class ContractMultipleSpec < BaseAction
-  post "/contracts/multiple/:id"
-  url IdContract
-  query IdContract
-  json ProfileContract
-
-  call do
-    render_json({url_id: url_input.id, query_id: query_input.id, name: json_input.name})
-  end
-end
-
-class ContractStripSpec < BaseAction
-  get "/contracts/strip"
-  query IdContract, unknown_keys: :strip
-
-  call do
-    render_json({id: input.id})
-  end
-end
-
-abstract class ContractInheritedBaseSpec < BaseAction
-  query IdContract
-end
-
-class ContractInheritedSpec < ContractInheritedBaseSpec
-  get "/contracts/inherited"
-
-  call do
-    render_json({id: input.id})
-  end
-end
-
-class ContractInheritedMultipleSpec < ContractInheritedBaseSpec
-  post "/contracts/inherited-multiple"
-  json ProfileContract
-
-  call do
-    render_json({id: query_input.id, name: json_input.name})
-  end
-end
-
 class ContractLimitedSpec < BaseAction
   post "/contracts/limited"
-  json IdContract
 
   def max_request_body_size : Int64
     8_i64
   end
 
   call do
+    input = validate(IdContract)
     render_json({id: input.id})
   end
 end
 
-CONTRACT_EVENTS = [] of String
+FILTER_EVENTS = [] of String
 
 class EventContract < RequestValidation::Contract
   schema do
@@ -120,19 +73,18 @@ class EventContract < RequestValidation::Contract
   end
 
   rule :id do |id, errors|
-    CONTRACT_EVENTS << "validation"
+    FILTER_EVENTS << "validation"
   end
 end
 
-class ContractLifecycleSpec < BaseAction
-  post "/contracts/lifecycle"
-  json EventContract
-  before_request early_check
+class FilterLifecycleSpec < BaseAction
+  post "/filters/lifecycle"
+  before early_check
   before record_before
   after record_after
 
   def early_check
-    CONTRACT_EVENTS << "early"
+    FILTER_EVENTS << "early"
     if request.headers["Deny"]?
       render_plain "denied", status_code: 401
       byebye
@@ -140,22 +92,33 @@ class ContractLifecycleSpec < BaseAction
   end
 
   def record_before
-    CONTRACT_EVENTS << "before"
+    FILTER_EVENTS << "before"
   end
 
   def record_after
-    CONTRACT_EVENTS << "after"
+    FILTER_EVENTS << "after"
   end
 
   call do
-    CONTRACT_EVENTS << "body"
-    render_json({id: input.id, again: input.id})
+    input = validate(EventContract)
+    FILTER_EVENTS << "body"
+    render_json({id: input.id})
   end
 end
 
-class ContractSkipSpec < ContractLifecycleSpec
-  post "/contracts/skip"
+class FilterSkipSpec < FilterLifecycleSpec
+  post "/filters/skip"
   skip early_check
+  skip record_after
+end
+
+class FilterInheritedCallSpec < FilterLifecycleSpec
+  post "/filters/inherited-call"
+  after record_subclass_after
+
+  def record_subclass_after
+    FILTER_EVENTS << "subclass after"
+  end
 end
 
 class UnreadableContractBody < IO
@@ -180,22 +143,22 @@ end
 
 class ContractExceptionSpec < BaseAction
   get "/contracts/exception"
-  query ExplodingContract
 
   call do
+    validate(ExplodingContract)
     render_plain "unreachable"
   end
 end
 
 class ContractCustomErrorsSpec < BaseAction
   get "/contracts/custom-errors"
-  query IdContract
 
   protected def render_validation_errors(issues : Array(Runcobo::Validation::Issue), *, status_code : Int32) : HTTP::Server::Context
     render_json({codes: issues.map(&.code)}, status_code: status_code)
   end
 
   call do
+    validate(IdContract)
     render_plain "valid"
   end
 end
@@ -216,13 +179,9 @@ end
 
 class ContractFactorySpec < BaseAction
   get "/contracts/factory"
-  query MinimumIdContract
-
-  protected def build_query_contract
-    MinimumIdContract.new(10_i64)
-  end
 
   call do
+    input = validate(MinimumIdContract.new(10_i64))
     render_json({id: input.id})
   end
 end
@@ -240,9 +199,9 @@ end
 
 class ContractConfirmationSpec < BaseAction
   post "/contracts/confirmation"
-  form ConfirmationContract
 
   call do
+    validate(ConfirmationContract)
     render_plain "confirmed"
   end
 end
@@ -256,9 +215,9 @@ end
 
 class ContractBooleanSpec < BaseAction
   get "/contracts/boolean"
-  query BooleanQueryContract
 
   call do
+    input = validate(BooleanQueryContract)
     render_json({active: input.active, amount: input.amount})
   end
 end
@@ -275,28 +234,38 @@ private def validation_request(method : String, path : String, body : String | I
   HTTP::Client::Response.from_io(output)
 end
 
-describe "request contracts" do
-  before_each { CONTRACT_EVENTS.clear }
+private def json_headers
+  HTTP::Headers{"Content-Type" => "application/json"}
+end
 
+private def form_headers
+  HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded"}
+end
+
+describe "request contracts" do
   it "converts query input to a concrete output" do
-    response = validation_request("GET", "/contracts/query?id=42")
+    response = validation_request("GET", "/contracts/id?id=42")
     response.status_code.should eq(200)
     JSON.parse(response.body)["id"].as_i64.should eq(42_i64)
   end
 
-  it "returns structured validation errors" do
-    response = validation_request("GET", "/contracts/query?id=bad")
+  it "returns structured validation errors without echoing the input" do
+    response = validation_request("GET", "/contracts/id?id=bad")
     response.status_code.should eq(422)
     error = JSON.parse(response.body)["errors"][0]
-    error["source"].as_s.should eq("query")
+    error["source"].as_s.should eq("request")
     error["path"].as_a.map(&.as_s).should eq(["id"])
     error["code"].as_s.should eq("invalid_type")
     error["params"]["expected"].as_s.should eq("Int64")
     response.body.should_not contain("bad")
   end
 
-  it "reports missing and unexpected fields together" do
-    response = validation_request("GET", "/contracts/query?extra=secret")
+  it "strips unknown fields by default and rejects them in strict mode" do
+    response = validation_request("GET", "/contracts/id?id=42&extra=value")
+    response.status_code.should eq(200)
+    JSON.parse(response.body).as_h.keys.should eq(["id"])
+
+    response = validation_request("GET", "/contracts/strict?extra=secret")
     response.status_code.should eq(422)
     codes = JSON.parse(response.body)["errors"].as_a.map { |error| error["code"].as_s }
     codes.should contain("missing")
@@ -304,82 +273,72 @@ describe "request contracts" do
     response.body.should_not contain("secret")
   end
 
-  it "rejects repeated scalar query parameters rather than silently choosing one" do
-    response = validation_request("GET", "/contracts/query?id=1&id=2")
+  it "rejects repeated scalar parameters rather than silently choosing one" do
+    response = validation_request("GET", "/contracts/id?id=1&id=2")
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("multiple_values")
   end
 
   it "rejects integer overflow" do
-    response = validation_request("GET", "/contracts/query?id=9223372036854775808")
-    response.status_code.should eq(422)
+    validation_request("GET", "/contracts/id?id=9223372036854775808").status_code.should eq(422)
   end
 
-  it "allows explicitly stripping unknown query fields" do
-    response = validation_request("GET", "/contracts/strip?id=42&extra=value")
+  it "converts path parameters and reports invalid ones" do
+    response = validation_request("GET", "/contracts/id/42")
     response.status_code.should eq(200)
     JSON.parse(response.body)["id"].as_i.should eq(42)
-  end
 
-  it "converts path parameters" do
-    response = validation_request("GET", "/contracts/url/42")
-    response.status_code.should eq(200)
-    JSON.parse(response.body)["id"].as_i.should eq(42)
-  end
-
-  it "reports the path source for invalid path parameters" do
-    response = validation_request("GET", "/contracts/url/nope")
+    response = validation_request("GET", "/contracts/id/nope")
     response.status_code.should eq(422)
-    JSON.parse(response.body)["errors"][0]["source"].as_s.should eq("url")
+    JSON.parse(response.body)["errors"][0]["path"].as_a.map(&.as_s).should eq(["id"])
+  end
+
+  it "lets path parameters win, a JSON body replace the query, and a form body add to it" do
+    response = validation_request("POST", "/contracts/id/1?id=2", %({"id":3}), json_headers)
+    JSON.parse(response.body)["id"].as_i.should eq(1)
+
+    response = validation_request("POST", "/contracts/id?id=2", %({"id":3}), json_headers)
+    JSON.parse(response.body)["id"].as_i.should eq(3)
+
+    response = validation_request("POST", "/contracts/id?id=2", "id=3", form_headers)
+    response.status_code.should eq(422)
+    JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("multiple_values")
   end
 
   it "converts form values and accepts media type parameters" do
-    response = validation_request("POST", "/contracts/form", "id=42",
+    response = validation_request("POST", "/contracts/id", "id=42",
       HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded; charset=utf-8"})
     response.status_code.should eq(200)
     JSON.parse(response.body)["id"].as_i.should eq(42)
   end
 
-  it "rejects repeated form fields" do
-    response = validation_request("POST", "/contracts/form", "id=1&id=2",
-      HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded"})
-    response.status_code.should eq(422)
-    error = JSON.parse(response.body)["errors"][0]
-    error["source"].as_s.should eq("form")
-    error["code"].as_s.should eq("multiple_values")
-  end
-
   it "keeps native body types and distinguishes missing from null" do
-    headers = HTTP::Headers{"Content-Type" => "application/json"}
-    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":false}), headers)
+    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":false}), json_headers)
     response.status_code.should eq(200)
     value = JSON.parse(response.body)
     value["active"].as_bool.should be_false
     value["age"].raw.should be_nil
     value["bio_present"].as_bool.should be_false
 
-    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":false,"bio":null}), headers)
+    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":false,"bio":null}), json_headers)
     response.status_code.should eq(200)
     JSON.parse(response.body)["bio_present"].as_bool.should be_true
   end
 
   it "does not coerce body strings into integers or booleans" do
-    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":"false","age":"20"}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":"false","age":"20"}), json_headers)
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"].as_a.size.should eq(2)
   end
 
   it "rejects null for optional non-nullable fields" do
-    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":true,"age":null}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+    response = validation_request("POST", "/contracts/json", %({"name":"Ada","active":true,"age":null}), json_headers)
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("null_not_allowed")
   end
 
   it "preserves custom rule codes and parameters" do
-    response = validation_request("POST", "/contracts/json", %({"name":"","active":true}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+    response = validation_request("POST", "/contracts/json", %({"name":"","active":true}), json_headers)
     response.status_code.should eq(422)
     error = JSON.parse(response.body)["errors"][0]
     error["code"].as_s.should eq("too_short")
@@ -387,14 +346,13 @@ describe "request contracts" do
   end
 
   it "returns 400 for malformed bodies and 422 for non-object bodies" do
-    headers = HTTP::Headers{"Content-Type" => "application/json"}
-    response = validation_request("POST", "/contracts/json", "{", headers)
+    response = validation_request("POST", "/contracts/json", "{", json_headers)
     response.status_code.should eq(400)
     error = JSON.parse(response.body)["errors"][0]
     error["path"].as_a.should be_empty
     error["code"].as_s.should eq("invalid_json")
 
-    response = validation_request("POST", "/contracts/json", "[]", headers)
+    response = validation_request("POST", "/contracts/json", "[]", json_headers)
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("expected_object")
   end
@@ -405,9 +363,9 @@ describe "request contracts" do
     response.status_code.should eq(200)
   end
 
-  it "rejects unsupported and missing body media types before reading" do
+  it "rejects bodies with unsupported or missing media types" do
     [HTTP::Headers.new, HTTP::Headers{"Content-Type" => "text/plain"}].each do |headers|
-      response = validation_request("POST", "/contracts/json", UnreadableContractBody.new, headers)
+      response = validation_request("POST", "/contracts/json", "name=Ada", headers)
       response.status_code.should eq(415)
       JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("unsupported_media_type")
     end
@@ -415,79 +373,14 @@ describe "request contracts" do
 
   it "limits bytes read even without a content length" do
     body = IO::Memory.new(%({"id":123456789}))
-    response = validation_request("POST", "/contracts/limited", body,
-      HTTP::Headers{"Content-Type" => "application/json"})
+    response = validation_request("POST", "/contracts/limited", body, json_headers)
     response.status_code.should eq(413)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("body_too_large")
     body.pos.should eq(9)
   end
 
   it "accepts a body exactly at the configured byte limit" do
-    response = validation_request("POST", "/contracts/limited", %({"id":1}),
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(200)
-  end
-
-  it "keeps sources separate even when fields have the same name" do
-    response = validation_request("POST", "/contracts/multiple/1?id=2", %({"name":"Ada","active":true}),
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(200)
-    value = JSON.parse(response.body)
-    value["url_id"].as_i.should eq(1)
-    value["query_id"].as_i.should eq(2)
-    value["name"].as_s.should eq("Ada")
-  end
-
-  it "collects errors from all declared sources" do
-    response = validation_request("POST", "/contracts/multiple/bad?id=nope", "{}",
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(422)
-    sources = JSON.parse(response.body)["errors"].as_a.map { |error| error["source"].as_s }.uniq.sort
-    sources.should eq(["json", "query", "url"])
-  end
-
-  it "inherits a contract and its typed accessor" do
-    response = validation_request("GET", "/contracts/inherited?id=42")
-    response.status_code.should eq(200)
-    JSON.parse(response.body)["id"].as_i.should eq(42)
-  end
-
-  it "can add a new input source to an inherited contract" do
-    response = validation_request("POST", "/contracts/inherited-multiple?id=42", %({"name":"Ada","active":true}),
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(200)
-    value = JSON.parse(response.body)
-    value["id"].as_i.should eq(42)
-    value["name"].as_s.should eq("Ada")
-  end
-
-  it "validates once before the existing filters and body" do
-    response = validation_request("POST", "/contracts/lifecycle", %({"id":1}),
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(200)
-    CONTRACT_EVENTS.should eq(["early", "validation", "before", "body", "after"])
-  end
-
-  it "does not run the existing filters or body on validation failure" do
-    response = validation_request("POST", "/contracts/lifecycle", "{}",
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(422)
-    CONTRACT_EVENTS.should eq(["early"])
-  end
-
-  it "can halt before reading or validating a request body" do
-    response = validation_request("POST", "/contracts/lifecycle", UnreadableContractBody.new,
-      HTTP::Headers{"Deny" => "yes", "Content-Type" => "application/json"})
-    response.status_code.should eq(401)
-    response.body.should eq("denied")
-    CONTRACT_EVENTS.should eq(["early"])
-  end
-
-  it "supports skipping inherited pre-validation filters" do
-    response = validation_request("POST", "/contracts/skip", %({"id":1}),
-      HTTP::Headers{"Deny" => "yes", "Content-Type" => "application/json"})
-    response.status_code.should eq(200)
-    CONTRACT_EVENTS.should eq(["validation", "before", "body", "after"])
+    validation_request("POST", "/contracts/limited", %({"id":1}), json_headers).status_code.should eq(200)
   end
 
   it "does not turn programming errors into validation responses" do
@@ -502,7 +395,7 @@ describe "request contracts" do
     JSON.parse(response.body)["codes"][0].as_s.should eq("missing")
   end
 
-  it "can construct contracts with application-provided dependencies" do
+  it "validates with a contract instance built with dependencies" do
     validation_request("GET", "/contracts/factory?id=10").status_code.should eq(200)
     response = validation_request("GET", "/contracts/factory?id=9")
     response.status_code.should eq(422)
@@ -510,13 +403,12 @@ describe "request contracts" do
   end
 
   it "runs cross-field rules without echoing sensitive values" do
-    headers = HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded"}
-    response = validation_request("POST", "/contracts/confirmation", "password=secret&confirmation=other", headers)
+    response = validation_request("POST", "/contracts/confirmation", "password=secret&confirmation=other", form_headers)
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("does_not_match")
     response.body.should_not contain("secret")
     response.body.should_not contain("other")
-    validation_request("POST", "/contracts/confirmation", "password=secret&confirmation=secret", headers).status_code.should eq(200)
+    validation_request("POST", "/contracts/confirmation", "password=secret&confirmation=secret", form_headers).status_code.should eq(200)
   end
 
   it "uses strict boolean conversion while preserving false and decimal values" do
@@ -527,11 +419,42 @@ describe "request contracts" do
     value["amount"].as_f.should eq(1.5)
     validation_request("GET", "/contracts/boolean?active=1").status_code.should eq(422)
   end
+end
 
-  it "does not parse structured bodies as form fields" do
-    response = validation_request("POST", "/contracts/form", "{}",
-      HTTP::Headers{"Content-Type" => "application/json"})
-    response.status_code.should eq(415)
+describe "action filters" do
+  before_each { FILTER_EVENTS.clear }
+
+  it "runs before filters, the call block and after filters in order" do
+    response = validation_request("POST", "/filters/lifecycle", %({"id":1}), json_headers)
+    response.status_code.should eq(200)
+    FILTER_EVENTS.should eq(["early", "before", "validation", "body", "after"])
+  end
+
+  it "skips the rest of call and the after filters when validation fails" do
+    response = validation_request("POST", "/filters/lifecycle", "{}", json_headers)
+    response.status_code.should eq(422)
+    FILTER_EVENTS.should eq(["early", "before"])
+  end
+
+  it "can halt before the request body is read" do
+    response = validation_request("POST", "/filters/lifecycle", UnreadableContractBody.new,
+      HTTP::Headers{"Deny" => "yes", "Content-Type" => "application/json"})
+    response.status_code.should eq(401)
+    response.body.should eq("denied")
+    FILTER_EVENTS.should eq(["early"])
+  end
+
+  it "skips inherited before and after filters" do
+    response = validation_request("POST", "/filters/skip", %({"id":1}),
+      HTTP::Headers{"Deny" => "yes", "Content-Type" => "application/json"})
+    response.status_code.should eq(200)
+    FILTER_EVENTS.should eq(["before", "validation", "body"])
+  end
+
+  it "runs a subclass's own filters around an inherited call block" do
+    response = validation_request("POST", "/filters/inherited-call", %({"id":1}), json_headers)
+    response.status_code.should eq(200)
+    FILTER_EVENTS.should eq(["early", "before", "validation", "body", "after", "subclass after"])
   end
 end
 
@@ -550,30 +473,27 @@ end
 
 class StructuredBodyAction < BaseAction
   post "/contracts/structured"
-  json StructuredBodyContract
 
   call do
+    input = validate(StructuredBodyContract)
     render_json({tags: input.tags, enabled: input.details.enabled})
   end
 end
 
 describe "structured request contracts" do
   it "passes typed arrays and nested objects through the request boundary" do
-    response = validation_request("POST", "/contracts/structured", %({"tags":["one","two"],"details":{"enabled":false}}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+    response = validation_request("POST", "/contracts/structured", %({"tags":["one","two"],"details":{"enabled":false}}), json_headers)
     response.status_code.should eq(200)
     body = JSON.parse(response.body)
     body["tags"].as_a.map(&.as_s).should eq(["one", "two"])
     body["enabled"].as_bool.should be_false
   end
 
-  it "preserves nested error paths and array indexes in framework responses" do
-    response = validation_request("POST", "/contracts/structured", %({"tags":[7],"details":{"enabled":"false"}}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+  it "preserves nested error paths and array indexes" do
+    response = validation_request("POST", "/contracts/structured", %({"tags":[7],"details":{"enabled":"false"}}), json_headers)
     response.status_code.should eq(422)
     errors = JSON.parse(response.body)["errors"].as_a
-    errors.map { |error| error["source"].as_s }.uniq.should eq(["json"])
-    errors.map { |error| error["path"].to_json }.should eq([%(["tags",0]), %(["details","enabled"])])
+    errors.map(&.["path"].to_json).should eq([%(["tags",0]), %(["details","enabled"])])
   end
 end
 
@@ -586,95 +506,26 @@ end
 
 class BoundedContractAction < BaseAction
   post "/contracts/bounded"
-  json BoundedContract
 
   call do
+    input = validate(BoundedContract)
     render_json({name: input.name, count: input.count})
   end
 end
 
 describe "declarative field constraints" do
-  it "forwards constraint paths, codes and parameters through the request boundary" do
-    response = validation_request("POST", "/contracts/bounded", %({"name":"x","count":1}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+  it "forwards constraint paths, codes and parameters" do
+    response = validation_request("POST", "/contracts/bounded", %({"name":"x","count":1}), json_headers)
     response.status_code.should eq(422)
     errors = JSON.parse(response.body)["errors"].as_a
-    errors.map { |error| error["source"].as_s }.uniq.should eq(["json"])
-    errors.map { |error| error["path"].to_json }.should eq([%(["name"]), %(["count"])])
-    errors.map { |error| error["code"].as_s }.should eq(["min_size", "gteq"])
-    errors.map { |error| error["params"]["num"].as_i }.should eq([2, 2])
+    errors.map(&.["path"].to_json).should eq([%(["name"]), %(["count"])])
+    errors.map(&.["code"].as_s).should eq(["min_size", "gteq"])
+    errors.map(&.["params"]["num"].as_i).should eq([2, 2])
   end
 
   it "passes typed output to the action when constraints succeed" do
-    response = validation_request("POST", "/contracts/bounded", %({"name":"ok","count":100}),
-      HTTP::Headers{"Content-Type" => "application/json"})
+    response = validation_request("POST", "/contracts/bounded", %({"name":"ok","count":100}), json_headers)
     response.status_code.should eq(200)
     JSON.parse(response.body)["count"].as_i.should eq(100)
-  end
-end
-
-class ContractDefaultQuerySpec < BaseAction
-  get "/contracts/default-query"
-  query IdContract
-  call do
-    render_json({id: input.id})
-  end
-end
-
-class ContractDefaultFormSpec < BaseAction
-  post "/contracts/default-form"
-  form IdContract
-  call do
-    render_json({id: input.id})
-  end
-end
-
-class ContractDefaultJsonSpec < BaseAction
-  post "/contracts/default-json"
-  json IdContract
-  call do
-    render_json({id: input.id})
-  end
-end
-
-class ContractDefaultNativeSpec < BaseAction
-  get "/contracts/default-native"
-  post "/contracts/default-native"
-  call do
-    input = validate(IdContract)
-    render_json({id: input.id})
-  end
-end
-
-describe "shared contract evaluation" do
-  it "strips unknown fields by default through both contract entry styles" do
-    paths = ["/contracts/default-query", "/contracts/default-native"]
-    paths.each do |path|
-      response = validation_request("GET", path + "?id=42&extra=value")
-      response.status_code.should eq(200)
-      JSON.parse(response.body).as_h.keys.should eq(["id"])
-    end
-    {"form" => {"id=42&extra=value", "application/x-www-form-urlencoded"},
-     "json" => { %({"id":42,"extra":"value"}), "application/json" }}.each do |source, values|
-      body, media_type = values
-      ["/contracts/default-#{source}", "/contracts/default-native"].each do |path|
-        response = validation_request("POST", path, body, HTTP::Headers{"Content-Type" => media_type})
-        response.status_code.should eq(200)
-        JSON.parse(response.body)["id"].as_i.should eq(42)
-      end
-    end
-  end
-
-  it "keeps native types and emits the same field errors through both entry styles" do
-    ["/contracts/default-json", "/contracts/default-native"].each do |path|
-      response = validation_request("POST", path, %({"id":"42"}), HTTP::Headers{"Content-Type" => "application/json"})
-      response.status_code.should eq(422)
-      error = JSON.parse(response.body)["errors"][0]
-      error["code"].as_s.should eq("invalid_type")
-      error["path"].as_a.map(&.as_s).should eq(["id"])
-      malformed = validation_request("POST", path, "{", HTTP::Headers{"Content-Type" => "application/json"})
-      malformed.status_code.should eq(400)
-      JSON.parse(malformed.body)["errors"][0]["code"].as_s.should eq("invalid_json")
-    end
   end
 end
