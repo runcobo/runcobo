@@ -31,7 +31,7 @@ describe Runcobo::Tasks::Command do
     Runcobo::Tasks.temporary_directory("task-command-") do |root|
       executable = (TaskSpec::ROOT / "bin/cobo").to_s
       help = runner.run(executable, ["db", "--help"], chdir: root, capture: true).output
-      %w(start stop ensure prepare migrate status rollback wait seed console verify snapshot).each do |operation|
+      %w(ensure prepare migrate status rollback wait seed console verify snapshot).each do |operation|
         help.should match(/^\s{2}#{operation}\b/m)
       end
       help.should contain("ENV defaults to development")
@@ -44,7 +44,7 @@ describe Runcobo::Tasks::Command do
 
   it "rejects invalid operations, kinds and trailing arguments before loading configuration or creating state" do
     Runcobo::Tasks.temporary_directory("task-command-") do |root|
-      [["db", "rollback", "production"], ["db", "prepare", "staging"], ["db", "console", "production"], ["task", "run"], ["db", "unknown"], ["db", "snapshot", "development"],
+      [["db", "start"], ["db", "stop"], ["db", "rollback", "production"], ["db", "prepare", "staging"], ["db", "console", "production"], ["task", "run"], ["db", "unknown"], ["db", "snapshot", "development"],
        ["db", "migrate", "staging", "20261125001234"], ["db", "migrate", "staging", "--url", "ignored"], ["db", "wait", "--wait-timeout"],
        ["generate", "--bad"], ["dev", "extra"], ["crsql-build", "extra"], ["unknown"]].each do |args|
         error = expect_raises(ArgumentError) { Runcobo::Tasks::Command.run(args, root) }

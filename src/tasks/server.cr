@@ -26,7 +26,7 @@ module Runcobo::Tasks
         end
         environment[key] = File.read(secret).strip
       end
-      environment["DATABASE_URL"] = @database.database_url("development")
+      environment["DATABASE_URL"] = @database.database_url("development") if @database.settings.engine?
       settings.development_environment.each { |key, value| environment[key] ||= value }
       if key = settings.public_base_environment
         environment[key] ||= "http://#{environment["HOST"]}:#{environment["PORT"]}"
@@ -35,7 +35,7 @@ module Runcobo::Tasks
     end
 
     def run
-      @database.prepare("development")
+      @database.prepare("development") if @database.settings.engine?
       settings = @database.settings
       env = environment
       seed = settings.seed_command

@@ -39,15 +39,10 @@ module Runcobo::Tasks
 
     def stage(directory : Path, path : Path, *, schema_local : Bool = false)
       source = File.read(path)
-      unless source.lchop('\u{FEFF}').matches?(/^--\s*migrate:(?:up|down)\b/m)
-        settings = @database.settings
-        version = path.basename.split('_', 2).first
-        rollbacks = Dir.glob((settings.root / settings.rollback_directory / "#{version}_*.sql").to_s)
-        raise ArgumentError.new("A reviewed rollback file is required for #{version}") unless rollbacks.size == 1
-        rollback = File.read(rollbacks.first)
-        source = "-- migrate:up\n#{source.lchop('\u{FEFF}')}\n-- migrate:down\n#{rollback.lchop('\u{FEFF}')}\n"
+      unless source.lchop('\u{FEFF}').matches?(/^--\s*migrate:up\b/m)
+        raise ArgumentError.new("#{path.basename} must mark its sections with -- migrate:up and -- migrate:down")
       end
-      if schema_local && source.matches?(/\bpublic"?\s*\.|\b(?:CREATE|DROP|ALTER)\s+SCHEMA\b|\bSET\s+(?:LOCAL\s+)?search_path\b|^\s*\\/im)
+      if schema_local && @database.engine.postgresql? && source.matches?(/\bpublic"?\s*\.|\b(?:CREATE|DROP|ALTER)\s+SCHEMA\b|\bSET\s+(?:LOCAL\s+)?search_path\b|^\s*\\/im)
         raise ArgumentError.new("Schema replay requires unqualified, schema-local migration statements: #{path.basename}")
       end
       File.write(directory / path.basename, source)
@@ -59,7 +54,7 @@ module Runcobo::Tasks
       # Preserve the original encoding of credentials and connection options
       # when appending a default connection mode for local databases.
       query = URI.parse(url).query
-      unless HTTP::Params.parse(query || "").has_key?("sslmode")
+      if @database.engine.postgresql? && !HTTP::Params.parse(query || "").has_key?("sslmode")
         mode = URI.encode_www_form(environment["PGSSLMODE"]? || "prefer")
         separator = query ? (query.empty? ? "" : "&") : "?"
         url = "#{url}#{separator}sslmode=#{mode}"
@@ -68,7 +63,12 @@ module Runcobo::Tasks
       dbmate = Dbmate.new(settings.root, @database.runner, environment["PATH"]?).executable
       args = ["--env-file", "/dev/null", "--migrations-table", TABLE, "--no-dump-schema"]
       args.concat(["--migrations-dir", directory.to_s]) if directory
-      args << "--migration-lock" if operation.in?("migrate", "rollback")
+      # dbmate supports the migration lock and application name only on PostgreSQL.
+      postgresql = @database.engine.postgresql?
+      if !postgresql && (option = options.global_args.find(&.starts_with?("--migration-")))
+        raise ArgumentError.new("#{option.split('=', 2).first} is only available with PostgreSQL")
+      end
+      args << "--migration-lock" if postgresql && operation.in?("migrate", "rollback")
       args.concat(options.global_args)
       args << operation
       args << "--strict" unless operation == "wait"

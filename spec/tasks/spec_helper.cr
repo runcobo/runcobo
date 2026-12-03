@@ -3,6 +3,8 @@ require "../../src/tasks"
 
 module TaskSpec
   ROOT = Path[__DIR__].parent.parent
+  # A PostgreSQL project without other files, for specs that only need settings.
+  PROJECT = ROOT / "spec/tasks/fixtures/project"
   alias Call = NamedTuple(command: String, args: Array(String), env: Hash(String, String)?, chdir: Path?, input: Process::Stdio, capture: Bool, quiet: Bool, check: Bool)
 
   class FakeRunner < Runcobo::Tasks::Runner
@@ -19,15 +21,14 @@ module TaskSpec
   end
 
   def self.settings(root : Path) : Runcobo::Tasks::Config
+    FileUtils.cp(PROJECT / "sqlc.yaml", root / "sqlc.yaml") unless File.exists?(root / "sqlc.yaml")
     Runcobo::Tasks::Config.new(root, "sample", "sample", "tester", 55439, secret_environment: "JWT_SECRET", seed_command: ["crystal", "run", "src/seed_main.cr"], development_environment: {"HOST" => "127.0.0.1", "PORT" => "3108"}, public_base_environment: "PUBLIC_BASE_URL")
   end
 
   def self.migration(root : Path, version = "20261120082720", name = "sample") : Path
     Dir.mkdir_p(root / "db/migrations")
-    Dir.mkdir_p(root / "db/rollbacks")
     path = root / "db/migrations/#{version}_create_#{name}.sql"
-    File.write(path, "CREATE TABLE #{name} (id bigint);\n")
-    File.write(root / "db/rollbacks/#{version}_drop_#{name}.sql", "DROP TABLE #{name};\n")
+    File.write(path, "-- migrate:up\nCREATE TABLE #{name} (id bigint);\n\n-- migrate:down\nDROP TABLE #{name};\n")
     path
   end
 

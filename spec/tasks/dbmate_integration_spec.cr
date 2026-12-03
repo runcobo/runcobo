@@ -5,7 +5,7 @@ if integration_url = ENV["RUNCOBO_DBMATE_INTEGRATION_URL"]?
     it "compares real schema dumps and rejects a rollback that leaves a different collation" do
       Runcobo::Tasks.temporary_directory("dbmate-verify-") do |root|
         path = TaskSpec.migration(root)
-        File.write(path, "CREATE TABLE sample (name text COLLATE \"default\");\n")
+        File.write(path, "-- migrate:up\nCREATE TABLE sample (name text COLLATE \"default\");\n\n-- migrate:down\nDROP TABLE sample;\n")
         change = path.parent / "20261121082720_change_collation.sql"
         up = %(ALTER TABLE sample ALTER COLUMN name TYPE text COLLATE "C";)
         down = %(ALTER TABLE sample ALTER COLUMN name TYPE text COLLATE "default";)
@@ -16,6 +16,7 @@ if integration_url = ENV["RUNCOBO_DBMATE_INTEGRATION_URL"]?
           database_port: 65432
           YAML
         File.write(root / "runcobo.yml", config)
+        FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
         settings = Runcobo::Tasks::Config.load(root)
         database = Runcobo::Tasks::Database.new(settings)
         env = database.connection_environment.merge({"TEST_DATABASE_URL" => integration_url})
