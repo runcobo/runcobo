@@ -42,4 +42,25 @@ describe "view configuration diagnostics" do
     result.success?.should be_true, output.to_s
     output.to_s.should eq("text/html\n<span>default water</span>\n")
   end
+
+  it "renders templates, partials and layouts from src/actions without configuration" do
+    output = run_default_views_fixture("src/main.cr")
+    output.should eq(%({"id":1,"title":"Hello"}\n{"data":{"id":1,"title":"Hello"}}\n))
+  end
+
+  it "lets Runcobo.views replace the default root" do
+    run_default_views_fixture("src/custom.cr").should eq(%({"custom":true}\n))
+  end
+end
+
+# The fixture is compiled from its own directory, as an application would be.
+private def run_default_views_fixture(entry : String) : String
+  root = File.join(__DIR__, "fixtures/default_views")
+  output = IO::Memory.new
+  env_path = IO::Memory.new
+  Process.run("crystal", ["env", "CRYSTAL_PATH"], output: env_path)
+  result = Process.run("crystal", ["run", "--no-color", entry], output: output, error: output, chdir: root,
+    env: {"CRYSTAL_PATH" => "#{File.expand_path("../lib", __DIR__)}:#{env_path.to_s.strip}"})
+  result.success?.should be_true, output.to_s
+  output.to_s
 end

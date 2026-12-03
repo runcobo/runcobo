@@ -2,7 +2,9 @@ require "jbuilder"
 require "water"
 
 module Runcobo
-  # Configure once before declaring actions. Paths are relative to the project root.
+  # Templates live beside their actions in src/actions, rendered with Jbuilder and
+  # with layouts in src/actions/layouts. Call `Runcobo.views` only to change that;
+  # paths are relative to the project root.
   macro views(root, *, engine = :jbuilder, layout_dir = nil)
     {% unless root.is_a?(StringLiteral) && (layout_dir == nil || layout_dir.is_a?(StringLiteral)) %}
       {% root.raise "View directories must be string literals" %}
@@ -28,6 +30,16 @@ module Runcobo
     {% end %}
   end
 
+  # Without a `Runcobo.views` call, registers the default views once the whole
+  # program is known, so Jbuilder partials work without any configuration.
+  macro finished
+    {% unless @type.has_constant?("VIEW_OPTIONS") %}
+      {% if file_exists?("src/actions") %}
+        ::Runcobo.views "src/actions"
+      {% end %}
+    {% end %}
+  end
+
   # Render outside an action, with a path relative to the configured root.
   macro render_to_string(template, *, layout = nil, dir = nil, layout_dir = nil, engine = nil)
     ::Runcobo::Views.render {{template}}, layout: {{layout}}, dir: {{dir}}, layout_dir: {{layout_dir}}, engine: {{engine}}
@@ -38,7 +50,7 @@ module Runcobo
     macro render(template = nil, *, action_type = nil, relative_to_action = true,
                  layout = :inherit, dir = nil, layout_dir = nil, engine = nil,
                  context = nil, status_code = 200)
-      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/views/", engine: :jbuilder, layout_dir: "src/views/layouts/"} %}
+      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/actions/", engine: :jbuilder, layout_dir: "src/actions/layouts/"} %}
       {% selected_engine = engine || options[:engine] %}
       {% unless [:jbuilder, :water].includes?(selected_engine) %}
         {% selected_engine.raise "View engine must be :jbuilder or :water" %}
