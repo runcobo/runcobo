@@ -1,9 +1,12 @@
 require "option_parser"
 require "./project_commands"
+require "./project_init"
 
 module Runcobo::Tasks
   module Command
     HELP = <<-TEXT
+      Set up a project created by crystal init app:
+        init [--database postgresql|mysql|sqlite|none]
       Project commands (configured in runcobo.yml):
         dev                         Prepare the database, then build, run and rebuild on changes
         db ensure|prepare|seed|console [development|test]
@@ -61,6 +64,16 @@ module Runcobo::Tasks
       command = args.shift?
       return STDOUT.puts(HELP) if command.nil? || %w(--help -h help).includes?(command)
       case command
+      when "init"
+        database = "postgresql"
+        until args.empty?
+          case option = args.shift
+          when "--database"                 then database = args.shift? || raise ArgumentError.new("--database requires a value")
+          when .starts_with?("--database=") then database = option.lchop("--database=")
+          else                                   raise ArgumentError.new("Usage: cobo init [--database postgresql|mysql|sqlite|none]")
+          end
+        end
+        ProjectInit.new(root, database).run
       when "db"
         operation = args.shift? || raise ArgumentError.new("db requires an operation")
         if %w(--help -h help).includes?(operation)
