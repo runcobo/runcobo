@@ -53,7 +53,6 @@ module Runcobo::Tasks
     getter snapshot_path : String = "db/schema.snapshot.sql"
     getter secret_environment : String? = nil
     getter seed_command : Array(String) = [] of String
-    getter server_command : Array(String) = ["crystal", "run", "src/main.cr"]
     getter development_environment : Hash(String, String) = {} of String => String
     getter public_base_environment : String? = nil
     getter application_entry : String? = nil
@@ -72,7 +71,6 @@ module Runcobo::Tasks
                    @snapshot_path : String = "db/schema.snapshot.sql",
                    @secret_environment : String? = nil,
                    @seed_command : Array(String) = [] of String,
-                   @server_command : Array(String) = ["crystal", "run", "src/main.cr"],
                    @development_environment : Hash(String, String) = {} of String => String,
                    @public_base_environment : String? = nil,
                    @application_entry : String? = nil,

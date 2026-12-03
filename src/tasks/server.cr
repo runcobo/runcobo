@@ -1,4 +1,5 @@
 require "./database"
+require "./dev_server"
 
 module Runcobo::Tasks
   class Server
@@ -40,8 +41,7 @@ module Runcobo::Tasks
       env = environment
       seed = settings.seed_command
       @database.runner.run(seed.first, seed[1..], env: env, chdir: settings.root) unless seed.empty?
-      server = settings.server_command
-      Process.exec(server.first, server[1..], env: env, clear_env: true, chdir: settings.root)
+      DevServer.new(settings, env).run
     end
   end
 end

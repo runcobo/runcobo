@@ -19,8 +19,11 @@ describe Runcobo::Tasks::Config do
       config.seed_command.should eq(["crystal", "run", "src/seed.cr"])
       config.development_environment["PORT"].should eq("3456")
       config.secret_environment.should be_nil
-      File.write(root / "runcobo.yml", File.read(root / "runcobo.yml") + "database_prt: 1234\n")
-      expect_raises(YAML::ParseException) { Runcobo::Tasks::Config.load(root) }
+      original = File.read(root / "runcobo.yml")
+      File.write(root / "runcobo.yml", original + "\nserver_command: [crystal, run, src/main.cr]\n")
+      expect_raises(YAML::ParseException, "Unknown yaml attribute: server_command") { Runcobo::Tasks::Config.load(root) }
+      File.write(root / "runcobo.yml", original + "\ndatabase_prt: 1234\n")
+      expect_raises(YAML::ParseException, "Unknown yaml attribute: database_prt") { Runcobo::Tasks::Config.load(root) }
     end
   end
 end
