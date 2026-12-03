@@ -18,9 +18,15 @@ TEXT
       paths = Migrations.new(@database).files
       raise ArgumentError.new("No migrations found") if paths.empty?
       url = @database.database_url("test")
-      source = @schema.replay(url, paths) do |schema|
+      source = @schema.replay(url, paths) do |scratch|
         header = HEADER.sub("db/migrations/", @database.settings.migration_directory.rstrip('/') + "/")
-        header + @schema.dump(url, schema).gsub(schema, "public")
+        case @database.engine
+        in .postgresql?
+          header + @schema.dump(url, scratch).gsub(scratch.name, "public")
+        in .mysql?, .sqlite?
+          header.sub("-- Temporary schema names are displayed as public. No table data is included.",
+            "-- No table data is included.") + @schema.dump(url, scratch)
+        end
       end
       destination = @database.settings.root / @database.settings.snapshot_path
       Runcobo::Tasks.atomic_write(destination, source, 0o444)

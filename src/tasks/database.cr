@@ -10,34 +10,60 @@ module Runcobo::Tasks
     DEPLOYMENT_KINDS     = %w(staging production)
     SAFE_OPTIONS         = %w(application_name connect_timeout sslmode)
     DEPLOYMENT_OPTIONS   = SAFE_OPTIONS + %w(sslrootcert sslcert sslkey sslcrl target_session_attrs)
-    CONNECTION_OVERRIDES = %w(PGHOST PGHOSTADDR PGPORT PGDATABASE PGSERVICE PGSERVICEFILE PGOPTIONS)
+    CONNECTION_OVERRIDES = %w(PGHOST PGHOSTADDR PGPORT PGDATABASE PGSERVICE PGSERVICEFILE PGOPTIONS MYSQL_HOST MYSQL_TCP_PORT MYSQL_UNIX_PORT)
+    MYSQL_TLS_MODES      = %w(true false skip-verify preferred)
     getter settings : Config, runner : Runner
 
     def initialize(@settings : Config, @runner = Runner.new)
       raise ArgumentError.new("Invalid database prefix") unless /\A[a-z_][a-z0-9_]*\z/.matches?(settings.database_prefix)
-      raise ArgumentError.new("Invalid database port") unless (1..65535).includes?(settings.database_port)
+      if port = settings.database_port
+        raise ArgumentError.new("Invalid database port") unless (1..65535).includes?(port)
+      end
+    end
+
+    def engine : Engine
+      settings.engine
     end
 
     def local : Path
       settings.root / ".local"
     end
 
-    def managed : String
-      "postgresql://#{settings.database_user}@127.0.0.1:#{settings.database_port}/"
+    def database_name(kind : String) : String
+      "#{settings.database_prefix}_#{kind}"
+    end
+
+    def default_database_url(kind : String) : String
+      name = database_name(kind)
+      case engine
+      in .postgresql? then "postgresql://#{settings.database_user || "postgres"}@127.0.0.1:#{settings.database_port || 5432}/#{name}"
+      in .mysql?      then "mysql://#{settings.database_user || "root"}@127.0.0.1:#{settings.database_port || 3306}/#{name}"
+      in .sqlite?     then "sqlite3:./.local/sqlite/#{name}.sqlite3"
+      end
     end
 
     def database_url(kind : String, environment = ENV.to_h) : String
       raise ArgumentError.new("Unsupported local database kind") unless LOCAL_KINDS.includes?(kind)
       key = kind == "test" ? "TEST_DATABASE_URL" : "DEVELOPMENT_DATABASE_URL"
-      value = environment[key]? || "#{managed}#{settings.database_prefix}_#{kind}"
+      value = environment[key]? || default_database_url(kind)
+      name = database_name(kind)
       begin
         uri = URI.parse(value)
-        valid = postgres_connection?(uri) && %w(127.0.0.1 localhost).includes?(uri.host) &&
-                uri.path == "/#{settings.database_prefix}_#{kind}" && connection_options?(uri, SAFE_OPTIONS)
+        valid = case engine
+                in .postgresql?
+                  postgres_connection?(uri) && %w(127.0.0.1 localhost).includes?(uri.host) &&
+                    uri.path == "/#{name}" && connection_options?(uri, SAFE_OPTIONS)
+                in .mysql?
+                  mysql_connection?(uri) && %w(127.0.0.1 localhost).includes?(uri.host) &&
+                    uri.path == "/#{name}" && uri.query.nil?
+                in .sqlite?
+                  sqlite_connection?(uri) && File.basename(uri.path, File.extname(uri.path)) == name
+                end
       rescue URI::Error | ArgumentError
         valid = false
       end
-      raise ArgumentError.new("#{key} must identify the dedicated local #{settings.database_prefix}_#{kind} database without connection-target overrides") unless valid
+      target = engine.sqlite? ? "#{name} database file" : "#{name} database"
+      raise ArgumentError.new("#{key} must identify the dedicated local #{target} without connection-target overrides") unless valid
       value
     end
 
@@ -56,6 +82,8 @@ module Runcobo::Tasks
 
       key = kind == "staging" ? "STAGING_DATABASE_URL" : "PRODUCTION_DATABASE_URL"
       value = environment[key]?.try(&.presence) || raise ArgumentError.new("Set #{key} to the #{kind} database connection")
+      return mysql_deployment_url(key, value) if engine.mysql?
+      return sqlite_deployment_url(key, value) if engine.sqlite?
       begin
         uri = URI.parse(value)
         params = HTTP::Params.parse(uri.query || "")
@@ -74,6 +102,49 @@ module Runcobo::Tasks
       query = uri.not_nil!.query
       separator = query ? (query.empty? ? "" : "&") : "?"
       "#{value}#{separator}sslmode=verify-full"
+    end
+
+    # MySQL deployments verify the server certificate unless the URL chooses a `tls` mode.
+    private def mysql_deployment_url(key : String, value : String) : String
+      begin
+        uri = URI.parse(value)
+        tls = HTTP::Params.parse(uri.query || "")["tls"]?
+        valid = mysql_connection?(uri) && !value.matches?(/[[:space:][:cntrl:]]|%(?![0-9a-fA-F]{2})/) &&
+                !!uri.host.try(&.presence) && uri.path.matches?(/\A\/[^\/]+\z/) &&
+                connection_options?(uri, %w(tls)) && (tls.nil? || MYSQL_TLS_MODES.includes?(tls))
+      rescue URI::Error | ArgumentError
+        valid = false
+      end
+      raise ArgumentError.new("#{key} must specify a MySQL host and database without connection-target overrides") unless valid
+      return value if tls
+      query = uri.not_nil!.query
+      separator = query ? (query.empty? ? "" : "&") : "?"
+      "#{value}#{separator}tls=true"
+    end
+
+    private def sqlite_deployment_url(key : String, value : String) : String
+      begin
+        valid = sqlite_connection?(URI.parse(value))
+      rescue URI::Error | ArgumentError
+        valid = false
+      end
+      raise ArgumentError.new("#{key} must specify a SQLite database file, such as sqlite3:/var/lib/app/production.sqlite3") unless valid
+      value
+    end
+
+    private def mysql_connection?(uri : URI) : Bool
+      uri.scheme == "mysql" && uri.fragment.nil? && (uri.port.nil? || (1..65535).includes?(uri.port.not_nil!))
+    end
+
+    # `sqlite3:relative/path` or `sqlite3:/absolute/path`; a host would be read differently by dbmate and the driver.
+    private def sqlite_connection?(uri : URI) : Bool
+      uri.scheme == "sqlite3" && uri.host.nil? && uri.query.nil? && uri.fragment.nil? &&
+        !uri.path.empty? && !uri.path.ends_with?('/')
+    end
+
+    # The database file of a SQLite URL, resolved from the project root.
+    def sqlite_path(url : String) : Path
+      Path[URI.parse(url).path].expand(settings.root)
     end
 
     private def postgres_connection?(uri : URI) : Bool
@@ -103,28 +174,23 @@ module Runcobo::Tasks
       runner.run("psql", args, env: connection_environment, capture: capture, quiet: !capture)
     end
 
-    def start
-      data = local / "postgres"
-      socket = local / "socket"
-      marker = local / "postgres-owner"
-      Dir.mkdir_p(socket)
-      unless File.exists?(data / "PG_VERSION")
-        Dir.mkdir_p(data)
-        result = runner.run("initdb", ["-D", data.to_s, "-A", "trust", "-U", settings.database_user, "--no-locale", "-E", "UTF8"], capture: true)
-        File.write(local / "initdb.log", result.output + result.error)
-        File.write(marker, "#{settings.name}\n")
+    # Runs the MySQL client against a server from a URL. The password, if any, is passed
+    # in a private option file rather than on the command line.
+    def mysql(url : String, source : String? = nil, *, database : Bool = true, command = "mysql",
+              extra : Array(String) = [] of String, capture : Bool = true, input : Process::Stdio = Process::Redirect::Close) : Result
+      uri = URI.parse(url)
+      Runcobo::Tasks.temporary_directory("cobo-mysql-") do |directory|
+        options = directory / "client.cnf"
+        password = uri.password.try { |value| URI.decode(value) } || ""
+        File.write(options, "[client]\npassword=#{password.inspect}\n", perm: 0o600)
+        args = ["--defaults-extra-file=#{options}", "--protocol=TCP", "--host=#{uri.host}",
+                "--port=#{uri.port || 3306}", "--user=#{URI.decode(uri.user || "root")}"]
+        args.concat(["--batch", "--skip-column-names"]) if command == "mysql" && capture
+        args.concat(extra)
+        args << uri.path.lchop('/') if database
+        args.concat(["--execute", source]) if source
+        runner.run(command, args, env: connection_environment, capture: capture, input: input)
       end
-      raise ArgumentError.new("Refusing to manage a database cluster without this project ownership marker") unless File.exists?(marker) && File.read(marker) == "#{settings.name}\n"
-      status = runner.run("pg_ctl", ["-D", data.to_s, "status"], quiet: true, check: false)
-      unless status.exit_code == 0
-        runner.run("pg_ctl", ["-D", data.to_s, "-l", (local / "postgres.log").to_s, "-o", "-h 127.0.0.1 -p #{settings.database_port} -k #{Process.quote(socket.to_s)}", "start"])
-      end
-    end
-
-    def stop
-      marker = local / "postgres-owner"
-      raise ArgumentError.new("Unknown database cluster") unless File.exists?(marker) && File.read(marker) == "#{settings.name}\n"
-      runner.run("pg_ctl", ["-D", (local / "postgres").to_s, "stop"])
     end
 
     def migrate(kind : String, options = Migrations::Options.new)
@@ -141,6 +207,12 @@ module Runcobo::Tasks
 
     def console(kind : String)
       url = database_url(kind)
+      case engine
+      when .mysql?
+        return mysql(url, capture: false, input: Process::Redirect::Inherit)
+      when .sqlite?
+        return runner.run("sqlite3", [sqlite_path(url).to_s], env: connection_environment, chdir: settings.root, input: Process::Redirect::Inherit)
+      end
       environment = connection_environment
       if credentials = /\A(postgres(?:ql)?:\/\/[^:\/@]*):([^\/@]*)@/.match(url)
         environment["PGPASSWORD"] = URI.decode(credentials[2])
@@ -151,14 +223,22 @@ module Runcobo::Tasks
 
     def ensure_database(kind : String) : String
       url = database_url(kind)
-      if url.starts_with?(managed)
-        start
-        name = "#{settings.database_prefix}_#{kind}"
-        exists = psql(managed + "postgres", "SELECT 1 FROM pg_database WHERE datname='#{name}'").output.strip
-        if exists.empty?
-          runner.run("createdb", ["-h", "127.0.0.1", "-p", settings.database_port.to_s, "-U", settings.database_user, name], env: connection_environment)
-        end
+      case engine
+      when .mysql?
+        mysql(url, "CREATE DATABASE IF NOT EXISTS `#{database_name(kind)}`", database: false)
+        return url
+      when .sqlite?
+        path = sqlite_path(url)
+        Dir.mkdir_p(path.parent)
+        File.touch(path) unless File.exists?(path)
+        return url
       end
+      # Connect to the server's maintenance database to create the dedicated one.
+      maintenance = URI.parse(url)
+      maintenance.path = "/postgres"
+      name = database_name(kind)
+      exists = psql(maintenance.to_s, "SELECT 1 FROM pg_database WHERE datname = '#{name}'").output.strip
+      psql(maintenance.to_s, %(CREATE DATABASE "#{name}")) if exists.empty?
       url
     end
 

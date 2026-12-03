@@ -6,7 +6,6 @@ module Runcobo::Tasks
     HELP = <<-TEXT
       Project commands (configured in runcobo.yml):
         dev                         Prepare and start the development server
-        db start|stop               Manage the owned local database cluster
         db ensure|prepare|seed|console [development|test]
         db migrate|status|wait [development|test|staging|production]
         db rollback [development|test|staging]
@@ -29,27 +28,26 @@ module Runcobo::Tasks
       Usage: cobo [--root PATH] db COMMAND [ENV] [options]
 
       Database commands:
-        start             Start the project's local PostgreSQL cluster
-        stop              Stop the project's local PostgreSQL cluster
-        ensure [ENV]      Start the managed cluster and create the selected database if needed
+        ensure [ENV]      Create the selected database on its server if needed
         prepare [ENV]     Run ensure, then apply pending migrations
         migrate [ENV]     Apply pending migrations to an existing database
         status [ENV]      Show applied, pending and missing migrations
         rollback [ENV]    Roll back the most recent migration
-        wait [ENV]        Wait for the PostgreSQL server to become available
+        wait [ENV]        Wait for the database server to become available
         seed [ENV]        Run the configured seed command
-        console [ENV]     Open psql on the selected local database
-        verify            Check rollback and replay in a temporary schema in the test database
+        console [ENV]     Open psql, mysql or sqlite3 on the selected local database
+        verify            Check rollback and replay in a temporary schema, database or file
         snapshot          Export a read-only structure snapshot from migrations using the test database
 
+      The engine (postgresql, mysql or sqlite) comes from sqlc.yaml.
       ENV defaults to development. All commands with ENV accept development or test.
       migrate, status, rollback and wait also accept staging. Use STAGING_DATABASE_URL.
       migrate, status and wait also accept production. Use PRODUCTION_DATABASE_URL.
       verify and snapshot always use test.
-      start and stop apply to the whole local cluster.
-      Use prepare to provision a managed local database and migrate it.
+      Local databases live on a server you run (a file for SQLite).
+      Use prepare to create a local database and migrate it.
       Use migrate when the database already exists. It does not create the database.
-      An externally managed local database must already exist. Run seed separately to load seed data.
+      Run seed separately to load seed data.
       status and console connect to an existing database without preparing it.
       Run cobo db migrate --help (or rollback, status, wait) for dbmate options.
       TEXT
@@ -74,15 +72,13 @@ module Runcobo::Tasks
         elsif %w(verify snapshot).includes?(operation)
           raise ArgumentError.new("Unexpected arguments") unless args.empty?
         else
-          raise ArgumentError.new("Unknown database operation: #{operation}") unless %w(start stop ensure prepare seed console).includes?(operation)
+          raise ArgumentError.new("Unknown database operation: #{operation}") unless %w(ensure prepare seed console).includes?(operation)
           kind = args.shift? || "development"
           raise ArgumentError.new("Unsupported local database kind") unless Database::LOCAL_KINDS.includes?(kind)
           raise ArgumentError.new("Unexpected arguments") unless args.empty?
         end
         database = Database.new(Config.load(root))
         case operation
-        when "start"   then database.start
-        when "stop"    then database.stop
         when "ensure"  then database.ensure_database(kind.not_nil!)
         when "prepare" then database.prepare(kind.not_nil!)
         when "seed"    then database.seed(kind.not_nil!)
@@ -132,7 +128,7 @@ module Runcobo::Tasks
       parser = OptionParser.parse(args) do |options|
         options.banner = "Usage: cobo [--root PATH] db #{operation} [#{environments}] [options]"
         unless operation == "wait"
-          options.on("--wait", "Wait for the PostgreSQL server first") { wait = true }
+          options.on("--wait", "Wait for the database server first") { wait = true }
           options.on("--strict", "Enforce strict migration checks (already enabled)") { }
         end
         options.on("--wait-timeout TIME", "Maximum wait for the server (default 60s)") do |value|

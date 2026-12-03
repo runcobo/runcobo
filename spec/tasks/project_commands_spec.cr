@@ -21,6 +21,7 @@ describe Runcobo::Tasks::ProjectCommands do
             description: Print the local report
             command: [sh, report.sh, fixed]
         YAML
+      FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
       File.write(root / "report.sh", <<-'SH')
         IFS= read -r line
         printf '%s\n' "$@" "$line" "${DATABASE_URL##*/}"
@@ -65,7 +66,7 @@ describe Runcobo::Tasks::ProjectCommands do
 
   it "optionally prepares the test database before running specs and forwards their arguments" do
     runner = TaskSpec::FakeRunner.new
-    database = ProjectTestDatabase.new(TaskSpec.settings(TaskSpec::ROOT), runner)
+    database = ProjectTestDatabase.new(TaskSpec.settings(TaskSpec::PROJECT), runner)
     project = Runcobo::Tasks::ProjectCommands.new(database)
     project.test(["spec/models", "--", "--verbose"], prepare: false)
     database.preparations.should be_empty

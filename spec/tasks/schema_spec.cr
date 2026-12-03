@@ -24,8 +24,8 @@ describe Runcobo::Tasks::Schema do
   it "checks both directions for schema-local statements before opening the temporary schema" do
     Runcobo::Tasks.temporary_directory("verify-input-") do |root|
       TaskSpec.migration(root)
-      rollback = root / "db/rollbacks/20261120082720_drop_sample.sql"
-      File.write(rollback, "DROP TABLE public.sample;")
+      path = root / "db/migrations/20261120082720_create_sample.sql"
+      File.write(path, "-- migrate:up\nCREATE TABLE sample (id bigint);\n-- migrate:down\nDROP TABLE public.sample;\n")
       runner = TaskSpec::FakeRunner.new
       database = Runcobo::Tasks::Database.new(TaskSpec.settings(root), runner)
       expect_raises(ArgumentError, "schema-local") { Runcobo::Tasks::Schema.new(database).check }

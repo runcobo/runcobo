@@ -23,10 +23,12 @@ module Runcobo::Tasks
 
     def test(arguments : Array(String), *, prepare : Bool)
       environment = @database.connection_environment
-      url = @database.database_url("test", environment)
-      @database.prepare("test") if prepare
-      environment["DATABASE_URL"] = url
-      environment["TEST_DATABASE_URL"] = url
+      if prepare || @database.settings.engine?
+        url = @database.database_url("test", environment)
+        @database.prepare("test") if prepare
+        environment["DATABASE_URL"] = url
+        environment["TEST_DATABASE_URL"] = url
+      end
       @database.runner.run("crystal", ["spec"] + arguments, env: environment, chdir: @database.settings.root,
         input: Process::Redirect::Inherit)
     end

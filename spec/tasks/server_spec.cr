@@ -28,11 +28,14 @@ describe Runcobo::Tasks::Server do
     end
   end
 
-  it "can be reused by an application without JWT secrets or seed commands" do
+  it "can be reused by an application without JWT secrets, seed commands or a database" do
     Runcobo::Tasks.temporary_directory("development-spec-") do |root|
       settings = Runcobo::Tasks::Config.new(root, "sample", "sample", "sample", 55888)
       runner = TaskSpec::FakeRunner.new
       database = Runcobo::Tasks::Database.new(settings, runner)
+      Runcobo::Tasks::Server.new(database).environment({} of String => String).should be_empty
+      FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
+      database = Runcobo::Tasks::Database.new(Runcobo::Tasks::Config.new(root, "sample", "sample", "sample", 55888), runner)
       environment = Runcobo::Tasks::Server.new(database).environment({} of String => String)
       environment.keys.should eq(["DATABASE_URL"])
       File.exists?(root / ".local/development-secret").should be_false

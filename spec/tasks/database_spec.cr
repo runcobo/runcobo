@@ -3,7 +3,7 @@ require "./spec_helper"
 describe Runcobo::Tasks::Database do
   it "accepts only the same independent local database targets as application tests" do
     examples = JSON.parse(File.read(TaskSpec::ROOT / "spec/tasks/fixtures/database_urls.json")).as_a
-    database = Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::ROOT))
+    database = Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT))
     examples.each do |example|
       environment = {"TEST_DATABASE_URL" => example["url"].as_s, "DATABASE_URL" => "postgresql://remote/production"}
       if example["allowed"].as_bool
@@ -15,7 +15,7 @@ describe Runcobo::Tasks::Database do
   end
 
   it "uses injected project names and ports rather than application constants" do
-    settings = Runcobo::Tasks::Config.new(Path["/tmp/example"], "example", "example", "tester", 55678)
+    settings = Runcobo::Tasks::Config.new(TaskSpec::PROJECT, "example", "example", "tester", 55678)
     database = Runcobo::Tasks::Database.new(settings)
     database.database_url("test", {} of String => String).should eq("postgresql://tester@127.0.0.1:55678/example_test")
     expect_raises(ArgumentError) { database.database_url("test", {"TEST_DATABASE_URL" => "postgresql://localhost/sample_test"}) }
@@ -23,7 +23,7 @@ describe Runcobo::Tasks::Database do
   end
 
   it "uses explicit deployment connections for migration commands without relaxing local database checks" do
-    database = Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::ROOT))
+    database = Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT))
     staging = "postgresql://migrator:p+a%20ss@staging.example/app?sslmode=require"
     production = "postgresql://migrator@production.example/app?sslrootcert=%2Fetc%2Fdb.crt"
     env = {"STAGING_DATABASE_URL" => staging, "PRODUCTION_DATABASE_URL" => production}
@@ -55,29 +55,41 @@ describe Runcobo::Tasks::Database do
     end
   end
 
-  it "requires an ownership marker before managing an existing cluster" do
-    Runcobo::Tasks.temporary_directory("cluster-spec-") do |root|
-      Dir.mkdir_p(root / ".local/postgres")
-      File.write(root / ".local/postgres/PG_VERSION", "14")
-      runner = TaskSpec::FakeRunner.new
-      database = Runcobo::Tasks::Database.new(TaskSpec.settings(root), runner)
-      expect_raises(ArgumentError, "ownership marker") { database.start }
-      expect_raises(ArgumentError, "Unknown database cluster") { database.stop }
-      runner.calls.should be_empty
+  it "creates a missing PostgreSQL database through the server's maintenance database" do
+    runner = TaskSpec::FakeRunner.new
+    runner.handler = ->(call : TaskSpec::Call) { Runcobo::Tasks::Result.new(0, output: "") }
+    database = Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT), runner)
+    previous = ENV.delete("TEST_DATABASE_URL")
+    begin
+      database.ensure_database("test").should eq("postgresql://tester@127.0.0.1:55439/sample_test")
+    ensure
+      ENV["TEST_DATABASE_URL"] = previous if previous
     end
+    runner.calls.map(&.[:command]).should eq(%w(psql psql))
+    runner.calls.each { |call| call[:args].should contain("postgresql://tester@127.0.0.1:55439/postgres") }
+    runner.calls.first[:args].last.should eq("SELECT 1 FROM pg_database WHERE datname = 'sample_test'")
+    runner.calls.last[:args].last.should eq(%(CREATE DATABASE "sample_test"))
+
+    existing = TaskSpec::FakeRunner.new
+    existing.handler = ->(call : TaskSpec::Call) { Runcobo::Tasks::Result.new(0, output: "1\n") }
+    Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT), existing).ensure_database("test")
+    existing.calls.size.should eq(1)
   end
 
-  it "runs dbmate for both directions while staging legacy files without changing them" do
+  it "defaults to a PostgreSQL server on the standard port" do
+    settings = Runcobo::Tasks::Config.new(TaskSpec::PROJECT, "example", "example")
+    Runcobo::Tasks::Database.new(settings).database_url("development", {} of String => String)
+      .should eq("postgresql://postgres@127.0.0.1:5432/example_development")
+  end
+
+  it "runs dbmate for both directions with migration files unchanged" do
     Runcobo::Tasks.temporary_directory("migration-command-") do |root|
       path = TaskSpec.migration(root)
       original = File.read(path)
-      native = path.parent / "20261121082720_native.sql"
-      File.write(native, "-- migrate:up\nSELECT 1;\n-- migrate:down\nSELECT 2;\n")
       runner = TaskSpec::FakeRunner.new
       runner.handler = ->(call : TaskSpec::Call) do
         directory = Path[call[:args][call[:args].index("--migrations-dir").not_nil! + 1]]
-        File.read(directory / path.basename).should eq("-- migrate:up\n#{original}\n-- migrate:down\nDROP TABLE sample;\n\n")
-        File.read(directory / native.basename).should eq(File.read(native))
+        File.read(directory / path.basename).should eq(original)
         Runcobo::Tasks::Result.new(0)
       end
       settings = TaskSpec.settings(root)
@@ -99,6 +111,19 @@ describe Runcobo::Tasks::Database do
       File.read(path).should eq(original)
     end
   end
+
+  it "rejects migrations without dbmate section markers" do
+    Runcobo::Tasks.temporary_directory("migration-command-") do |root|
+      path = TaskSpec.migration(root)
+      File.write(path, "CREATE TABLE sample (id bigint);\n")
+      runner = TaskSpec::FakeRunner.new
+      database = Runcobo::Tasks::Database.new(TaskSpec.settings(root), runner)
+      expect_raises(ArgumentError, "#{path.basename} must mark its sections with -- migrate:up and -- migrate:down") do
+        database.migrate("test")
+      end
+      runner.calls.should be_empty
+    end
+  end
 end
 
 class PreparationObservingDatabase < Runcobo::Tasks::Database
@@ -116,7 +141,7 @@ end
 
 describe "migration preparation" do
   it "prepares by provisioning before applying migrations" do
-    database = PreparationObservingDatabase.new(TaskSpec.settings(TaskSpec::ROOT))
+    database = PreparationObservingDatabase.new(TaskSpec.settings(TaskSpec::PROJECT))
     database.prepare("test")
     database.steps.should eq(%w(ensure migrate))
   end
