@@ -8,6 +8,14 @@ crystal: ">= 1.22.0, < 2.0.0"
 
 license: MIT
 
+# Build the cobo CLI when an application installs Runcobo, so it lands in the
+# application's bin/ directory.
+scripts:
+  postinstall: mkdir -p bin && crystal build src/cli.cr --no-debug --release -o bin/cobo
+
+executables:
+  - cobo
+
 dependencies:
   jbuilder:
     github: shootingfly/jbuilder
