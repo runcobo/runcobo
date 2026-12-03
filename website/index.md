@@ -1,0 +1,137 @@
+---
+layout: home
+
+hero:
+  name: Runcobo
+  text: The batteries-included web framework for Crystal
+  tagline: One class per endpoint. Typed input, compiled templates and a SQL-first ORM — all checked by the compiler.
+  image:
+    src: /logo.svg
+    alt: Runcobo
+  actions:
+    - theme: brand
+      text: Get Started
+      link: /guide/quick-start
+    - theme: alt
+      text: Why Runcobo?
+      link: /guide/introduction
+    - theme: alt
+      text: GitHub
+      link: https://github.com/runcobo/runcobo
+
+features:
+  - icon: { src: /icons/route.svg, width: 24, height: 24, wrap: true }
+    title: Routes live with actions
+    details: Each action declares its own route. No central routes file to keep in sync.
+    link: /guide/routing
+  - icon: { src: /icons/shield.svg, width: 24, height: 24, wrap: true }
+    title: Typed input
+    details: One validate call checks the request. You get typed values; clients get a structured 422.
+    link: /guide/contracts
+  - icon: { src: /icons/layers.svg, width: 24, height: 24, wrap: true }
+    title: Compile-time views
+    details: JSON and HTML templates are compiled into your binary. A missing template is a build error.
+    link: /guide/views
+  - icon: { src: /icons/database.svg, width: 24, height: 24, wrap: true }
+    title: SQL-first ORM
+    details: crsql turns the SQL you write into typed Crystal methods — on PostgreSQL, MySQL or SQLite.
+    link: /guide/database
+  - icon: { src: /icons/server.svg, width: 24, height: 24, wrap: true }
+    title: Production-ready server
+    details: Request IDs, logging, error handling, uploads, static files, TLS and graceful shutdown.
+    link: /guide/server
+  - icon: { src: /icons/terminal.svg, width: 24, height: 24, wrap: true }
+    title: One CLI
+    details: cobo runs the dev server, database, migrations, code generation and tests.
+    link: /cli/
+---
+
+<div class="home-section">
+
+## One endpoint, one folder
+
+<p class="home-lead">The route, the input it accepts, the logic and the response sit side by side — open one folder and the whole endpoint is in front of you.</p>
+
+<div class="home-split">
+<div class="home-tree">
+
+```tree
+src/actions/posts/
+  create_post.cr
+  create_post_contract.cr
+  create_post.jbuilder
+  show_post.cr
+  show_post_contract.cr
+  show_post.jbuilder
+```
+
+</div>
+<div class="home-code">
+
+::: code-group
+
+```crystal [create_post.cr]
+class Posts::CreatePost < Blog::BaseAction
+  post "/posts"
+
+  call do
+    input = validate(CreatePostContract)
+    post = store.create_post(author_id: input.author_id, title: input.title)
+    render status_code: 201
+  end
+end
+```
+
+```crystal [create_post_contract.cr]
+class Posts::CreatePostContract < RequestValidation::Contract
+  schema do
+    required :author_id, Int64
+    required :title, String, filled: true, max_size: 200
+  end
+end
+```
+
+```crystal [create_post.jbuilder]
+json.id post.id
+json.title post.title
+```
+
+:::
+
+</div>
+</div>
+</div>
+
+<div class="home-section">
+
+## How a request flows
+
+<p class="home-lead">Every action reads the same way, top to bottom.</p>
+
+<Flow>
+  <FlowStep title="Match the route" code='post "/posts"' />
+  <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid? A 422 goes back and call stops." />
+  <FlowStep title="Run your logic" code="store.create_post(...)" note="A typed method generated from SQL." />
+  <FlowStep title="Render" code="create_post.jbuilder" note="Compiled into the binary." />
+</Flow>
+
+</div>
+
+<div class="home-section home-start">
+
+## Start in a minute
+
+```yaml [shard.yml]
+dependencies:
+  runcobo:
+    github: runcobo/runcobo
+    version: ~> 3.1
+```
+
+```sh
+shards install       # also builds bin/cobo
+```
+
+[Build your first API →](/guide/quick-start){.home-cta}
+
+</div>

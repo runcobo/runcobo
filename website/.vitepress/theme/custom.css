@@ -1,0 +1,272 @@
+/* Cobalt brand palette — "run-co-bo" */
+:root {
+  --vp-c-brand-1: #2b5fd9;
+  --vp-c-brand-2: #3d72ec;
+  --vp-c-brand-3: #5585f5;
+  --vp-c-brand-soft: rgba(43, 95, 217, 0.12);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #2b5fd9 20%, #22b8cf 80%);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, #2b5fd9 50%, #22b8cf 50%);
+  --vp-home-hero-image-filter: blur(64px);
+
+  --vp-button-brand-bg: var(--vp-c-brand-1);
+  --vp-button-brand-hover-bg: var(--vp-c-brand-2);
+
+  --vp-code-block-bg: #f7f8fa;
+}
+
+.dark {
+  --vp-c-brand-1: #6f9bff;
+  --vp-c-brand-2: #5585f5;
+  --vp-c-brand-3: #3d72ec;
+  --vp-c-brand-soft: rgba(111, 155, 255, 0.16);
+  --vp-code-block-bg: #161b22;
+}
+
+/* ---------- Home: hero ---------- */
+
+.VPHero .name,
+.VPHero .text {
+  letter-spacing: -0.02em;
+}
+@media (min-width: 960px) {
+  .VPHero .text {
+    font-size: 48px;
+    line-height: 56px;
+  }
+}
+.VPHero .image-src {
+  max-width: 180px;
+  max-height: 180px;
+}
+@media (min-width: 960px) {
+  .VPHero .image-src {
+    max-width: 240px;
+    max-height: 240px;
+  }
+}
+
+/* ---------- Home: feature cards ---------- */
+
+.VPFeature {
+  border: 1px solid var(--vp-c-divider) !important;
+  background: var(--vp-c-bg) !important;
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+.VPFeature.link:hover {
+  border-color: var(--vp-c-brand-1) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -12px rgba(43, 95, 217, 0.35);
+}
+.VPFeature .icon {
+  background: var(--vp-c-brand-soft) !important;
+  border-radius: 10px !important;
+}
+.dark .VPFeature .icon img {
+  filter: brightness(1.7) saturate(0.85);
+}
+
+/* ---------- Home: sections ---------- */
+
+.home-section {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 64px 0 0;
+}
+.home-section > * { min-width: 0; }
+.VPHome .home-section h2 {
+  margin: 0 0 8px;
+  padding: 0;
+  border: none;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -0.01em;
+}
+.VPHome .home-section .home-lead {
+  margin: 0 0 24px;
+  max-width: 640px;
+  color: var(--vp-c-text-2);
+}
+.home-split {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.home-split > div {
+  min-width: 0;
+}
+.home-split .file-tree {
+  margin: 0;
+}
+.home-split div[class*='language-'],
+.home-split .vp-code-group {
+  margin: 0 !important;
+}
+@media (max-width: 959px) {
+  .home-split {
+    grid-template-columns: 1fr;
+  }
+}
+.VPHome .home-start {
+  max-width: 720px;
+  padding-bottom: 96px;
+  text-align: center;
+}
+.home-start div[class*='language-'] {
+  text-align: left;
+}
+.home-start h2 {
+  margin-bottom: 24px !important;
+}
+.VPHome a.home-cta {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 0 24px;
+  border-radius: 20px;
+  background: var(--vp-c-brand-1);
+  color: #fff;
+  font-weight: 600;
+  line-height: 40px;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+.VPHome a.home-cta:hover {
+  background: var(--vp-c-brand-2);
+}
+.dark .VPHome a.home-cta {
+  color: #0d1117;
+}
+
+/* ---------- Docs ---------- */
+
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--vp-c-divider);
+}
+.vp-doc .vp-code-group .tabs {
+  border: 1px solid var(--vp-c-divider);
+  border-bottom: none;
+}
+.vp-doc .vp-code-group div[class*='language-'] {
+  border-top: none;
+}
+.vp-doc th {
+  text-align: left;
+}
+.vp-doc h1 {
+  letter-spacing: -0.02em;
+}
+/* Lead paragraph right under the page title */
+.vp-doc h1 + p {
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--vp-c-text-2);
+}
+.vp-doc details.details {
+  border: 1px solid var(--vp-c-divider);
+}
+
+/* ---------- File trees (```tree blocks) ---------- */
+
+.file-tree {
+  margin: 16px 0;
+  padding: 14px 18px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  background: var(--vp-code-block-bg);
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  line-height: 24px;
+}
+.tree-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-left: calc(var(--depth) * 20px);
+}
+.tree-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  align-self: center;
+  background-color: var(--vp-c-text-3);
+  mask: var(--tree-icon) center / contain no-repeat;
+  -webkit-mask: var(--tree-icon) center / contain no-repeat;
+}
+.tree-folder {
+  background-color: var(--vp-c-brand-1);
+  --tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
+}
+.tree-file {
+  --tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5z'/%3E%3C/svg%3E");
+}
+.tree-more {
+  visibility: hidden;
+}
+.tree-name {
+  flex: none;
+  color: var(--vp-c-text-1);
+  white-space: nowrap;
+}
+.tree-folder + .tree-name {
+  font-weight: 600;
+}
+.tree-note {
+  min-width: 0;
+  margin-left: auto;
+  padding-left: 16px;
+  font-family: var(--vp-font-family-base);
+  font-size: 12.5px;
+  color: var(--vp-c-text-2);
+  text-align: right;
+}
+@media (max-width: 639px) {
+  .tree-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .tree-note {
+    flex-basis: 100%;
+    margin-left: 22px;
+    padding-left: 0;
+    line-height: 18px;
+    text-align: left;
+  }
+}
+
+/* ---------- Card grids in pages ---------- */
+
+.vp-doc .card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.vp-doc .card {
+  padding: 16px 18px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--vp-c-text-2);
+}
+.vp-doc .card p {
+  margin: 0;
+}
+.vp-doc .card p:first-child {
+  margin-bottom: 6px;
+  color: var(--vp-c-text-1);
+  font-size: 15px;
+}
+.vp-doc a.card {
+  text-decoration: none;
+  transition: border-color 0.2s;
+}
+.vp-doc a.card:hover {
+  border-color: var(--vp-c-brand-1);
+}
+.vp-doc a.card p:first-child strong {
+  color: var(--vp-c-brand-1);
+}
