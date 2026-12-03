@@ -1,5 +1,64 @@
 # Changelog
 
+## 3.1.4 - 2026-12-03
+
+### Upgrading from 3.1.3
+
+This release changes several APIs and `cobo` commands. Update applications as follows.
+
+- **Filters** are `before`, `after` and `skip`. Replace `before_request` with
+  `before`; `before`, `after` and `skip` keep their names. Skipping a filter that
+  isn't declared is now a compile error. The module is `Runcobo::Filters`
+  (previously `Runcobo::Pipe`).
+- **Input** is read with `validate(Contract)` inside `call`. The `url`, `query`,
+  `form` and `json` declarations and their `input`, `url_input`, `query_input`,
+  `form_input` and `json_input` accessors are removed. Validation errors always
+  report `source: "request"`.
+- **Views** default to `src/actions`, with layouts in `src/actions/layouts`.
+  Without a `Runcobo.views` call, they are registered automatically, so a
+  `Runcobo.views "src/actions"` line can be deleted. Projects that keep templates
+  in `src/views` must call `Runcobo.views "src/views"` or move them.
+- **Database engine** comes from `engine` in `sqlc.yaml`. A project without
+  `sqlc.yaml` has no database: `cobo dev` and `cobo test` set no `DATABASE_URL`,
+  and `cobo db` asks for the file.
+- **PostgreSQL** databases live on a server you run. `cobo db start` and
+  `cobo db stop` and the project cluster in `.local/postgres` are removed. The
+  default URL is `postgresql://postgres@127.0.0.1:5432/<prefix>_development`;
+  `database_user` and `database_port` in `runcobo.yml` are optional overrides.
+  To keep using an existing project cluster, start it yourself with
+  `pg_ctl -D .local/postgres start` and keep its user and port in `runcobo.yml`.
+- **Migrations** must use dbmate's `-- migrate:up` and `-- migrate:down`
+  sections in one file. Separate rollback files in `db/rollbacks` and the
+  `rollback_directory` setting are removed.
+- **`cobo dev`** builds and runs `src/main.cr`; the `server_command` setting is
+  removed.
+
+### Features
+
+- `shards install` builds `cobo` into the application's `bin/cobo`. The
+  postinstall script only compiles the installed source and downloads nothing;
+  skip it with `shards install --skip-postinstall --skip-executables`.
+- `cobo init [--database postgresql|mysql|sqlite|none]` turns a project created
+  by `crystal init app` into a Runcobo application with a home endpoint, specs,
+  `runcobo.yml` and, with a database, `sqlc.yaml`, the driver and generated
+  queries.
+- `cobo db`, `cobo dev` and `cobo test` support MySQL and SQLite, including
+  `db verify` and `db snapshot`. MySQL uses a server you run, SQLite keeps files
+  in `.local/sqlite/`, and MySQL deployment URLs get `tls=true` unless they set
+  `tls`. The migration lock remains PostgreSQL-only.
+- `cobo dev` watches `.cr`, `.jbuilder` and `.water` files under `src/` and
+  `shard.lock`, rebuilds on changes and swaps in the new server only after a
+  successful build, so a broken edit keeps the previous version running.
+- Jbuilder partials work without any view configuration.
+
+### Fixes
+
+- A subclass's own filters run when it inherits its `call` block from a parent
+  action.
+- `cobo db migrate`, `db prepare` and `db status` report an empty migrations
+  directory instead of failing in dbmate, so a new project can start before its
+  first migration.
+
 ## 3.1.3 - 2026-11-30
 
 ### Fixes
