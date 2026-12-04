@@ -10,17 +10,13 @@ description: Answers to common questions about Runcobo — GET request bodies, d
 
 ### Does a `GET` request accept a JSON body?
 
-No. On `GET` and `HEAD`, [`validate`](/guide/contracts#reading-input-with-validate) reads the path and the query string and **ignores the body**. The request isn't rejected; the body simply doesn't count:
+Yes. [`validate`](/guide/contracts#reading-input-with-validate) reads the body of every request, `GET` and `HEAD` included, with the same rules as `POST`:
 
 ```sh
-curl 'localhost:3000/search' -H 'Content-Type: application/json' -d '{"q":"crystal"}'
-# 422 — q is missing: the body was ignored
-
-curl 'localhost:3000/search?q=crystal'
-# 200
+curl -X GET localhost:3000/search -H 'Content-Type: application/json' -d '{"q":"crystal","tags":["web"]}'
 ```
 
-HTTP gives a `GET` body no defined meaning, and proxies, caches and client libraries may drop it. Send filters in the query string — arrays as repeated keys (`?tag=a&tag=b`). If a search needs a structured JSON payload, make it a `POST` endpoint such as `POST /posts/search`.
+HTTP doesn't forbid a `GET` body, but it gives it no defined meaning, so some proxies, caches and client libraries drop it (browsers' `fetch` refuses to send one). Use it for clients you control, such as service-to-service calls. For public APIs and anything cached, prefer the query string — arrays as repeated keys (`?tag=a&tag=b`) — or a `POST` endpoint such as `POST /posts/search`.
 
 ### Where do path, query and body values go when they share a name?
 

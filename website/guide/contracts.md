@@ -46,8 +46,8 @@ end
 | --- | --- | --- |
 | Path parameters | `/posts/:id` | Always |
 | Query string | `?page=2&status=draft` | Always |
-| JSON body | `{"title": "Hello"}` | `Content-Type: application/json` (or `application/*+json`), except on `GET`/`HEAD` |
-| Form body | `title=Hello` | `application/x-www-form-urlencoded` or `multipart/form-data`, except on `GET`/`HEAD` |
+| JSON body | `{"title": "Hello"}` | `Content-Type: application/json` (or `application/*+json`) |
+| Form body | `title=Hello` | `application/x-www-form-urlencoded` or `multipart/form-data` |
 
 So one contract describes everything an endpoint takes — an `UpdatePost` contract lists both the `id` from the path and the `title` from the body:
 
@@ -68,8 +68,8 @@ When the same field name appears in more than one place:
 
 A request body with any other `Content-Type` is rejected with `415`. Bodies are size-limited — see [Limits](#limits).
 
-::: info GET and HEAD read no body
-On `GET` and `HEAD`, the body is ignored — not rejected — and only the path and query string are validated. A field sent only in a `GET` body is reported as `missing`. Send `GET` input in the query string, or make the endpoint a `POST` if it needs a JSON payload. See the [FAQ](/faq#does-a-get-request-accept-a-json-body).
+::: info Every method reads its body
+`GET` and `HEAD` requests are read the same way as `POST`: a JSON or form body counts. See the [FAQ](/faq#does-a-get-request-accept-a-json-body) for when to use one.
 :::
 
 ### When validation fails
