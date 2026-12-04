@@ -85,6 +85,7 @@ module Runcobo
     end
 
     # Request-level contracts combine query, body and route fields explicitly.
+    # Every method reads its body, GET and HEAD included: HTTP doesn't forbid one.
     # Structured body fields replace query fields; route fields always win.
     # Ordinary form values append, preserving duplicate-scalar validation.
     def merged(limit : Int64 = @max_body_size) : HTTP::Params | JSON::Any
@@ -97,24 +98,22 @@ module Runcobo
         return cached
       end
       params = query.dup
-      unless %w(GET HEAD).includes?(@request.method)
-        if multipart?
-          multipart_form(limit).each { |key, value| params.add(key, value) }
-        elsif json_media_type?
-          unless fields = json(limit, empty_object: true).as_h?
-            raise Validation::RequestError.new("json", :expected_object, 422)
-          end
-          params.each { |key, _| @field_modes[key] = RequestValidation::Mode::Params }
-          fields.each_key { |key| @field_modes[key] = RequestValidation::Mode::Json }
-          @request.route_params.each_key { |key| @field_modes[key] = RequestValidation::Mode::Params }
-          fields = RequestValidation::InputAdapter.params(params).merge(fields)
-          @request.route_params.each { |key, value| fields[key] = JSON::Any.new(value) }
-          return @merged = JSON::Any.new(fields)
-        elsif media_type == "application/x-www-form-urlencoded"
-          form(limit).each { |key, value| params.add(key, value) }
-        elsif !body(limit).empty?
-          raise Validation::RequestError.new("body", :unsupported_media_type, 415)
+      if multipart?
+        multipart_form(limit).each { |key, value| params.add(key, value) }
+      elsif json_media_type?
+        unless fields = json(limit, empty_object: true).as_h?
+          raise Validation::RequestError.new("json", :expected_object, 422)
         end
+        params.each { |key, _| @field_modes[key] = RequestValidation::Mode::Params }
+        fields.each_key { |key| @field_modes[key] = RequestValidation::Mode::Json }
+        @request.route_params.each_key { |key| @field_modes[key] = RequestValidation::Mode::Params }
+        fields = RequestValidation::InputAdapter.params(params).merge(fields)
+        @request.route_params.each { |key, value| fields[key] = JSON::Any.new(value) }
+        return @merged = JSON::Any.new(fields)
+      elsif media_type == "application/x-www-form-urlencoded"
+        form(limit).each { |key, value| params.add(key, value) }
+      elsif !body(limit).empty?
+        raise Validation::RequestError.new("body", :unsupported_media_type, 415)
       end
       @request.route_params.each { |key, value| params[key] = value }
       @merged = params
