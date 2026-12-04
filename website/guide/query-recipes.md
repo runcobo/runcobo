@@ -189,7 +189,7 @@ rescue error : PQ::PQError
 end
 ```
 
-For `:execrows`, batch inserts and `COPY` bulk import, see the crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md). The [crsql example](https://github.com/runcobo/runcobo/tree/main/examples/crsql) in the repository is a complete, tested application.
+For `:execrows`, batch inserts and `COPY` bulk import, see the crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md). The [blog example](/guide/example) is a complete, tested application.
 
 ## Coming from Active Record
 

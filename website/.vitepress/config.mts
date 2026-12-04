@@ -6,20 +6,66 @@ import { treePlugin } from './tree'
 const version = '3.1.4'
 // Deployed to GitHub Pages at https://runcobo.github.io/runcobo/
 const base = '/runcobo/'
+const site = 'https://runcobo.github.io/runcobo/'
+const tagline = 'The batteries-included web framework for Crystal'
+const summary =
+  'Runcobo is a batteries-included web framework for Crystal: one class per endpoint, typed request input, compiled templates and SQL-first data access, all checked by the compiler.'
 
 export default defineConfig({
   title: 'Runcobo',
-  description: 'A simple, intuitive and consistent web framework for Crystal.',
+  titleTemplate: ':title | Runcobo',
+  description: summary,
+  lang: 'en-US',
   base,
   cleanUrls: true,
+  // Links to the local development server in examples.
+  ignoreDeadLinks: [/^https?:\/\/localhost/],
   lastUpdated: true,
   sitemap: {
     hostname: 'https://runcobo.github.io/runcobo/',
   },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}logo.svg` }],
+    ['link', { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` }],
     ['meta', { name: 'theme-color', content: '#2b5fd9' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'Runcobo' }],
+    ['meta', { property: 'og:image', content: `${site}og-image.png` }],
+    ['meta', { property: 'og:image:width', content: '1200' }],
+    ['meta', { property: 'og:image:height', content: '630' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: `${site}og-image.png` }],
+    [
+      'script',
+      { type: 'application/ld+json' },
+      JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareSourceCode',
+        name: 'Runcobo',
+        description: summary,
+        url: site,
+        codeRepository: 'https://github.com/runcobo/runcobo',
+        programmingLanguage: 'Crystal',
+        license: 'https://opensource.org/licenses/MIT',
+        version,
+      }),
+    ],
   ],
+  // Per-page canonical URL and social preview text, so search engines index
+  // https://runcobo.github.io/runcobo/... rather than any other copy.
+  transformHead({ pageData, title, description }) {
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    const url = site + path
+    const pageTitle = pageData.frontmatter.layout === 'home' ? `Runcobo — ${tagline}` : title
+    return [
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: pageTitle }],
+      ['meta', { property: 'og:description', content: description }],
+      ['meta', { name: 'twitter:title', content: pageTitle }],
+      ['meta', { name: 'twitter:description', content: description }],
+    ]
+  },
   markdown: {
     theme: { light: 'github-light', dark: 'github-dark' },
     lineNumbers: false,
@@ -45,12 +91,15 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
       { text: 'CLI', link: '/cli/', activeMatch: '/cli/' },
+      { text: 'Example', link: '/guide/example' },
+      { text: 'FAQ', link: '/faq' },
       { text: 'API Reference', link: 'https://runcobo.github.io/runcobo/api/' },
       {
         text: `v${version}`,
         items: [
           { text: 'Changelog', link: 'https://github.com/runcobo/runcobo/blob/main/CHANGELOG.md' },
           { text: 'Releases', link: 'https://github.com/runcobo/runcobo/releases' },
+          { text: 'Brand', link: '/brand' },
         ],
       },
     ],
@@ -62,6 +111,7 @@ export default defineConfig({
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Quick Start', link: '/guide/quick-start' },
           { text: 'Project Structure', link: '/guide/project-structure' },
+          { text: 'Tutorial: A Complete Blog', link: '/guide/example' },
         ],
       },
       {
@@ -84,6 +134,7 @@ export default defineConfig({
           { text: 'Migrations', link: '/cli/database' },
           { text: 'Code Generation', link: '/cli/codegen' },
           { text: 'Pagination', link: '/guide/pagination' },
+          { text: 'Avoiding N+1 Queries', link: '/guide/n-plus-one' },
         ],
       },
       {
@@ -100,6 +151,7 @@ export default defineConfig({
         text: 'Testing & Deployment',
         items: [
           { text: 'Testing', link: '/guide/testing' },
+          { text: 'Security', link: '/guide/security' },
           { text: 'Deployment', link: '/guide/deployment' },
         ],
       },
@@ -108,6 +160,21 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/cli/' },
           { text: 'runcobo.yml', link: '/cli/configuration' },
+        ],
+      },
+      {
+        text: 'Coming From',
+        items: [
+          { text: 'Rails', link: '/migrate/rails' },
+          { text: 'Kemal', link: '/migrate/kemal' },
+          { text: 'Lucky', link: '/migrate/lucky' },
+        ],
+      },
+      {
+        text: 'Help',
+        items: [
+          { text: 'FAQ', link: '/faq' },
+          { text: 'Brand', link: '/brand' },
         ],
       },
     ],

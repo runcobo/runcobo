@@ -1,5 +1,7 @@
 ---
 layout: home
+title: Runcobo — The batteries-included web framework for Crystal
+titleTemplate: false
 
 hero:
   name: Runcobo

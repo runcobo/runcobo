@@ -112,4 +112,25 @@ Build a JSON API in five minutes.
 See how a full application is laid out.
 
 </a>
+<a class="card link" href="./example">
+
+**Tutorial** →
+
+Read a complete blog, file by file.
+
+</a>
+<a class="card link" href="../migrate/rails">
+
+**Coming from Rails?** →
+
+Map what you know. Kemal and Lucky guides too.
+
+</a>
+<a class="card link" href="../faq">
+
+**FAQ** →
+
+Quick answers to common questions.
+
+</a>
 </div>
