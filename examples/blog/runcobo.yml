@@ -1,0 +1,3 @@
+name: blog
+database_prefix: blog   # databases: blog_development, blog_test
+seed_command: [crystal, run, src/seed.cr]
