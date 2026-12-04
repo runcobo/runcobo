@@ -1,4 +1,5 @@
 require "http/server/handler"
+require "../welcome_page"
 
 module Runcobo
   class RouteNotFoundHandler
@@ -14,6 +15,10 @@ module Runcobo
     def call(context)
       if handler = @handler
         handler.call(context)
+        return context
+      end
+      if WelcomePage.serve?(context.request)
+        WelcomePage.render(context.response)
         return context
       end
       context.response.status_code = 404

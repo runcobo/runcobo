@@ -46,12 +46,13 @@ describe Runcobo::Tasks::ProjectInit do
       File.exists?(root / "spec/blog_spec.cr").should be_false
       output.should contain("  remove  src/blog.cr")
       %w(runcobo.yml sqlc.yaml src/app.cr src/main.cr src/actions/base_action.cr src/web/handlers.cr
-        src/actions/home/show_home.cr src/actions/home/show_home.jbuilder spec/spec_helper.cr spec/home_spec.cr
+        spec/spec_helper.cr spec/store_spec.cr
         db/migrations/.gitkeep db/queries/health.sql public/.gitkeep).each do |path|
         File.exists?(root / path).should be_true, path
       end
       Runcobo::Tasks::Config.load(root).engine.should eq(Runcobo::Tasks::Engine::Postgresql)
-      File.read(root / "src/actions/home/show_home.cr").should contain("class Home::ShowHome < Blog::BaseAction")
+      Dir.exists?(root / "src/actions/home").should be_false
+      File.read(root / "spec/store_spec.cr").should contain("TEST_STORE.ping")
       File.read(root / "src/actions/base_action.cr").should contain("context.blog_store")
       File.read(root / "src/app.cr").should contain(%(require "pg"))
 
@@ -73,7 +74,7 @@ describe Runcobo::Tasks::ProjectInit do
 
       %w(sqlc.yaml src/web/handlers.cr db).each { |path| File.exists?(root / path).should be_false, path }
       File.read(root / "src/main.cr").should eq(%(require "./app"\n\nRuncobo.start\n))
-      File.read(root / "src/actions/home/show_home.cr").should_not contain("store")
+      File.exists?(root / "spec/store_spec.cr").should be_false
       File.read(root / "shard.yml").should_not contain("crystal-pg")
       Runcobo::Tasks::Config.load(root).engine?.should be_nil
       runner.calls.map(&.[:command]).should eq(["shards"])

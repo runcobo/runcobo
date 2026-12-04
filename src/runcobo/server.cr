@@ -52,7 +52,7 @@ module Runcobo
       else
         instance.bind_tcp(host: host, port: port, reuse_port: reuse_port)
       end
-      Runcobo::Log.info { "Runcobo #{Runcobo::VERSION} is listening on #{host}:#{port}" }
+      Runcobo::Log.info { "Runcobo #{Runcobo::VERSION} is listening on #{url}" }
       Signal::INT.trap { close }
       Signal::TERM.trap { close }
       begin
@@ -66,6 +66,18 @@ module Runcobo
           Signal::TERM.reset
         end
       end
+    end
+
+    # The address to open in a browser. A wildcard host ("0.0.0.0" or "::")
+    # accepts connections on every interface, so it is shown as localhost.
+    def url : String
+      scheme = cert ? "https" : "http"
+      display = case host
+                when "0.0.0.0", "::", "" then "localhost"
+                when .includes?(':')     then "[#{host}]"
+                else                          host
+                end
+      "#{scheme}://#{display}:#{port}"
     end
 
     # Closes server.
