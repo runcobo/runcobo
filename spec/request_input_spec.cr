@@ -217,9 +217,10 @@ describe "request-level contracts" do
     INPUT_EVENTS.should_not contain(:body)
   end
 
-  it "allows empty bodies and ignores read-only bodies" do
+  it "allows empty bodies and reads GET bodies like any other" do
     native_input_request("POST", "/native_input/parameterless").status_code.should eq(200)
-    native_input_request("GET", "/native_input/parameterless", ForbiddenInputBody.new).status_code.should eq(200)
+    native_input_request("GET", "/native_input/parameterless").status_code.should eq(200)
+    native_input_request("GET", "/native_input/parameterless", "[]").status_code.should eq(422)
     response = native_input_request("POST", "/native_input")
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("missing")

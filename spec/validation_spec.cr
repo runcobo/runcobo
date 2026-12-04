@@ -293,6 +293,18 @@ describe "request contracts" do
     JSON.parse(response.body)["errors"][0]["path"].as_a.map(&.as_s).should eq(["id"])
   end
 
+  it "reads a JSON body on GET like on any other method" do
+    response = validation_request("GET", "/contracts/id", %({"id":3}), json_headers)
+    response.status_code.should eq(200)
+    JSON.parse(response.body)["id"].as_i.should eq(3)
+
+    response = validation_request("GET", "/contracts/id/1?id=2", %({"id":3}), json_headers)
+    JSON.parse(response.body)["id"].as_i.should eq(1)
+
+    response = validation_request("GET", "/contracts/id", "id=4", form_headers)
+    JSON.parse(response.body)["id"].as_i.should eq(4)
+  end
+
   it "lets path parameters win, a JSON body replace the query, and a form body add to it" do
     response = validation_request("POST", "/contracts/id/1?id=2", %({"id":3}), json_headers)
     JSON.parse(response.body)["id"].as_i.should eq(1)
