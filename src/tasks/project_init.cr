@@ -36,21 +36,19 @@ module Runcobo::Tasks
     # Every file this command writes, with its content.
     def files : Hash(String, String)
       files = {
-        "runcobo.yml"                         => runcobo_yml,
-        "src/app.cr"                          => app_cr,
-        "src/main.cr"                         => main_cr,
-        "src/actions/base_action.cr"          => base_action_cr,
-        "src/actions/home/show_home.cr"       => show_home_cr,
-        "src/actions/home/show_home.jbuilder" => show_home_jbuilder,
-        "spec/spec_helper.cr"                 => spec_helper_cr,
-        "spec/home_spec.cr"                   => home_spec_cr,
-        "public/.gitkeep"                     => "",
+        "runcobo.yml"                => runcobo_yml,
+        "src/app.cr"                 => app_cr,
+        "src/main.cr"                => main_cr,
+        "src/actions/base_action.cr" => base_action_cr,
+        "spec/spec_helper.cr"        => spec_helper_cr,
+        "public/.gitkeep"            => "",
       }
       if database?
         files["sqlc.yaml"] = sqlc_yaml
         files["src/web/handlers.cr"] = handlers_cr
         files["db/migrations/.gitkeep"] = ""
         files["db/queries/health.sql"] = health_sql
+        files["spec/store_spec.cr"] = store_spec_cr
       end
       files
     end
@@ -141,7 +139,7 @@ module Runcobo::Tasks
 
     private def next_steps : String
       steps = ["Next:"]
-      steps << "  bin/cobo dev     # start the server on http://localhost:3000"
+      steps << "  bin/cobo dev     # then open http://localhost:3000"
       steps << "  bin/cobo test --prepare" if database?
       steps << "  bin/cobo test" unless database?
       if @database == "postgresql" || @database == "mysql"
@@ -256,31 +254,12 @@ module Runcobo::Tasks
         CRYSTAL
     end
 
-    private def show_home_cr
-      ping = database? ? "    store.ping\n" : ""
-      <<-CRYSTAL
-        class Home::ShowHome < #{@module_name}::BaseAction
-          get "/"
-
-          call do
-        #{ping}    render
-          end
-        end
-
-        CRYSTAL
-    end
-
-    private def show_home_jbuilder
-      lines = [%(json.name "#{@name}")]
-      lines << %(json.database "ok") if database?
-      lines.join("\n") + "\n"
-    end
-
     private def spec_helper_cr
       setup = if database?
                 <<-CRYSTAL
                   TEST_DB    = DB.open(ENV["DATABASE_URL"])
                   TEST_STORE = #{@module_name}::Store::Queries.new(TEST_DB)
+
 
                   CRYSTAL
               else
@@ -308,17 +287,13 @@ module Runcobo::Tasks
         CRYSTAL
     end
 
-    private def home_spec_cr
-      database = database? ? %(\n    JSON.parse(response.body)["database"].as_s.should eq("ok")) : ""
+    private def store_spec_cr
       <<-CRYSTAL
         require "./spec_helper"
 
-        describe "GET /" do
-          it "responds with the application name" do
-            response = dispatch("GET", "/")
-
-            response.status_code.should eq(200)
-            JSON.parse(response.body)["name"].as_s.should eq("#{@name}")#{database}
+        describe #{@module_name}::Store do
+          it "connects to the test database" do
+            TEST_STORE.ping.ok.should eq(1)
           end
         end
 
