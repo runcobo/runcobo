@@ -46,9 +46,11 @@ Commands marked ✓ read the development configuration in [`runcobo.yml`](/cli/c
 bin/cobo init [--database postgresql|mysql|sqlite|none]
 ```
 
-Run once, in a project created by `crystal init app` with Runcobo installed — see [Installation](/guide/installation#create-a-project). It writes the [standard layout](/guide/project-structure) with a home endpoint at `/`, adds the database driver to `shard.yml`, runs `shards install` and, with a database, generates the query code (this needs sqlc; if it's missing, install it and run `bin/cobo generate`).
+Run once, in a project created by `crystal init app` with Runcobo installed — see [Installation](/guide/installation#create-a-project). It writes the [standard layout](/guide/project-structure), adds the database driver to `shard.yml`, runs `shards install` and, with a database, generates the query code (this needs sqlc; if it's missing, install it and run `bin/cobo generate`).
 
-`--database` defaults to `postgresql`; `none` leaves out `sqlc.yaml`, `db/` and the store. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
+`--database` defaults to `postgresql`; `none` leaves out `sqlc.yaml`, `db/` and the store.
+
+It creates no endpoints. Until you add one, `bin/cobo dev` shows a welcome page at [http://localhost:3000](http://localhost:3000); it disappears as soon as the application declares a route. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
 
 ## `cobo routes`
 

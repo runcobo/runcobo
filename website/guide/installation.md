@@ -55,16 +55,25 @@ bin/cobo init                       # PostgreSQL
 bin/cobo init --database sqlite     # or mysql, or none
 ```
 
-`cobo init` writes the [standard layout](/guide/project-structure) — `src/app.cr` and `src/main.cr`, a base action, a home endpoint with its template and spec, `runcobo.yml` and, with a database, `sqlc.yaml` and `db/` — adds the database driver to `shard.yml`, installs it and generates the query code. It replaces the placeholder files `crystal init` wrote, and refuses to overwrite anything else.
+`cobo init` writes the [standard layout](/guide/project-structure) — `src/app.cr` and `src/main.cr`, a base action, `spec/spec_helper.cr`, `runcobo.yml` and, with a database, `sqlc.yaml`, `db/` and a spec that checks the connection — adds the database driver to `shard.yml`, installs it and generates the query code. It replaces the placeholder files `crystal init` wrote, and refuses to overwrite anything else.
 
 Start it:
 
 ```sh
 bin/cobo dev
-curl localhost:3000/        # {"name":"blog","database":"ok"}
 ```
 
-The home endpoint runs one query, `SELECT 1`, to show the database is reachable. With PostgreSQL or MySQL, `cobo` connects to the server on `127.0.0.1` as `postgres` or `root`; set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if yours differs.
+```text
+... INFO - runcobo: Runcobo 3.1.4 is listening on http://localhost:3000
+```
+
+Open [http://localhost:3000](http://localhost:3000) — most terminals make the address clickable. A new application shows a welcome page there until you add your first action:
+
+<p class="welcome-preview"><img src="/welcome-page.png" alt="The Runcobo welcome page: You're on Runcobo!, the Runcobo and Crystal versions, how to create a first action, and links to the docs" width="495"></p>
+
+With PostgreSQL or MySQL, `cobo` connects to the server on `127.0.0.1` as `postgres` or `root`; set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if yours differs. `bin/cobo test --prepare` creates the test database and checks the connection.
+
+Next, add an action — the [Quick Start](/guide/quick-start) shows how — or read the [blog tutorial](/guide/example) for a complete application.
 
 ## The `cobo` CLI
 

@@ -104,7 +104,7 @@ crystal run src/notes.cr
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.1.4 is listening on 0.0.0.0:3000
+... INFO - runcobo: Runcobo 3.1.4 is listening on http://localhost:3000
 ```
 
 ## 4. Try it
@@ -170,3 +170,4 @@ Crystal compiles before it runs, so a change needs a rebuild. For this single fi
 - Store data in PostgreSQL, MySQL or SQLite: [Database Access](/guide/database)
 - Learn everything an action can do: [Actions](/guide/actions)
 - Go deeper on validation: [Request Contracts](/guide/contracts)
+- Read a complete application: [Tutorial: A Complete Blog](/guide/example)

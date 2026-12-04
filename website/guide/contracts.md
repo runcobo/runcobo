@@ -68,6 +68,10 @@ When the same field name appears in more than one place:
 
 A request body with any other `Content-Type` is rejected with `415`. Bodies are size-limited — see [Limits](#limits).
 
+::: info GET and HEAD read no body
+On `GET` and `HEAD`, the body is ignored — not rejected — and only the path and query string are validated. A field sent only in a `GET` body is reported as `missing`. Send `GET` input in the query string, or make the endpoint a `POST` if it needs a JSON payload. See the [FAQ](/faq#does-a-get-request-accept-a-json-body).
+:::
+
 ### When validation fails
 
 `validate` raises, the action stops, and Runcobo responds with every problem it found — see [Error responses](#error-responses). Call it once, at the top of `call`, before doing any work.

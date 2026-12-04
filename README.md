@@ -1,4 +1,13 @@
-# Runcobo
+<p align="center">
+  <a href="https://runcobo.github.io/runcobo/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="website/public/logo-wordmark-dark.svg">
+      <img src="website/public/logo-wordmark.svg" alt="Runcobo" height="64">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><b>The batteries-included web framework for Crystal.</b></p>
 
 [![Crystal CI](https://github.com/runcobo/runcobo/actions/workflows/crystal.yml/badge.svg)](https://github.com/runcobo/runcobo/actions/workflows/crystal.yml)
 [![Latest release](https://img.shields.io/github/release/runcobo/runcobo.svg?style=flat-square)](https://github.com/runcobo/runcobo/releases)
@@ -77,6 +86,14 @@ curl localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":"Hell
 
 Continue with the [Quick Start](https://runcobo.github.io/runcobo/guide/quick-start), then
 [Project Structure](https://runcobo.github.io/runcobo/guide/project-structure) for how a full application is laid out.
+[`examples/blog`](examples/blog) is a complete application with posts, comments, authentication,
+JSON and HTML views and specs; the [tutorial](https://runcobo.github.io/runcobo/guide/example) walks through it.
+
+Coming from another framework? See the guides for
+[Rails](https://runcobo.github.io/runcobo/migrate/rails),
+[Kemal](https://runcobo.github.io/runcobo/migrate/kemal) and
+[Lucky](https://runcobo.github.io/runcobo/migrate/lucky), or the
+[FAQ](https://runcobo.github.io/runcobo/faq).
 
 ## Common commands
 
