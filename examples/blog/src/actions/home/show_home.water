@@ -1,0 +1,15 @@
+h1 "Blog"
+if posts.empty?
+  para "No posts yet. Create one with POST /posts."
+else
+  ul {
+    posts.each do |post|
+      li {
+        # Only the numeric id goes into the attribute; text content is escaped.
+        a %|href="/posts/#{post.id}"|, post.title
+        br
+        small "#{post.created_at.to_s("%Y-%m-%d")} · #{post.comments_count} #{post.comments_count == 1 ? "comment" : "comments"}"
+      }
+    end
+  }
+end

@@ -1,0 +1,21 @@
+Water.new do
+  doctype
+  html %|lang="en"| {
+    head {
+      meta %|charset="utf-8"|
+      meta %|name="viewport" content="width=device-width, initial-scale=1"|
+      title "Blog"
+      style %q{
+        body { max-width: 640px; margin: 40px auto; padding: 0 20px; font: 16px/1.6 system-ui, sans-serif; color: #1f2328; }
+        h1 { font-size: 28px; }
+        ul { list-style: none; padding: 0; }
+        li { padding: 12px 0; border-top: 1px solid #d1d9e0; }
+        a { color: #2b5fd9; text-decoration: none; }
+        small { color: #59636e; }
+      }
+    }
+    body {
+      yield_content
+    }
+  }
+end

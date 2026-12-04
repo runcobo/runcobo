@@ -15,8 +15,8 @@ package-lock.json
 /.request-validation/
 /shard.override.yml
 /.crsql/
-/examples/crsql/lib/
-/examples/crsql/bin/
-/examples/crsql/.shards/
-/examples/crsql/shard.override.yml
+/examples/blog/lib/
+/examples/blog/bin/
+/examples/blog/.shards/
+/examples/blog/.local/
 /.local/

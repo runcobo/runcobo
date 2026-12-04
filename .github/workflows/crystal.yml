@@ -30,7 +30,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: runcobo_crsql_test
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -38,8 +38,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/runcobo_crsql_test
 
     steps:
       - uses: actions/checkout@v7
@@ -57,9 +55,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f examples/crsql/db/schema.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE runcobo_tasks_test'
+          psql postgres://postgres@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE runcobo_tasks_test'
       - name: Check project
         run: make generate-check check integration
         env:
-          RUNCOBO_DBMATE_INTEGRATION_URL: postgres://postgres:postgres@127.0.0.1:5432/runcobo_tasks_test
+          RUNCOBO_DBMATE_INTEGRATION_URL: postgres://postgres@127.0.0.1:5432/runcobo_tasks_test

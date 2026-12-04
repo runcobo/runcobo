@@ -1,0 +1,17 @@
+name: blog
+version: 0.1.0
+
+targets:
+  blog:
+    main: src/main.cr
+
+crystal: '>= 1.22.3'
+
+license: MIT
+
+dependencies:
+  runcobo:
+    path: ../..
+  pg:
+    github: will/crystal-pg
+    version: ~> 0.31.0
