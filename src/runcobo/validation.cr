@@ -36,12 +36,6 @@ module Runcobo
       end
     end
 
-    # Opt in with before read_input to check bodies even without a contract.
-    protected def read_input
-      request.runcobo_input.merged(max_request_body_size)
-      continue
-    end
-
     protected def upload(name : String) : UploadFile
       request.runcobo_input.upload(name, max_request_body_size)
     end

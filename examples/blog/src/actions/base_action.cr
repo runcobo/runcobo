@@ -1,6 +1,4 @@
 abstract class Blog::BaseAction < ::BaseAction
-  before read_input # reject oversized or mistyped bodies before any work
-
   protected def store : Blog::Store::Queries
     context.blog_store
   end

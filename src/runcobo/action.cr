@@ -23,8 +23,13 @@ module Runcobo
     property context : HTTP::Server::Context
     property request : HTTP::Request
 
+    # The request body as a string, read on first use within `max_request_body_size`
+    # (a larger body is a `413`). Works in `before` filters, for example to check a
+    # webhook signature. Multipart bodies are streamed to files instead, so it's nil.
     def raw_body : String?
-      request.runcobo_input.raw_body
+      input = request.runcobo_input
+      return nil if input.multipart?
+      input.body(max_request_body_size)
     end
 
     def initialize(@context : HTTP::Server::Context)
