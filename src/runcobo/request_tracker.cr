@@ -17,6 +17,8 @@ module Runcobo
     @waiting = false
     @mutex = Mutex.new
     @idle = Channel(Nil).new(1)
+    @live = {} of UInt64 => Proc(Nil)
+    @next_live = 0_u64
 
     def call(context)
       admitted = @mutex.synchronize do
@@ -32,6 +34,7 @@ module Runcobo
         return
       end
       begin
+        context.runcobo_tracker = self
         call_next(context)
       ensure
         context.request.runcobo_input?.try(&.cleanup_uploads)
@@ -64,8 +67,40 @@ module Runcobo
       # The server closes connections whose body could not be read.
     end
 
+    # Registers a long-lived connection — an event stream or a WebSocket — and the
+    # block that asks it to finish when the server stops. It counts as an active
+    # request until `finish_live`, so shutdown waits for it like any other.
+    # Returns nil when the server is already stopping.
+    def start_live(&close : ->) : UInt64?
+      @mutex.synchronize do
+        return nil if @stopping
+        @active += 1
+        @next_live += 1
+        @live[@next_live] = close
+        @next_live
+      end
+    end
+
+    def finish_live(id : UInt64) : Nil
+      notify = @mutex.synchronize do
+        return unless @live.delete(id)
+        @active -= 1
+        @active == 0 && @waiting
+      end
+      @idle.send(nil) if notify
+    end
+
+    # Stops admitting requests and asks every live connection to finish.
     def stop : Nil
-      @mutex.synchronize { @stopping = true }
+      closers = @mutex.synchronize do
+        @stopping = true
+        @live.values
+      end
+      closers.each do |close|
+        close.call
+      rescue error
+        Runcobo::Log.warn(exception: error) { "live_connection_close_failed" }
+      end
     end
 
     def drain(timeout : Time::Span) : Nil

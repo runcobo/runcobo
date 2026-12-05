@@ -4,6 +4,7 @@ require "./actions/router"
 require "./actions/redirector"
 require "./actions/render"
 require "./actions/filters"
+require "./actions/live"
 
 module Runcobo
   abstract class Action
@@ -17,6 +18,7 @@ module Runcobo
     include Runcobo::Render
     include Runcobo::Filters
     include Runcobo::Validation
+    include Runcobo::Live
 
     abstract def call
 
