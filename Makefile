@@ -29,7 +29,7 @@ build-crsql: deps
 	mkdir -p "$(LOCAL_DIR)"
 	crystal build lib/crsql/src/cli.cr -o "$(LOCAL_DIR)/crsql"
 
-example-deps:
+example-deps: deps
 	cd examples/blog && shards install
 
 generate: example-deps
