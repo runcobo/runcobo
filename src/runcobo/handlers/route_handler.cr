@@ -1,12 +1,15 @@
 require "http/server/handler"
 require "uri"
+require "../actions/live"
 
 module Runcobo
   class RouteHandler
     include HTTP::Handler
 
     def call(context)
-      url = "/#{context.request.method}#{context.request.path}"
+      # A WebSocket handshake is a GET, routed to the actions declared with `ws`.
+      method = Runcobo::Live.upgrade_request?(context.request) ? "WS" : context.request.method
+      url = "/#{method}#{context.request.path}"
       result = Runcobo::Action::TREE.find(url)
       if result.found?
         # Match on the raw path, then decode each value, so an encoded "/"

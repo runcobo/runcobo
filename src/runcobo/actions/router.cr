@@ -51,6 +51,25 @@ module Runcobo
       route("OPTIONS", url)
     end
 
+    # Adds a WebSocket route: a GET request asking to upgrade the connection.
+    # The action accepts it with `websocket do |socket| ... end`. Its filters
+    # and `validate` run before the handshake, so they can still refuse it.
+    #
+    # ```
+    # class Chat::Connect < BaseAction
+    #   ws "/chat/:room"
+    #
+    #   call do
+    #     websocket do |socket|
+    #       socket.on_message { |message| socket.send(message) }
+    #     end
+    #   end
+    # end
+    # ```
+    def ws(url : String) : Nil
+      route("WS", url)
+    end
+
     # Adds HEAD URL to route table.
     def head(url : String) : Nil
       route("HEAD", url)
