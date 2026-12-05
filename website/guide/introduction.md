@@ -4,7 +4,7 @@ description: What Runcobo is — a batteries-included web framework for Crystal 
 
 # What is Runcobo?
 
-Runcobo is a **batteries-included web framework for [Crystal](https://crystal-lang.org)**. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, uploads, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
+Runcobo is a **batteries-included web framework for [Crystal](https://crystal-lang.org)**. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
 
 It's built around one idea: **everything about an endpoint lives together** — its route, the input it accepts, its logic and its response, side by side in one folder.
 
@@ -82,11 +82,13 @@ Middleware is a plain array you can read and reorder. Dependencies reach actions
 | Input | [Request contracts](/guide/contracts) for path, query, form and JSON input — types, constraints, nested objects, cross-field rules |
 | Uploads | [Multipart uploads](/guide/uploads) with size, file and field limits, atomic saving and automatic cleanup |
 | Output | [JSON, text, files, redirects, empty responses](/guide/responses) |
+| Real-time | [Server-sent events and WebSockets](/guide/realtime), with filters and validation before the connection opens, and clean shutdown |
 | Views | Compile-time [Jbuilder](https://github.com/shootingfly/jbuilder) (JSON) and [Water](https://github.com/shootingfly/water) (HTML) templates, with layouts and partials |
 | Server | Request IDs, structured logging, error handling, static files, graceful shutdown, TLS, trusted proxies |
 | Database tooling | Local databases for PostgreSQL, MySQL and SQLite, SQL migrations with [verified rollbacks](/cli/database#verifying-migrations), staging/production migration commands |
 | ORM | [crsql](/guide/database): typed query methods [generated](/cli/codegen) from SQL for PostgreSQL, MySQL and SQLite, with a CI check |
 | Tooling | One CLI, `cobo`: dev server, console, script runner, project tasks, test runner |
+| Testing | In-memory request specs, and [`runcobo/testing`](/guide/realtime#testing) for real servers, event streams and WebSockets |
 
 ## Next steps
 

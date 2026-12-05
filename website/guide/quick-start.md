@@ -104,7 +104,7 @@ crystal run src/notes.cr
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.1.4 is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.1.5 is listening on http://localhost:3000
 ```
 
 ## 4. Try it

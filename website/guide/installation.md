@@ -64,7 +64,7 @@ bin/cobo dev
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.1.4 is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.1.5 is listening on http://localhost:3000
 ```
 
 Open [http://localhost:3000](http://localhost:3000) — most terminals make the address clickable. A new application shows a welcome page there until you add your first action:
