@@ -40,7 +40,7 @@ features:
     link: /guide/database
   - icon: { src: /icons/server.svg, width: 24, height: 24, wrap: true }
     title: Production-ready server
-    details: Request IDs, logging, error handling, uploads, static files, TLS and graceful shutdown.
+    details: Request IDs, logging, error handling, uploads, server-sent events, WebSockets, TLS and graceful shutdown.
     link: /guide/server
   - icon: { src: /icons/terminal.svg, width: 24, height: 24, wrap: true }
     title: One CLI

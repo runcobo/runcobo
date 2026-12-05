@@ -28,6 +28,7 @@ template beside it in the same folder.
 - **SQL-first ORM** — [crsql](https://github.com/shootingfly/sqlc-gen-crystal) generates typed query methods from the SQL you write, for PostgreSQL, MySQL and SQLite.
 - **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and staging/production migration commands.
 - **Production server** — request IDs, structured logging, error handling, uploads, static files, trusted proxies, TLS and graceful shutdown.
+- **Real-time** — server-sent events and WebSockets, with filters and validation before the connection opens.
 - **One CLI** — `cobo` runs the dev server, console, scripts, tasks, tests and code generation.
 
 ## Installation
@@ -110,7 +111,7 @@ See the [CLI reference](https://runcobo.github.io/runcobo/cli/) for every comman
 
 ## Documentation
 
-- [Guide](https://runcobo.github.io/runcobo/guide/introduction) — actions, routing, contracts, views, uploads, database, server, testing and deployment
+- [Guide](https://runcobo.github.io/runcobo/guide/introduction) — actions, routing, contracts, views, uploads, database, server, real-time, testing and deployment
 - [CLI](https://runcobo.github.io/runcobo/cli/) — the `cobo` command and `runcobo.yml`
 - [API reference](https://runcobo.github.io/runcobo/api/) — generated with `crystal docs`
 - [Changelog](CHANGELOG.md)
