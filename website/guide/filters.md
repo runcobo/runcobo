@@ -33,14 +33,14 @@ end
 ```
 
 <Flow>
-  <FlowStep title="before" note="Authentication, rate limits, read_input. Can halt the request." />
+  <FlowStep title="before" note="Authentication, rate limits. Can halt the request." />
   <FlowStep title="call" code="validate(...)" note="Your code." />
   <FlowStep title="after" note="Auditing, metrics, headers." />
 </Flow>
 
 | Filter | Runs | Typical use |
 | --- | --- | --- |
-| `before` | Before `call` | Authentication, rate limiting, [`read_input`](/guide/uploads#checking-the-body-early), rejecting requests cheaply |
+| `before` | Before `call` | Authentication, rate limiting, [webhook signatures](/guide/uploads#reading-the-raw-body), rejecting requests cheaply |
 | `after` | After `call` finishes | Auditing, metrics, adding headers |
 
 Filters run in the order they're declared. They work with the raw request — headers, `request.path`, `request.route_params`. Input is validated inside `call`, so load records there, after `validate`, rather than in a filter.
