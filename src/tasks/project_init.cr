@@ -219,14 +219,12 @@ module Runcobo::Tasks
     private def base_action_cr
       store = database? ? <<-CRYSTAL : ""
 
-
           protected def store : #{@module_name}::Store::Queries
             context.#{prefix}_store
           end
         CRYSTAL
       <<-CRYSTAL
-        abstract class #{@module_name}::BaseAction < ::BaseAction
-          before read_input   # reject oversized or mistyped bodies before any work#{store}
+        abstract class #{@module_name}::BaseAction < ::BaseAction#{store}
         end
 
         CRYSTAL

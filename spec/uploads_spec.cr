@@ -11,7 +11,6 @@ end
 
 class UploadActionSpec < BaseAction
   post "/uploads_spec/one"
-  before read_input
 
   call do
     file = upload("file")
@@ -65,7 +64,6 @@ end
 class UploadAuthenticationSpec < BaseAction
   post "/uploads_spec/denied"
   before deny_upload
-  before read_input
 
   def deny_upload
     render_plain "denied", status_code: 401

@@ -44,7 +44,6 @@ end
 
 abstract class CheckedInputAction < BaseAction
   before authenticate_input
-  before read_input
 
   def authenticate_input
     INPUT_EVENTS << :authenticate
@@ -68,7 +67,6 @@ end
 
 class SkippedInputAction < CheckedInputAction
   skip authenticate_input
-  skip read_input
   post "/native_input/retired"
   call do
     render_plain "retired", status_code: 410
@@ -81,6 +79,27 @@ class DeclaredAndNativeInputAction < CheckedInputAction
     first = validate(NativeInputContract)
     again = validate(NativeInputContract)
     render_json({first_id: first.id, again_id: again.id, raw: raw_body})
+  end
+end
+
+class SignedInputAction < BaseAction
+  post "/native_input/signed"
+  before verify_signature
+
+  def max_request_body_size : Int64
+    16_i64
+  end
+
+  def verify_signature
+    INPUT_EVENTS << :verify
+    unless raw_body == %({"id":12})
+      render_plain "bad signature", status_code: 400
+      return byebye
+    end
+  end
+
+  call do
+    render_json({id: validate(NativeInputContract).id, raw: raw_body})
   end
 end
 
@@ -206,27 +225,45 @@ describe "request-level contracts" do
     INPUT_EVENTS.should eq([:before])
   end
 
-  it "checks malformed, non-object and unsupported bodies without empty contracts" do
+  it "checks malformed, non-object and unsupported bodies when input is read" do
     {"{" => {400, "invalid_json"}, "[]" => {422, "expected_object"}}.each do |raw, expected|
-      response = native_input_request("POST", "/native_input/parameterless", raw)
+      response = native_input_request("POST", "/native_input", raw)
       response.status_code.should eq(expected[0])
       JSON.parse(response.body)["errors"][0]["code"].as_s.should eq(expected[1])
     end
-    response = native_input_request("POST", "/native_input/parameterless", "text", HTTP::Headers{"Content-Type" => "text/plain"})
+    response = native_input_request("POST", "/native_input", "text", HTTP::Headers{"Content-Type" => "text/plain"})
     response.status_code.should eq(415)
-    INPUT_EVENTS.should_not contain(:body)
+  end
+
+  it "ignores the body of an action that never reads input" do
+    native_input_request("POST", "/native_input/parameterless", "{").status_code.should eq(200)
+    native_input_request("POST", "/native_input/parameterless", "text", HTTP::Headers{"Content-Type" => "text/plain"}).status_code.should eq(200)
+    INPUT_EVENTS.should eq([:authenticate, :body, :authenticate, :body])
   end
 
   it "allows empty bodies and reads GET bodies like any other" do
     native_input_request("POST", "/native_input/parameterless").status_code.should eq(200)
     native_input_request("GET", "/native_input/parameterless").status_code.should eq(200)
-    native_input_request("GET", "/native_input/parameterless", "[]").status_code.should eq(422)
+    native_input_request("GET", "/native_input", "[]").status_code.should eq(422)
     response = native_input_request("POST", "/native_input")
     response.status_code.should eq(422)
     JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("missing")
   end
 
-  it "authenticates before reading and supports skipping inherited input checks" do
+  it "reads the raw body on first use, including in before filters" do
+    stream = SinglePassInputBody.new(%({"id":12}))
+    response = native_input_request("POST", "/native_input/signed", stream)
+    response.status_code.should eq(200)
+    JSON.parse(response.body)["raw"].as_s.should eq(%({"id":12}))
+    stream.eof_reads.should eq(1)
+
+    native_input_request("POST", "/native_input/signed", %({"id":13})).status_code.should eq(400)
+    response = native_input_request("POST", "/native_input/signed", %({"id":12345678901234}))
+    response.status_code.should eq(413)
+    JSON.parse(response.body)["errors"][0]["code"].as_s.should eq("body_too_large")
+  end
+
+  it "never reads the body before authentication or in actions that don't use it" do
     response = native_input_request("POST", "/native_input/parameterless", ForbiddenInputBody.new,
       HTTP::Headers{"Deny" => "yes", "Content-Type" => "application/json"})
     response.status_code.should eq(401)
