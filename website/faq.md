@@ -1,5 +1,5 @@
 ---
-description: Answers to common questions about Runcobo — GET request bodies, databases, the welcome page, deployment, ORMs, WebSockets, sessions and more.
+description: Answers to common questions about Runcobo — GET request bodies, databases, the welcome page, deployment, ORMs, WebSockets and server-sent events, sessions and more.
 ---
 
 # FAQ
@@ -60,7 +60,7 @@ Each endpoint is an action, a contract and a template side by side in a business
 
 ### Does Runcobo support WebSockets?
 
-Not as a framework feature. Crystal's standard library has [`HTTP::WebSocketHandler`](https://crystal-lang.org/api/HTTP/WebSocketHandler.html); add it to the [handler chain](/guide/server#handlers) in `src/main.cr`.
+Yes, and server-sent events too. Declare a route with `ws "/path"` and accept the connection with `websocket do |socket| ... end`, or stream events from a `get` route with `stream do |events| ... end`. Filters and `validate` run first, and open connections are closed on shutdown — see [Real-time](/guide/realtime).
 
 ### Are there sessions or cookie authentication?
 

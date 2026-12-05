@@ -105,6 +105,8 @@ Runcobo.start(
 )
 ```
 
+Event streams and WebSockets also need a long read timeout and, for WebSockets, the upgrade headers — see [Behind a proxy](/guide/realtime#behind-a-proxy).
+
 ### Logs
 
 Logs go to standard output, one line per request with its request ID ([details](/guide/logging)). Let your platform collect stdout, and forward `X-Request-Id` from your load balancer to correlate its logs with yours.

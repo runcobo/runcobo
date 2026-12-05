@@ -29,6 +29,7 @@ Use the macro named after the method:
 | `delete "/path"` | `DELETE` |
 | `options "/path"` | `OPTIONS` |
 | `head "/path"` | `HEAD` |
+| `ws "/path"` | A WebSocket handshake (a `GET` asking to upgrade) — see [Real-time](/guide/realtime#websockets) |
 
 For anything else — `LINK`, `PURGE`, WebDAV methods — use `route`:
 
