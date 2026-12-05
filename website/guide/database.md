@@ -168,8 +168,6 @@ Give every action a short way to reach it, in the application's base action:
 
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
-  before read_input   # reject oversized or mistyped bodies before any work
-
   protected def store : Blog::Store::Queries
     context.blog_store
   end

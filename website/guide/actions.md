@@ -44,7 +44,7 @@ A block containing only comments doesn't compile. Put at least one expression in
 For every matching request, Runcobo runs these steps in order:
 
 <Flow>
-  <FlowStep title="before" note="Authentication, rate limits, read_input. Can halt the request." />
+  <FlowStep title="before" note="Authentication, rate limits. Can halt the request." />
   <FlowStep title="call" code="validate(...)" note="Invalid input → errors are sent, the block stops." />
   <FlowStep title="after" note="Auditing, metrics, headers." />
 </Flow>
@@ -76,7 +76,6 @@ Put what every action needs into `Blog::BaseAction` — filters, helpers, access
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
   before authenticate
-  before read_input
 
   protected def store : Blog::Store::Queries
     context.blog_store

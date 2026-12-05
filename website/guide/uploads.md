@@ -121,7 +121,7 @@ end
 
 ## Reading the raw body
 
-`raw_body` returns the body as a `String` once it has been read and `nil` otherwise. `Blog::BaseAction` reads the body up front with [`read_input`](#checking-the-body-early), so a filter declared in the action can check a webhook signature before `call` runs:
+`raw_body` returns the body as a `String`, reading it on first use within the [size limit](#body-size-limit). It works in a `before` filter too, so a filter can check a webhook signature before `call` runs:
 
 ```crystal
 require "openssl/hmac"
@@ -132,7 +132,7 @@ class Webhooks::Payments < Blog::BaseAction
   before verify_signature
 
   private def verify_signature
-    expected = OpenSSL::HMAC.hexdigest(:sha256, ENV["WEBHOOK_SECRET"], raw_body.not_nil!)
+    expected = OpenSSL::HMAC.hexdigest(:sha256, ENV["WEBHOOK_SECRET"], raw_body || "")
     given = request.headers["X-Signature"]? || ""
     unless Crypto::Subtle.constant_time_compare(expected, given)
       render_plain "invalid signature", status_code: 400
@@ -149,18 +149,13 @@ end
 
 Multipart bodies are streamed to temporary files and are never cached as a string, so `raw_body` stays `nil` for them.
 
-## Checking the body early
+## When the body is read
 
-The body is read the first time something needs it — `validate`, `upload` or `raw_body`. The built-in `read_input` filter reads it up front instead, so the size limit and media type are enforced before any action code runs. `Blog::BaseAction` adds it after authentication:
+Runcobo reads the body the first time something needs it — `validate`, `upload`, `uploads` or `raw_body` — and checks the size limit, media type and JSON then. Until then, nothing is read:
 
-```crystal [src/actions/base_action.cr]
-abstract class Blog::BaseAction < ::BaseAction
-  before authenticate
-  before read_input   # 413 / 415 / 400 before call runs
-end
-```
-
-Authentication comes first, so an unauthenticated client can't make the server read a large body.
+- Filters declared before that point run first, so an unauthenticated client can't make the server read a large body.
+- An action that never reads its input ignores the body. The server discards it when the response is sent.
+- The body is read once, however many times `validate` and `raw_body` are called.
 
 ## Media types
 
