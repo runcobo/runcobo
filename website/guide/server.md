@@ -47,7 +47,7 @@ To run several processes on the same port — one per CPU core, say — start ea
 
 ### Graceful shutdown
 
-On `SIGINT` or `SIGTERM`, Runcobo stops accepting connections, rejects requests that arrive on open connections with `503`, and waits up to `shutdown_timeout` for in-flight requests to finish. Requests still running after that are reported in the log.
+On `SIGINT` or `SIGTERM`, Runcobo stops accepting connections, rejects requests that arrive on open connections with `503`, and waits up to `shutdown_timeout` for in-flight requests to finish. Requests still running after that are reported in the log. Open [event streams and WebSockets](/guide/realtime#shutdown) are asked to close first, so they don't hold shutdown up.
 
 ## Handlers
 

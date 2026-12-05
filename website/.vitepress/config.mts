@@ -145,6 +145,7 @@ export default defineConfig({
           { text: 'Static Files', link: '/guide/static-files' },
           { text: 'Logging', link: '/guide/logging' },
           { text: 'Proxies & Client Info', link: '/guide/proxies' },
+          { text: 'Real-time: Events & WebSockets', link: '/guide/realtime' },
         ],
       },
       {

@@ -100,15 +100,15 @@ response.status_code.should eq(404)
 
 ## Against a real server
 
-For end-to-end tests — real sockets, keep-alive, streaming — bind a random port:
+For end-to-end tests — real sockets, keep-alive, [event streams and WebSockets](/guide/realtime#testing) — run the app on a free port with `Runcobo::Testing.serve`:
 
 ```crystal
-server = Runcobo::Server.new([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler)
-address = server.instance.bind_unused_port
-spawn { server.instance.listen }
+require "runcobo/testing"
 
-response = HTTP::Client.get("http://127.0.0.1:#{address.port}/healthcheck")
-response.status_code.should eq(200)
-
-server.close
+Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler) do |url|
+  response = HTTP::Client.get(url.resolve("/healthcheck"))
+  response.status_code.should eq(200)
+end
 ```
+
+The server shuts down when the block ends.
