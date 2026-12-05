@@ -1,5 +1,44 @@
 # Changelog
 
+## 3.1.5 - 2026-12-05
+
+### Upgrading from 3.1.4
+
+- **`read_input` is removed.** Delete `before read_input` from your base
+  action. The body is read and checked (size `413`, media type `415`, JSON
+  `400`/`422`) the first time `validate`, `upload`, `uploads` or `raw_body`
+  needs it. An action that never reads its input now ignores a malformed body
+  instead of rejecting it.
+- **`raw_body` reads the body on first use**, within `max_request_body_size`,
+  so it works in `before` filters without `read_input`. It's still `nil` for
+  multipart bodies.
+- **`GET` and `HEAD` bodies are read.** `validate` now reads a JSON or form body
+  on every method, with the same rules as `POST`.
+- **`cobo init` creates no endpoint.** A new application shows a welcome page at
+  `/` until it declares a route; with a database, `spec/store_spec.cr` checks
+  the connection.
+
+### Features
+
+- Server-sent events: `stream do |events| ... end` in an action, with
+  heartbeats, `events.wait`, `events.on_close` and disconnect detection.
+- WebSockets: declare `ws "/path"` and accept with `websocket do |socket| ... end`.
+  `before` filters and `validate` run before the handshake.
+- Open event streams and WebSockets are closed on shutdown (WebSockets with
+  `1001 Going Away`) instead of holding it up until `shutdown_timeout`.
+- `require "runcobo/testing"` adds `Runcobo::Testing.serve`, `EventSource` and
+  `WebSocketClient` for specs against a real server.
+- A welcome page at `/` for new applications, shown only while the application
+  has no routes of its own.
+- The startup log shows a clickable URL, such as `http://localhost:3000`.
+- `examples/blog`, a complete application with posts, comments, authentication,
+  JSON and HTML views and specs, replaces `examples/crsql`.
+
+### Fixes
+
+- The startup log reports the port the system chose when the server is started
+  with port `0`.
+
 ## 3.1.4 - 2026-12-03
 
 ### Upgrading from 3.1.3
