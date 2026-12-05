@@ -42,4 +42,19 @@ describe Runcobo::Server do
     server.cert = "c.crt"
     server.url.should eq("https://[::1]:3000")
   end
+
+  it "reports the port the system chose for port 0" do
+    server = Runcobo::Server.new([] of HTTP::Handler)
+    server.host = "127.0.0.1"
+    server.port = 0
+    spawn { server.listen }
+    until server.instance.listening?
+      Fiber.yield
+    end
+    server.port.should eq(server.instance.addresses.first.as(Socket::IPAddress).port)
+    server.port.should_not eq(0)
+    server.url.should eq("http://127.0.0.1:#{server.port}")
+  ensure
+    server.try &.close
+  end
 end

@@ -47,11 +47,13 @@ module Runcobo
         raise ArgumentError.new("Certificate and private key must be configured together")
       end
       raise ArgumentError.new("shutdown_timeout must be positive") unless shutdown_timeout > Time::Span.zero
-      if (certificate_chain = cert) && (private_key = key)
-        instance.bind_tls(host: host, port: port, context: generate_tls_context(certificate_chain, private_key), reuse_port: reuse_port)
-      else
-        instance.bind_tcp(host: host, port: port, reuse_port: reuse_port)
-      end
+      address = if (certificate_chain = cert) && (private_key = key)
+                  instance.bind_tls(host: host, port: port, context: generate_tls_context(certificate_chain, private_key), reuse_port: reuse_port)
+                else
+                  instance.bind_tcp(host: host, port: port, reuse_port: reuse_port)
+                end
+      # Port 0 asks the system for a free port; report the one it chose.
+      self.port = address.port
       Runcobo::Log.info { "Runcobo #{Runcobo::VERSION} is listening on #{url}" }
       Signal::INT.trap { close }
       Signal::TERM.trap { close }
