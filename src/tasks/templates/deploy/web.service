@@ -1,0 +1,22 @@
+# Installed by deploy/setup.sh as /etc/systemd/system/{{app}}@.service.
+# setup.sh replaces the @-marked placeholders with the ssh user and APP_DIR from deploy/config.sh.
+# One instance per web port: {{app}}@3001, {{app}}@3002.
+[Unit]
+Description={{app}} web on port %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP_DIR@/current
+EnvironmentFile=@APP_DIR@/shared/production.env
+Environment=HOST=127.0.0.1 PORT=%i
+ExecStart=@APP_DIR@/current/bin/web
+Restart=always
+RestartSec=1
+# Runcobo finishes in-flight requests for up to 30 seconds after SIGTERM.
+KillSignal=SIGTERM
+TimeoutStopSec=35
+
+[Install]
+WantedBy=multi-user.target

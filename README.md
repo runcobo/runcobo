@@ -105,6 +105,7 @@ cobo dev         Prepare the database, run the server and restart it on changes
 cobo db ...      Manage local databases and migrations
 cobo generate    Generate typed queries (--check to verify them in CI)
 cobo test        Run the specs against the test database
+cobo add deploy  Write scripts that deploy to your own server (--docker for containers)
 ```
 
 See the [CLI reference](https://runcobo.github.io/runcobo/cli/) for every command and `runcobo.yml`.

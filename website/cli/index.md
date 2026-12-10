@@ -28,6 +28,7 @@ Or install it globally from a framework checkout with `make install INSTALL_DIR=
 | Command | What it does | Needs `runcobo.yml` |
 | --- | --- | :---: |
 | [`init`](#cobo-init) | Set up a project created by `crystal init app` | |
+| [`add deploy`](#cobo-add-deploy) | Write shell scripts that deploy to your own server | |
 | [`routes`](#cobo-routes) | Print the application's route table | |
 | `version` | Print the framework version | |
 | [`dev`](#cobo-dev) | Prepare the database, then run the server and restart it on changes | ✓ |
@@ -51,6 +52,16 @@ Run once, in a project created by `crystal init app` with Runcobo installed — 
 `--database` defaults to `postgresql`; `none` leaves out `sqlc.yaml`, `db/` and the store.
 
 It creates no endpoints. Until you add one, `bin/cobo dev` shows a welcome page at [http://localhost:3000](http://localhost:3000); it disappears as soon as the application declares a route. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
+
+## `cobo add deploy`
+
+```sh
+bin/cobo add deploy [--docker]
+```
+
+Writes the scripts in `deploy/` that put the application on a server: two web processes behind nginx, any background workers, migrations on each deploy and rollback to earlier releases. By default the server runs the binaries under systemd; `--docker` runs them in containers instead. See [Deployment](/guide/deployment#deploy-to-your-own-server).
+
+The scripts are plain shell and belong to your project once written; edit them as you need. Running the command again only adds missing files, so after switching `MODE` in `deploy/config.sh` you can run it with or without `--docker` to add the files the other mode uses.
 
 ## `cobo routes`
 
