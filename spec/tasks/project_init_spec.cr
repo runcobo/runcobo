@@ -47,7 +47,7 @@ describe Runcobo::Tasks::ProjectInit do
       output.should contain("  remove  src/blog.cr")
       %w(runcobo.yml sqlc.yaml src/app.cr src/main.cr src/actions/base_action.cr src/web/handlers.cr
         spec/spec_helper.cr spec/store_spec.cr
-        db/migrations/.gitkeep db/queries/health.sql public/.gitkeep).each do |path|
+        db/migrations/.gitkeep db/queries/health.sql public/.gitkeep AGENTS.md).each do |path|
         File.exists?(root / path).should be_true, path
       end
       Runcobo::Tasks::Config.load(root).engine.should eq(Runcobo::Tasks::Engine::Postgresql)
@@ -55,6 +55,7 @@ describe Runcobo::Tasks::ProjectInit do
       File.read(root / "spec/store_spec.cr").should contain("TEST_STORE.ping")
       File.read(root / "src/actions/base_action.cr").should contain("context.blog_store")
       File.read(root / "src/app.cr").should contain(%(require "pg"))
+      File.read(root / "AGENTS.md").should contain("validate(ShowPostContract)")
 
       shard = File.read(root / "shard.yml")
       shard.should contain("main: src/main.cr")
@@ -78,6 +79,17 @@ describe Runcobo::Tasks::ProjectInit do
       File.read(root / "shard.yml").should_not contain("crystal-pg")
       Runcobo::Tasks::Config.load(root).engine?.should be_nil
       runner.calls.map(&.[:command]).should eq(["shards"])
+      File.exists?(root / "AGENTS.md").should be_true
+    end
+  end
+
+  it "keeps an existing AGENTS.md" do
+    Runcobo::Tasks.temporary_directory("init-spec-") do |root|
+      InitSpec.crystal_project(root)
+      File.write(root / "AGENTS.md", "# Our rules\n")
+      _, output = InitSpec.run(root, "none")
+      File.read(root / "AGENTS.md").should eq("# Our rules\n")
+      output.should contain("  skip    AGENTS.md (exists)")
     end
   end
 

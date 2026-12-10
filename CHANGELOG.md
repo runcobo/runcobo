@@ -4,6 +4,10 @@
 
 ### Features
 
+- `cobo init` writes an `AGENTS.md` for coding agents: the commands, how
+  actions validate input and halt in filters, how Jbuilder templates differ
+  from Rails, and the migration and query workflow. An existing `AGENTS.md`
+  is kept.
 - `cobo add deploy [--docker]` writes shell scripts in `deploy/` for deploying
   to your own server. Releases live in `releases/` with a `current` link, as
   with Capistrano; two web processes run behind nginx and restart one at a

@@ -55,7 +55,7 @@ bin/cobo init                       # PostgreSQL
 bin/cobo init --database sqlite     # or mysql, or none
 ```
 
-`cobo init` writes the [standard layout](/guide/project-structure) — `src/app.cr` and `src/main.cr`, a base action, `spec/spec_helper.cr`, `runcobo.yml` and, with a database, `sqlc.yaml`, `db/` and a spec that checks the connection — adds the database driver to `shard.yml`, installs it and generates the query code. It replaces the placeholder files `crystal init` wrote, and refuses to overwrite anything else.
+`cobo init` writes the [standard layout](/guide/project-structure) — `src/app.cr` and `src/main.cr`, a base action, `spec/spec_helper.cr`, `runcobo.yml`, an `AGENTS.md` for coding agents and, with a database, `sqlc.yaml`, `db/` and a spec that checks the connection — adds the database driver to `shard.yml`, installs it and generates the query code. It replaces the placeholder files `crystal init` wrote and refuses to overwrite anything else; an existing `AGENTS.md` is left as it is.
 
 Start it:
 

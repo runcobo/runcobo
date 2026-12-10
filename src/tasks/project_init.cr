@@ -13,6 +13,9 @@ module Runcobo::Tasks
       "sqlite"     => {"sqlite3", "crystal-lang/crystal-sqlite3", "~> 0.24.0"},
     }
 
+    # Instructions for coding agents (https://agents.md). Kept if the project already has one.
+    AGENTS_MD = "AGENTS.md"
+
     getter name : String
     getter module_name : String
 
@@ -42,6 +45,7 @@ module Runcobo::Tasks
         "src/actions/base_action.cr" => base_action_cr,
         "spec/spec_helper.cr"        => spec_helper_cr,
         "public/.gitkeep"            => "",
+        AGENTS_MD                    => agents_md,
       }
       if database?
         files["sqlc.yaml"] = sqlc_yaml
@@ -56,6 +60,7 @@ module Runcobo::Tasks
     def run
       placeholders = crystal_init_placeholders
       conflicts = files.keys.select { |path| File.exists?(@root / path) && !placeholders.includes?(path) }
+      conflicts.delete(AGENTS_MD)
       unless conflicts.empty?
         raise ArgumentError.new("cobo init would overwrite existing files: #{conflicts.join(", ")}")
       end
@@ -64,6 +69,10 @@ module Runcobo::Tasks
         @output.puts "  remove  #{path}"
       end
       files.each do |path, content|
+        if path == AGENTS_MD && File.exists?(@root / path)
+          @output.puts "  skip    #{path} (exists)"
+          next
+        end
         Dir.mkdir_p((@root / path).parent)
         File.write(@root / path, content)
         @output.puts "  create  #{path}"
@@ -148,6 +157,10 @@ module Runcobo::Tasks
         steps << "set database_user and database_port in runcobo.yml if yours differs."
       end
       steps.join("\n")
+    end
+
+    private def agents_md : String
+      {{ read_file("#{__DIR__}/templates/init/AGENTS.md") }}
     end
 
     private def runcobo_yml
