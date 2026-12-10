@@ -53,6 +53,8 @@ Run once, in a project created by `crystal init app` with Runcobo installed — 
 
 It creates no endpoints. Until you add one, `bin/cobo dev` shows a welcome page at [http://localhost:3000](http://localhost:3000); it disappears as soon as the application declares a route. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
 
+It also writes an `AGENTS.md` that tells coding agents (Codex, Cursor, Claude Code and others that read [the format](https://agents.md)) how a Runcobo project works: the commands, how actions read input, filters, Jbuilder templates and the database workflow. It's the same for every project. Edit it as the project grows. An existing `AGENTS.md` is kept. Claude Code reads it only when the project has no `CLAUDE.md` or `CLAUDE.local.md`; if you add one, import it there with a line reading `@AGENTS.md`.
+
 ## `cobo add deploy`
 
 ```sh

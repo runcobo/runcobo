@@ -41,6 +41,7 @@ blog/
       posts.sql
   public/                        # Static files
   spec/
+  AGENTS.md                      # Instructions for coding agents
   runcobo.yml                    # Settings for cobo
   sqlc.yaml                      # Settings for code generation
   shard.yml
