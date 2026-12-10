@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `cobo add deploy [--docker]` writes shell scripts in `deploy/` for deploying
+  to your own server. Releases live in `releases/` with a `current` link, as
+  with Capistrano; two web processes run behind nginx and restart one at a
+  time after a health check, so deploys don't drop requests. Workers listed in
+  `deploy/config.sh` run as their own services. Each deploy runs
+  `cobo db migrate production` first and stops if it fails, a release that
+  doesn't start is replaced by the previous one, and `deploy/rollback.sh`
+  returns to an earlier release. The default mode cross-compiles locally and
+  links on the server under systemd; `--docker` builds an image locally and
+  loads it on the server without a registry.
+
 ## 3.1.5 - 2026-12-05
 
 ### Upgrading from 3.1.4

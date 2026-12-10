@@ -6,6 +6,87 @@ description: Build a release binary, configure it with environment variables, mi
 
 A Runcobo app compiles to a single executable. Templates are compiled in, and the `cobo` toolchain isn't needed at runtime. Deploying means building that executable, migrating the database, and running it with the right environment.
 
+`cobo add deploy` writes shell scripts that do all of this on a server you control. The [sections after it](#_1-build-a-release-binary) describe each step, for other platforms or your own tooling.
+
+## Deploy to your own server
+
+```sh
+bin/cobo add deploy            # binaries under systemd
+bin/cobo add deploy --docker   # or docker containers
+```
+
+This writes plain shell scripts into `deploy/`. They're yours from then on: read them, change them, and keep them in version control.
+
+| File | What it's for |
+| --- | --- |
+| `config.sh` | Server, directory, web ports, workers and other settings |
+| `setup.sh` | Prepares the server once |
+| `deploy.sh` | Builds, uploads, migrates and restarts |
+| `rollback.sh` | Returns to an earlier release |
+| `server.sh` | Runs on the server; the other scripts call it, and you can too |
+| `nginx.conf` | The nginx site, balancing between the web processes |
+| `APP@.service`, `APP-worker@.service` | systemd services (binary mode) |
+| `Dockerfile` | The image (docker mode) |
+
+### How it runs
+
+```text
+nginx :80 ──┬── web :3001
+            └── web :3002        worker (one per entry in WORKERS)
+```
+
+On the server, everything lives under `APP_DIR` (default `/opt/APP`), laid out as with Capistrano:
+
+```text
+/opt/blog
+├── current -> releases/20261210093812
+├── releases/                    the last KEEP_RELEASES releases
+├── shared/
+│   ├── production.env           runtime configuration (KEY=value, mode 0600)
+│   └── public/uploads/          SHARED_DIRS, kept across releases
+└── deploy/                      config.sh and server.sh from your last deploy
+```
+
+`deploy/deploy.sh` then:
+
+1. Builds the web process, each worker and, when the project has `sqlc.yaml`, `cobo`. In binary mode Crystal cross-compiles them for `TARGET` and the server links them; in docker mode `docker build` makes an image for `PLATFORM`.
+2. Uploads the release over ssh. Images are streamed with `docker save` and `docker load`, so no registry is involved.
+3. Runs `cobo db migrate production` with the new release. If it fails, the release is deleted and the running one keeps serving.
+4. Points `current` at the new release and restarts one process at a time, waiting for each web process to answer `HEALTH_PATH`. While one restarts, nginx retries its requests on the other.
+5. If a web process doesn't come up, switches back to the previous release, restarts it and deletes the failed one.
+6. Deletes releases beyond `KEEP_RELEASES`, and their images.
+
+`deploy/rollback.sh` points `current` at the previous release (or the one you name) and restarts the same way; `deploy/rollback.sh --list` shows the releases. Neither rolls the database back, so write migrations the [running version can live with](#_3-migrate-the-database).
+
+### Workers
+
+Background processes, such as job workers, are separate entry files listed in `deploy/config.sh`:
+
+```sh
+WORKERS=(worker:src/worker.cr)
+```
+
+Each builds into `bin/NAME` and runs as `APP-worker@NAME` (or the container `APP-NAME`). They aren't exposed through nginx. On each deploy they get `SIGTERM` and up to 60 seconds (35 in docker) to finish what they're doing.
+
+### First deploy
+
+1. Set `SERVER` in `deploy/config.sh` and your domain in `deploy/nginx.conf`.
+2. Run `deploy/setup.sh`. It asks for the sudo password on the server if needed, creates `APP_DIR`, installs the systemd services (letting the deploy user restart only those) or checks docker, and installs and reloads the nginx site.
+3. Fill in `shared/production.env` on the server, for example `DATABASE_URL=...`. Migrations use `PRODUCTION_DATABASE_URL` if you set it, and `DATABASE_URL` otherwise.
+4. Run `deploy/deploy.sh`.
+
+nginx passes the client address in `X-Forwarded-For` and `X-Real-IP`; trust `127.0.0.1` as a proxy so `request.remote_ip` sees it — see [Behind a load balancer](#behind-a-load-balancer).
+
+The server needs nginx, curl and flock. Binary mode also needs systemd, a C compiler and the libraries the link step names — on Debian and Ubuntu, `apt install build-essential libgc-dev libpcre2-dev libssl-dev zlib1g-dev libyaml-dev libxml2-dev libgmp-dev`. `setup.sh` fetches dbmate on your machine and uploads it, so the server doesn't need to reach GitHub. Docker mode needs docker on both machines.
+
+Run `server.sh` on the server to restart or inspect without deploying:
+
+```sh
+/opt/blog/deploy/server.sh releases
+/opt/blog/deploy/server.sh restart
+/opt/blog/deploy/server.sh rollback
+```
+
 ## 1. Build a release binary
 
 ```sh

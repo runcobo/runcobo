@@ -1,12 +1,15 @@
 require "option_parser"
 require "./project_commands"
 require "./project_init"
+require "./deploy_scripts"
 
 module Runcobo::Tasks
   module Command
     HELP = <<-TEXT
       Set up a project created by crystal init app:
         init [--database postgresql|mysql|sqlite|none]
+      Add files to a project:
+        add deploy [--docker]       Write deploy/ scripts: binaries under systemd (default) or docker, behind nginx
       Project commands (configured in runcobo.yml):
         dev                         Prepare the database, then build, run and rebuild on changes
         db ensure|prepare|seed|console [development|test]
@@ -74,6 +77,17 @@ module Runcobo::Tasks
           end
         end
         ProjectInit.new(root, database).run
+      when "add"
+        usage = "Usage: cobo add deploy [--docker]"
+        raise ArgumentError.new(usage) unless args.shift? == "deploy"
+        mode = "binary"
+        until args.empty?
+          case args.shift
+          when "--docker" then mode = "docker"
+          else                 raise ArgumentError.new(usage)
+          end
+        end
+        DeployScripts.new(root, mode).run
       when "db"
         operation = args.shift? || raise ArgumentError.new("db requires an operation")
         if %w(--help -h help).includes?(operation)

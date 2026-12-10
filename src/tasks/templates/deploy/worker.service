@@ -1,0 +1,21 @@
+# Installed by deploy/setup.sh as /etc/systemd/system/{{app}}-worker@.service.
+# setup.sh replaces the @-marked placeholders with the ssh user and APP_DIR from deploy/config.sh.
+# One instance per entry in WORKERS, e.g. {{app}}-worker@worker runs bin/worker.
+[Unit]
+Description={{app}} %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@APP_DIR@/current
+EnvironmentFile=@APP_DIR@/shared/production.env
+ExecStart=@APP_DIR@/current/bin/%i
+Restart=always
+RestartSec=1
+# Workers get SIGTERM and this long to finish the jobs they're running.
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
