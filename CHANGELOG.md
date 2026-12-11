@@ -4,6 +4,15 @@
 
 ### Features
 
+- `cobo openapi` writes an OpenAPI 3.1 document from routes, contracts and
+  Jbuilder templates, without tests or a database; `cobo add openapi` turns it
+  on with `config/openapi/openapi.yml`. Actions and contracts describe the
+  interface in an `openapi do ... end` block after their code, and templates
+  declare their public structure in an `openapi` block at the end, which is
+  removed from the rendering code. Conventions supply the contract, parameter
+  locations, the default response, 422, tags and operation IDs. Requires the
+  matching request_validation (contract metadata, contract arrays) and
+  jbuilder (template declarations) releases.
 - `cobo init` writes an `AGENTS.md` for coding agents: the commands, how
   actions validate input and halt in filters, how Jbuilder templates differ
   from Rails, and the migration and query workflow. An existing `AGENTS.md`

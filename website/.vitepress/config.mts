@@ -152,6 +152,7 @@ export default defineConfig({
         text: 'Testing & Deployment',
         items: [
           { text: 'Testing', link: '/guide/testing' },
+          { text: 'OpenAPI Documents', link: '/guide/openapi' },
           { text: 'Security', link: '/guide/security' },
           { text: 'Deployment', link: '/guide/deployment' },
         ],

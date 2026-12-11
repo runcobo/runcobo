@@ -106,6 +106,7 @@ cobo db ...      Manage local databases and migrations
 cobo generate    Generate typed queries (--check to verify them in CI)
 cobo test        Run the specs against the test database
 cobo add deploy  Write scripts that deploy to your own server (--docker for containers)
+cobo openapi     Write an OpenAPI document from actions, contracts and templates (cobo add openapi turns it on)
 ```
 
 See the [CLI reference](https://runcobo.github.io/runcobo/cli/) for every command and `runcobo.yml`.

@@ -1,0 +1,174 @@
+require "./spec_helper"
+require "../../src/openapi/config"
+
+module OpenAPITaskSpec
+  def self.config(yaml : String) : Runcobo::OpenAPI::Config
+    Runcobo::OpenAPI::Config.new(JSON.parse(YAML.parse(yaml).to_json))
+  end
+
+  def self.project(root : Path)
+    FileUtils.cp_r((TaskSpec::ROOT / "spec/tasks/fixtures/openapi").to_s + "/.", root.to_s)
+    Dir.mkdir(root / "lib")
+    Dir.glob((TaskSpec::ROOT / "lib/*").to_s).each do |dependency|
+      File.symlink(dependency, root / "lib" / Path[dependency].basename)
+    end
+    File.symlink(TaskSpec::ROOT, root / "lib/runcobo")
+  end
+
+  def self.cobo(root : Path, args : Array(String))
+    Runcobo::Tasks::Runner.new.run((TaskSpec::ROOT / "bin/cobo").to_s, ["--root", root.to_s] + args,
+      chdir: TaskSpec::ROOT, capture: true, check: false)
+  end
+end
+
+describe Runcobo::Tasks::OpenAPISetup do
+  it "writes the settings and swagger directory, keeping existing files" do
+    Runcobo::Tasks.temporary_directory("openapi-setup-") do |root|
+      File.write(root / "shard.yml", "name: blog-app\nversion: 0.1.0\n")
+      output = IO::Memory.new
+      Runcobo::Tasks::OpenAPISetup.new(root, output).run
+      output.to_s.should contain("  create  config/openapi/openapi.yml")
+      output.to_s.should contain("  create  swagger/.gitkeep")
+      config = Runcobo::OpenAPI::Config.load(root)
+      config.info["title"].as_s.should eq("Blog App API")
+      config.output.should eq("swagger/openapi.json")
+      config.error_response.should be_nil
+      Runcobo::OpenAPI::Config.enabled?(root).should be_true
+
+      File.write(root / "config/openapi/openapi.yml", "edited")
+      output = IO::Memory.new
+      Runcobo::Tasks::OpenAPISetup.new(root, output).run
+      output.to_s.should contain("  skip    config/openapi/openapi.yml (exists)")
+      File.read(root / "config/openapi/openapi.yml").should eq("edited")
+    end
+  end
+
+  it "is reachable as cobo add openapi" do
+    Runcobo::Tasks.temporary_directory("openapi-setup-") do |root|
+      File.write(root / "shard.yml", "name: blog\nversion: 0.1.0\n")
+      Runcobo::Tasks::Command.run(["add", "openapi"], root)
+      File.file?(root / "config/openapi/openapi.yml").should be_true
+      expect_raises(ArgumentError, "Usage: cobo add deploy") { Runcobo::Tasks::Command.run(["add", "openapi", "--x"], root) }
+    end
+  end
+end
+
+describe Runcobo::OpenAPI::Config do
+  base = "info: {title: T, version: 1.0.0}\n"
+
+  it "reads defaults and global settings" do
+    config = OpenAPITaskSpec.config(base + <<-YAML)
+      locales: [en, ja]
+      security_schemes: {bearer: {type: http, scheme: bearer}}
+      security: [bearer]
+      default_responses: {401: {desc: Sign in, when: authenticated}, 500: {desc: Broken}}
+      headers: [{name: X-App, required: true}]
+      YAML
+    config.version.should eq("3.1.0")
+    config.notes.first.should contain("Only the default locale en")
+    config.default_responses.should eq([{401, "Sign in", true}, {500, "Broken", false}])
+    config.headers.first["name"].as_s.should eq("X-App")
+    config.info["version"].as_s.should eq("1.0.0")
+  end
+
+  {
+    "unknown: 1"                                  => "unknown key unknown",
+    "version: 3.0.3"                              => "version 3.0.3 is not supported yet",
+    "format: yaml"                                => "format yaml is not supported yet",
+    "documents: {admin: {prefix: /admin}}"        => "documents are not supported yet",
+    "security: [bearer]"                          => "security uses bearer, which is not in security_schemes",
+    "default_responses: {401: {when: always}}"    => "when: must be authenticated",
+    "headers: [{name: X-App, description: Nope}]" => "unknown header key description",
+  }.each do |yaml, message|
+    it "rejects #{yaml}" do
+      expect_raises(Runcobo::OpenAPI::Error, message) { OpenAPITaskSpec.config(base + yaml) }
+    end
+  end
+
+  it "requires info with a title and version" do
+    expect_raises(Runcobo::OpenAPI::Error, "info with title and version is required") { OpenAPITaskSpec.config("version: 3.1.0") }
+    expect_raises(Runcobo::OpenAPI::Error, "info needs title and version") { OpenAPITaskSpec.config("info: {title: T}") }
+  end
+end
+
+describe "cobo openapi" do
+  it "explains how to turn OpenAPI on when the settings are missing" do
+    Runcobo::Tasks.temporary_directory("openapi-off-") do |root|
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should_not eq(0)
+      result.error.should contain("Run cobo add openapi first")
+    end
+  end
+
+  it "writes the document from routes, contracts and templates without a database" do
+    Runcobo::Tasks.temporary_directory("openapi-project-") do |root|
+      OpenAPITaskSpec.project(root)
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should eq(0), result.output + result.error
+      result.output.should contain("Wrote swagger/openapi.json (5 operations)")
+      Dir.glob((root / ".cobo-openapi-*.cr").to_s).should be_empty
+      document = JSON.parse(File.read(root / "swagger/openapi.json"))
+      schemas = document["components"]["schemas"]
+      paths = document["paths"]
+
+      document["openapi"].should eq("3.1.0")
+      document["security"].should eq(JSON.parse(%([{"bearer":[]}])))
+      paths.as_h.keys.should eq(["/feed", "/posts", "/posts/{id}", "/uploads/image", "/users/{id}"])
+
+      create = paths["/posts"]["post"]
+      create["operationId"].should eq("posts.createPost")
+      create["tags"].should eq(JSON.parse(%(["Posts"])))
+      create["summary"].should eq("Create a post")
+      create["x-apifox-status"].should eq("integrating")
+      create["parameters"].as_a.map { |parameter| {parameter["name"].as_s, parameter["in"].as_s} }.should eq([
+        {"dry_run", "query"}, {"X-Client-Version", "header"}, {"X-Device-Id", "header"},
+      ])
+      multipart = create["requestBody"]["content"]["multipart/form-data"]
+      multipart["schema"]["$ref"].should eq("#/components/schemas/CreatePost")
+      multipart["encoding"]["cover"]["contentType"].should eq("image/png, image/jpeg")
+      create["responses"].as_h.keys.should eq(["201", "409", "422", "401"])
+      create["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/CreatePostResponse")
+      create["responses"]["422"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ValidationErrors")
+
+      body = schemas["CreatePost"]
+      body["required"].should eq(JSON.parse(%(["title"])))
+      body["properties"]["title"].should eq(JSON.parse(%({"type":"string","minLength":1,"maxLength":100,"description":"Title, unique per author","example":"First post"})))
+      body["properties"]["status"]["enum"].should eq(JSON.parse(%(["draft","published"])))
+      body["properties"]["score"].should eq(JSON.parse(%({"type":["number","null"],"format":"double","maximum":10.0,"exclusiveMinimum":0.0})))
+      body["properties"]["tags"]["items"]["$ref"].should eq("#/components/schemas/Tag")
+      body["properties"]["meta"].should eq(JSON.parse(%({"x-apifox-mock":"{}"})))
+      body["properties"]["cover"]["contentMediaType"].should eq("application/octet-stream")
+      body["properties"].as_h.has_key?("dry_run").should be_false
+      schemas["Tag"]["additionalProperties"].should eq(false)
+
+      response = schemas["CreatePostResponse"]
+      response["properties"].as_h.keys.should eq(["id", "title"])
+      response["properties"]["id"]["description"].should eq("ID")
+
+      show = paths["/posts/{id}"]["get"]
+      show["deprecated"].should eq(true)
+      show["security"].should eq(JSON.parse(%([{"api_key":[]},{"bearer":[]}])))
+      show["parameters"][0].should eq(JSON.parse(%({"name":"id","in":"path","required":true,"description":"ID","schema":{"type":"integer","format":"int64","exclusiveMinimum":0}})))
+      show["parameters"][1]["style"].should eq("form")
+      show["responses"].as_h.keys.should eq(["200", "404", "422", "401"])
+      shown = schemas["ShowPostResponse"]["properties"]
+      shown["created_at"].should eq(JSON.parse(%({"type":"string","format":"date-time","description":"Created at"})))
+      shown["cover_url"]["type"].should eq(JSON.parse(%(["string","null"])))
+      schemas["ShowPostResponse"]["required"].as_a.includes?("cover_url").should be_false
+      shown["author"].should eq(JSON.parse(%({"$ref":"#/components/schemas/User","description":"Author"})))
+      shown["comments"]["items"]["allOf"][0]["$ref"].should eq("#/components/schemas/User")
+
+      users = paths["/users/{id}"]["get"]
+      users["security"].should eq(JSON.parse("[]"))
+      users["responses"].as_h.keys.should eq(["200"])
+      users["parameters"][0]["schema"].should eq(JSON.parse(%({"type":"string"})))
+      schemas["ShowResponse"].should eq(JSON.parse(%({"$ref":"#/components/schemas/User"})))
+
+      upload = paths["/uploads/image"]["put"]
+      upload["requestBody"]["content"]["multipart/form-data"]["schema"]["required"].should eq(JSON.parse(%(["file"])))
+      upload["responses"]["204"].should eq(JSON.parse(%({"description":"No Content"})))
+      paths["/feed"]["get"]["responses"]["200"]["content"].as_h.keys.should eq(["text/event-stream"])
+      paths["/feed"]["get"]["operationId"].should eq("feed")
+    end
+  end
+end

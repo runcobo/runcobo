@@ -1,0 +1,16 @@
+version: 3.1.0
+output: swagger/openapi.json
+locales: [en]
+info: {title: Blog API, version: 1.0.0, description: Blog interfaces}
+servers:
+  - {url: https://api.example.com, description: Production}
+security_schemes:
+  bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  api_key: {type: apiKey, in: header, name: X-Api-Key}
+security: [bearer]
+default_responses:
+  401: {desc: Not signed in, when: authenticated}
+headers:
+  - {name: X-Client-Version, desc: Client version, eg: "1.2.0"}
+tags:
+  - {name: Posts, description: Posts}
