@@ -8,6 +8,8 @@ Runcobo will feel familiar: actions with `before` and `after` filters, Jbuilder 
 
 ## At a glance
 
+For every Rails component and common gem, see the [Rails → Runcobo Map](/migrate/rails-map).
+
 | Rails | Runcobo |
 | --- | --- |
 | `config/routes.rb` + a controller method | One [action class](/guide/actions) per endpoint, declaring its own route |

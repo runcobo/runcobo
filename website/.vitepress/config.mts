@@ -168,6 +168,7 @@ export default defineConfig({
         text: 'Coming From',
         items: [
           { text: 'Rails', link: '/migrate/rails' },
+          { text: 'Rails → Runcobo Map', link: '/migrate/rails-map' },
           { text: 'Kemal', link: '/migrate/kemal' },
           { text: 'Lucky', link: '/migrate/lucky' },
         ],
