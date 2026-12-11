@@ -145,6 +145,7 @@ describe "openapi declaration diagnostics" do
     "contract_enum"       => "enum: takes a literal hash of values and their meanings",
     "file_option"         => "Unknown file option example; write eg: instead",
     "action_field"        => "field belongs in the contract's openapi block",
+    "document_name"       => "document takes the name of a document in openapi.yml: document :admin",
   }.each do |fixture, message|
     it "rejects #{fixture}" do
       compile_openapi_fixture(fixture).should contain(message)
@@ -226,5 +227,28 @@ describe Runcobo::OpenAPI::Generator do
     document["paths"]["/b"]["get"]["operationId"].should eq("documented.item_2")
     document["components"]["schemas"].as_h.keys.should eq(["Documented.ShowResponse", "Errors.ShowResponse", "ItemResponse"])
     document["paths"]["/d"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/Errors.ShowResponse")
+  end
+end
+
+describe Runcobo::OpenAPI::Version do
+  it "rewrites 3.1 schema keywords for 3.0.3" do
+    document = JSON.parse(<<-JSON)
+      {"openapi": "3.1.0", "components": {"schemas": {
+        "A": {"type": ["string", "null"], "exclusiveMinimum": 1, "example": {"type": ["x", "null"]}},
+        "B": {"oneOf": [{"$ref": "#/components/schemas/A"}, {"type": "null"}]},
+        "C": {"type": "string", "contentMediaType": "image/png"},
+        "D": {"$ref": "#/components/schemas/A", "description": "Ref with a description"},
+        "E": {"type": ["string", "integer"]},
+        "F": {"type": "object", "properties": {"type": {"type": "string"}}}
+      }}}
+      JSON
+    schemas = Runcobo::OpenAPI::Version.downgrade(document)["components"]["schemas"]
+    Runcobo::OpenAPI::Version.downgrade(document)["openapi"].should eq("3.0.3")
+    schemas["A"].should eq(JSON.parse(%({"type":"string","nullable":true,"minimum":1,"exclusiveMinimum":true,"example":{"type":["x","null"]}})))
+    schemas["B"].should eq(JSON.parse(%({"allOf":[{"$ref":"#/components/schemas/A"}],"nullable":true})))
+    schemas["C"].should eq(JSON.parse(%({"type":"string","format":"binary"})))
+    schemas["D"].should eq(JSON.parse(%({"description":"Ref with a description","allOf":[{"$ref":"#/components/schemas/A"}]})))
+    schemas["E"].should eq(JSON.parse(%({"oneOf":[{"type":"string"},{"type":"integer"}]})))
+    schemas["F"]["properties"]["type"].should eq(JSON.parse(%({"type":"string"})))
   end
 end

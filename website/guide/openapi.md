@@ -115,6 +115,7 @@ Every `openapi` block is optional and goes after the code: below `call` in an ac
 | `consumes "application/json", "application/x-www-form-urlencoded"` | Request body content types (default `application/json`) |
 | `ext({"x-apifox-status" => "integrating"})` | Extensions; keys start with `x-` |
 | `operation_id "..."`, `deprecated`, `hidden` | Override the operationId, mark as deprecated, or leave out of the document |
+| `document :admin` | Put the operation in a document listed under `documents` |
 
 ## Template declarations
 
@@ -179,9 +180,10 @@ Mismatches don't stop a test: once the summary is printed, each one is listed wi
 
 ```yaml
 # config/openapi/openapi.yml
-version: 3.1.0
+version: 3.1.0                    # or 3.0.3
+format: json                      # or yaml
 output: swagger/openapi.json
-locales: [en]                     # the language written in code
+locales: [en]                     # the language written in code, then translations
 info: {title: Blog API, version: 1.0.0}
 servers:
   - {url: https://api.example.com}
@@ -204,4 +206,46 @@ Without `error_response`, 422 responses use the built-in `ValidationErrors` stru
 
 The error template named by `error_response` is always the `Error` component. Other component names come from their source: the partial `users/partials/user` is `User`, the template `posts/create_post.jbuilder` is `CreatePostResponse`, and the contract `Posts::CreatePostContract` is `CreatePost`. Names that would collide get their area as a prefix, such as `Admin.User`.
 
-Translations, several documents, OpenAPI 3.0.3, YAML output and Swagger UI are planned but not available yet.
+## Translations
+
+The language written in code is the first of `locales`. Each further locale gets its own document, such as `swagger/openapi.ja.json`, from `config/openapi/locales/<locale>.yml`:
+
+```yaml
+# config/openapi/locales/ja.yml
+CreatePost.title: {source: "Title, unique per author", text: タイトル（同じ作者内で重複不可）}
+CreatePost.status: {source: Post status, text: 記事のステータス, enum: {draft: 下書き, published: 公開済み}}
+CreatePostResponse.title: {source: Title, text: タイトル}
+User.name: {source: Nickname, text: ニックネーム}
+operations.posts.createPost: {source: Create a post, text: 記事作成}
+```
+
+| Key | Text |
+| --- | --- |
+| `<Component>.<field path>` | A field of a contract, template or partial, named as in the document (`CreatePost`, `CreatePostResponse`, `User`) |
+| `operations.<operationId>` | Summary; `.desc` is the description, `.responses.<status>` a response, `.files.<name>` a file of an action without a contract |
+| `headers.<name>`, `responses.<status>` | Headers and `default_responses` from `openapi.yml` |
+| `info.title`, `info.description`, `tags.<name>` | Document title, description and tag descriptions |
+
+`source` is the text the translation was made from. When the code's text changes, the entry is listed as needing a new translation and the document uses the code's text until then; missing translations also fall back to it. Add `eg:` to an entry to translate an example.
+
+```sh
+bin/cobo openapi --extract ja   # append entries for every untranslated text
+```
+
+`--extract` fills in an entry when the same source is already translated elsewhere in the file; the rest have an empty `text`. Missing, outdated and unused translations are listed by `cobo openapi` and fail with `strict: true`.
+
+## Several documents
+
+```yaml
+documents:
+  admin: {prefix: /admin, title: Admin API}   # swagger/openapi.admin.json
+  partner: {output: swagger/partner.json}
+```
+
+An operation goes to the document whose `prefix` matches its path (the longest wins), or to the one its action names with `document :partner`; the rest stay in the main document. Each operation is in exactly one document, and component names are the same in all of them.
+
+## OpenAPI 3.0.3 and YAML
+
+`version: 3.0.3` writes OpenAPI 3.0.3 for tools that don't read 3.1: `nullable: true` instead of `null` types, boolean `exclusiveMinimum`, `format: binary` for files. `format: yaml` writes YAML, by default to `swagger/openapi.yaml`.
+
+Swagger UI is planned but not available yet.

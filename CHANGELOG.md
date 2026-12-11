@@ -29,6 +29,13 @@
   status, parameter location, uploaded file or validated contract differs
   from the declarations. `cobo add openapi` appends an OpenAPI section to an
   existing `AGENTS.md`.
+- OpenAPI documents in several languages: each locale after the first in
+  `locales` is written from `config/openapi/locales/<locale>.yml`, whose
+  entries keep the source they translate so changed texts are listed, and
+  `cobo openapi --extract LOCALE` appends the missing entries. `documents`
+  splits operations into several documents by path prefix or
+  `document :name`. `version: 3.0.3` writes OpenAPI 3.0.3 and `format: yaml`
+  writes YAML.
 - `cobo init` writes an `AGENTS.md` for coding agents: the commands, how
   actions validate input and halt in filters, how Jbuilder templates differ
   from Rails, and the migration and query workflow. An existing `AGENTS.md`

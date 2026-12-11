@@ -4,6 +4,8 @@ require "http/status"
 require "./config"
 require "./report"
 require "./schema_check"
+require "./translations"
+require "./version"
 
 module Runcobo::OpenAPI
   # One action as the generator sees it: its declaration, its conventional contract and
@@ -74,16 +76,27 @@ module Runcobo::OpenAPI
     UNDOCUMENTED        = "responses whose template has no openapi block"
 
     getter operations = 0
-    getter report = Report.new
+    getter report : Report
     getter explanations = {} of String => Array(String)
     getter operation_infos = [] of OperationInfo
     getter config : Config
+    # Final component names by key, once `document` ran.
+    getter names = {} of String => String
+    # The operationId of each route, `"GET /posts"` => `"posts.listPosts"`.
+    getter ids = {} of String => String
+    # Translatable texts, once `document` ran.
+    getter texts = [] of TextEntry
     @templates : Hash(String, Jbuilder::OpenAPI::Template)
-    @names = {} of String => String
+    @sources = {} of Tuple(String, String) => Tuple(String?, Hash(String, JSON::Any)?)
 
+    # With `split`, only the routes of `document_name` (nil for the main document) are
+    # written; `known_names` and `known_ids` keep names the same in every document, and
+    # `translations` replaces default-language texts.
     def initialize(@root : Path, @config : Config, @actions : Hash(String, ActionSource),
                    templates : Array(Jbuilder::OpenAPI::Template), @routes : Array(Runcobo::Route),
-                   @view_root : String?)
+                   @view_root : String?, *, @report : Report = Report.new, @split : Bool = false,
+                   @document_name : String? = nil, @known_names : Hash(String, String)? = nil,
+                   @known_ids : Hash(String, String)? = nil, @translations : Translations::Table? = nil)
       @templates = templates.to_h { |template| {template.path, template} }
       @components = {} of String => JSON::Any
       @component_names = {} of String => Tuple(String, String, String)
@@ -94,40 +107,72 @@ module Runcobo::OpenAPI
       @explain = [] of String
     end
 
-    # Writes the document, checks it against the committed file, or prints where each
-    # part of one operation comes from.
+    # Writes the documents, checks them against the committed files, prints where each
+    # part of one operation comes from, or adds missing translations.
     def self.run(root : Path, actions : Hash(String, ActionSource), templates : Array(Jbuilder::OpenAPI::Template),
                  routes : Array(Runcobo::Route), view_root : String?, mode : String = "write", argument : String? = nil) : Nil
       config = Config.load(root)
+      tables = Translations.load(root, config)
       generator = new(root, config, actions, templates, routes, view_root)
-      document = generator.document
-      content = document.to_pretty_json + "\n"
-      path = root / config.output
+      generator.document
       report = generator.report
-      if mode == "explain"
+      case mode
+      when "explain"
         lines = generator.explanations[argument.not_nil!]? || begin
           STDERR.puts "No operation #{argument}; operations: #{generator.explanations.keys.sort.join(", ")}"
           exit 1
         end
         puts lines.join("\n")
         return
+      when "extract"
+        locale = argument.not_nil!
+        unless config.locales[1..].includes?(locale)
+          raise Error.new("#{locale} is not a translated locale; add it to locales in #{Config::PATH} after #{config.locale}")
+        end
+        added = Translations.extract(root, locale, generator.texts, tables[locale])
+        puts "Added #{added} entries to #{Translations.path(locale)}"
+        return
       end
+      Translations.check(report, generator.texts, tables)
       report.print(STDERR, config.strict?)
       exit 1 if report.failed?(config.strict?)
+      outputs = documents(root, config, actions, templates, routes, view_root, generator, tables)
       if mode == "check"
-        unless File.file?(path) && File.read(path) == content
-          STDERR.puts "#{config.output} is out of date; run cobo openapi and commit the result"
+        stale = outputs.keys.reject { |path| File.file?(root / path) && File.read(root / path) == outputs[path][0] }
+        unless stale.empty?
+          STDERR.puts "#{stale.join(", ")} #{stale.size == 1 ? "is" : "are"} out of date; run cobo openapi and commit the result"
           exit 1
         end
-        puts "#{config.output} is up to date (#{generator.operations} operations)"
+        outputs.each { |path, (_, count)| puts "#{path} is up to date (#{count} operations)" }
       else
-        Dir.mkdir_p(path.parent)
-        File.write(path, content)
-        puts "Wrote #{config.output} (#{generator.operations} operations)"
+        outputs.each do |path, (content, count)|
+          Dir.mkdir_p((root / path).parent)
+          File.write(root / path, content)
+          puts "Wrote #{path} (#{count} operations)"
+        end
       end
     rescue error : Error
       STDERR.puts error.message
       exit 1
+    end
+
+    # Every document in every locale, serialized, with its operation count.
+    def self.documents(root : Path, config : Config, actions : Hash(String, ActionSource),
+                       templates : Array(Jbuilder::OpenAPI::Template), routes : Array(Runcobo::Route),
+                       view_root : String?, checked : Generator, tables : Hash(String, Translations::Table)) : Hash(String, Tuple(String, Int32))
+      outputs = {} of String => Tuple(String, Int32)
+      config.documents.each do |document_config|
+        config.locales.each do |locale|
+          generator = new(root, config, actions, templates, routes, view_root, split: true,
+            document_name: document_config.name, known_names: checked.names, known_ids: checked.ids,
+            translations: locale == config.locale ? nil : tables[locale])
+          document = generator.document
+          document = Version.downgrade(document) if config.version == "3.0.3"
+          content = config.format == "yaml" ? document.to_yaml : document.to_pretty_json + "\n"
+          outputs[document_config.output_for(locale, config.locale)] = {content, generator.operations}
+        end
+      end
+      outputs
     end
 
     def document : JSON::Any
@@ -136,6 +181,7 @@ module Runcobo::OpenAPI
         next if route.method == "WS"
         source = @actions[route.action]? || next
         next if hidden?(route.action, source.declaration)
+        next if @split && document_for(route, source.declaration) != @document_name
         path = route.url.gsub(/[:*]([A-Za-z_][A-Za-z0-9_]*)/) { "{#{$1}}" }
         item = paths[path]?.try(&.as_h) || {} of String => JSON::Any
         item[route.method.downcase] = JSON::Any.new(operation(route, source))
@@ -150,17 +196,81 @@ module Runcobo::OpenAPI
       unless @undeclared.empty?
         @report.note("#{@undeclared.size} templates write fields their openapi block does not declare; cobo openapi --explain OPERATION lists them")
       end
-      document = {"openapi" => any("3.1.0"), "info" => @config.info} of String => JSON::Any
+      info = @config.info.as_h.dup
+      @document_name.try { |name| @config.document?(name).try(&.title).try { |title| info["title"] = any(title) } }
+      info["title"] = text("=info", "title", info["title"]).not_nil!
+      info["description"]?.try { |description| info["description"] = text("=info", "description", description).not_nil! }
+      document = {"openapi" => any("3.1.0"), "info" => JSON::Any.new(info)} of String => JSON::Any
       @config.servers.try { |servers| document["servers"] = servers }
       document["security"] = security(@config.security) unless @config.security.empty?
-      @config.tags.try { |tags| document["tags"] = tags }
+      @config.tags.try do |tags|
+        document["tags"] = JSON::Any.new(tags.as_a.map do |tag|
+          hash = tag.as_h.dup
+          if (name = hash["name"]?.try(&.as_s?)) && (description = hash["description"]?)
+            hash["description"] = text("=tags", name, description).not_nil!
+          end
+          JSON::Any.new(hash)
+        end)
+      end
       document["paths"] = JSON::Any.new(paths)
       components = {} of String => JSON::Any
       components["schemas"] = JSON::Any.new(@components) unless @components.empty?
       @config.security_schemes.try { |schemes| components["securitySchemes"] = schemes }
       document["components"] = JSON::Any.new(components) unless components.empty?
       result = rename(JSON::Any.new(document))
+      seen = Set(String).new
+      @sources.each do |(scope, path), (source, meanings)|
+        key = key_for(scope, path) || next
+        next unless seen.add?(key)
+        @texts << TextEntry.new(key, source, meanings.try(&.to_h { |value, meaning| {value, meaning.as_s? || meaning.to_s} }))
+      end
       @config.apifox? ? apifox_orders(result) : result
+    end
+
+    # The document a route belongs to: `document :name`, else the longest matching
+    # prefix under `documents`, else the main document (nil).
+    private def document_for(route : Runcobo::Route, declaration : ActionDeclaration) : String?
+      return declaration.document if declaration.document
+      @config.documents.select { |document| document.prefix.try { |prefix| route.url == prefix || route.url.starts_with?(prefix.rchop('/') + "/") } }
+        .max_by? { |document| document.prefix.not_nil!.size }.try(&.name)
+    end
+
+    # The translation key of a text: component name (or a fixed namespace after `=`) and
+    # the field path.
+    private def key_for(scope : String, path : String) : String?
+      base = scope.starts_with?('=') ? scope.lchop('=') : (@known_names.try(&.[scope]?) || @names[scope]?)
+      base ? (path.empty? ? base : "#{base}.#{path}") : nil
+    end
+
+    # Records a default-language text and returns its translation when there is one.
+    private def text(scope : String, path : String, source : JSON::Any?) : JSON::Any?
+      value = source.try(&.as_s?)
+      return source if value.nil? || value.empty?
+      current = @sources[{scope, path}]?
+      @sources[{scope, path}] = {value, current.try(&.[1])}
+      translation(scope, path, value).try(&.text).try { |translated| translated.empty? ? nil : any(translated) } || source
+    end
+
+    private def translation(scope : String, path : String, source : String?) : Translation?
+      table = @translations || return
+      key = key_for(scope, path) || return
+      entry = table[key]? || return
+      entry.source == source ? entry : nil
+    end
+
+    # Records enum meanings with the field's text and returns them translated.
+    private def translated_meanings(scope : String, path : String, meanings : Hash(String, JSON::Any)) : Hash(String, JSON::Any)
+      current = @sources[{scope, path}]?
+      @sources[{scope, path}] = {current.try(&.[0]), meanings}
+      source = current.try(&.[0])
+      translated = translation(scope, path, source).try(&.meanings) || return meanings
+      meanings.to_h { |value, meaning| {value, translated[value]?.try { |text| text.empty? ? nil : any(text) } || meaning} }
+    end
+
+    # A field's example, replaced by the translation's `eg:` when it has one.
+    private def translated_example(scope : String, path : String, example : JSON::Any) : JSON::Any
+      source = @sources[{scope, path}]?.try(&.[0])
+      translation(scope, path, source).try(&.example) || example
     end
 
     # Registers the component of a template's `openapi` block even when no response
@@ -188,7 +298,12 @@ module Runcobo::OpenAPI
       contract = declaration.request_declared? ? declaration.request_contract : source.convention_contract
       operation = {} of String => JSON::Any
       segments = name.split("::")
-      id = operation_id(declaration.operation_id || default_operation_id(segments))
+      id = @known_ids.try(&.["#{route.method} #{route.url}"]?) || operation_id(declaration.operation_id || default_operation_id(segments))
+      @ids["#{route.method} #{route.url}"] = id
+      scope = "=operations.#{id}"
+      if (written_document = declaration.document) && !@config.document?(written_document)
+        @report.fail(block, "document :#{written_document} is not under documents in #{Config::PATH}")
+      end
       @explain = [] of String
       @explanations[id] = @explain
       @explain << "#{id}  #{route.method} #{route.url}  #{name}#{source.source_file.try { |file| " (#{relative(file)})" }}"
@@ -196,9 +311,9 @@ module Runcobo::OpenAPI
         operation["tags"] = any([segments.first])
         @explain << "  tags: #{segments.first} (convention: outermost module)"
       end
-      operation["summary"] = any(declaration.summary || humanize(segments.last))
+      operation["summary"] = text(scope, "", any(declaration.summary || humanize(segments.last))).not_nil!
       @explain << "  summary: #{operation["summary"]} (#{declaration.summary ? "openapi block #{block}" : "convention: class name"})"
-      operation["description"] = any(declaration.desc.not_nil!) if declaration.desc
+      operation["description"] = text(scope, "desc", any(declaration.desc.not_nil!)).not_nil! if declaration.desc
       operation["operationId"] = any(id)
       @explain << "  operationId: #{id} (#{declaration.operation_id ? "operation_id in #{block}" : "convention: class name"})"
       if (written = declaration.operation_id) && written == default_operation_id(segments)
@@ -214,11 +329,11 @@ module Runcobo::OpenAPI
       elsif contract
         @explain << "  contract: #{contract} (convention: #{name}Contract)"
       end
-      parameters, body = request(route, name, source, contract)
+      parameters, body = request(route, name, source, contract, scope)
       operation["parameters"] = JSON::Any.new(parameters) unless parameters.empty?
       operation["requestBody"] = JSON::Any.new(body) if body
       authenticated = !(declaration.security || @config.security).empty?
-      responses = responses(name, declaration, !contract.nil?, authenticated)
+      responses = responses(name, declaration, !contract.nil?, authenticated, scope)
       operation["responses"] = JSON::Any.new(responses)
       if @config.apifox? && segments.size > 1
         operation["x-apifox-folder"] = any(segments[0...-1].join("/"))
@@ -240,15 +355,17 @@ module Runcobo::OpenAPI
 
     # Parameters by location, and the request body for body fields and files.
     private def request(route : Runcobo::Route, name : String, source : ActionSource,
-                        contract : RequestValidation::Contract.class | Nil) : {Array(JSON::Any), Schema?}
+                        contract : RequestValidation::Contract.class | Nil, operation_scope : String) : {Array(JSON::Any), Schema?}
       declaration = source.declaration
       route_params = route.url.scan(/[:*]([A-Za-z_][A-Za-z0-9_]*)/).map(&.[1])
       body_method = %w(POST PUT PATCH).includes?(route.method)
       parameters = [] of JSON::Any
       body_fields = [] of RequestValidation::FieldMetadata
       docs = {} of String => ContractField
+      scope = contract ? contract_key(contract) : "#{operation_scope}.files"
       if contract
         check_contract(contract)
+        @component_names[scope] ||= contract_names(contract.name)
         docs = contract_docs(contract)
         contract.fields.each do |field|
           doc = docs[field.name]?
@@ -266,7 +383,7 @@ module Runcobo::OpenAPI
           if location == "body"
             body_fields << field
           else
-            parameters << JSON::Any.new(parameter(field, doc, location))
+            parameters << JSON::Any.new(parameter(field, doc, location, scope))
           end
         end
       end
@@ -280,8 +397,8 @@ module Runcobo::OpenAPI
         declaration.headers.map { |header| {header.name, header.options, "#{action_file}:#{header.line}"} }).each do |header_name, options, where|
         parameter = {"name" => any(header_name), "in" => any("header")} of String => JSON::Any
         parameter["required"] = any(true) if options["required"]?.try(&.as_bool?)
-        parameter["description"] = options["desc"] if options["desc"]?
-        parameter["example"] = options["eg"] if options["eg"]?
+        parameter["description"] = text("=headers", header_name, options["desc"]).not_nil! if options["desc"]?
+        parameter["example"] = translated_example("=headers", header_name, options["eg"]) if options["eg"]?
         parameter["schema"] = any({"type" => "string"})
         extensions(parameter, options)
         parameters << JSON::Any.new(parameter)
@@ -291,22 +408,22 @@ module Runcobo::OpenAPI
       end
       return {parameters, nil} if body_fields.empty? && declaration.files.empty?
       strict = !!(contract && strict_source?(source, contract))
-      schema = object_schema(body_fields, docs, strict: strict)
+      schema = object_schema(body_fields, docs, scope, strict: strict)
       @explain << "  additionalProperties: false (validate(..., strict: true) in #{source.source_file.try { |file| relative(file) }})" if strict
       properties = schema["properties"]?.try(&.as_h) || {} of String => JSON::Any
       required = schema["required"]?.try(&.as_a) || [] of JSON::Any
       encoding = {} of String => JSON::Any
-      example = contract_example(body_fields, docs)
+      example = contract_example(body_fields, docs, scope)
       declaration.files.each do |file|
         where = "#{action_file}:#{file.line}"
-        properties[file.name] = JSON::Any.new(file_schema(file))
+        properties[file.name] = JSON::Any.new(file_schema(file, scope))
         required << any(file.name) unless file.options["optional"]?.try(&.as_bool?)
         if types = file.options["content_types"]?
           encoding[file.name] = any({"contentType" => types.as_a.map(&.as_s).join(", ")})
         end
         @report.list(MISSING_DESCRIPTION, "#{where}: file #{file.name}") unless file.options["desc"]?
         @report.list(MISSING_EXAMPLE, "#{where}: file #{file.name}") unless file.options["eg"]?
-        file_example = file.options["eg"]? || any("file")
+        file_example = file.options["eg"]?.try { |eg| translated_example(scope, file.name, eg) } || any("file")
         example[file.name] = file.array? ? any([file_example]) : file_example
         @explain << "  #{file.name}: body file (file in #{where})"
       end
@@ -335,13 +452,13 @@ module Runcobo::OpenAPI
       location == "path" ? "convention: route parameter" : "convention: #{method} → #{location}"
     end
 
-    private def parameter(field : RequestValidation::FieldMetadata, doc : ContractField?, location : String) : Schema
+    private def parameter(field : RequestValidation::FieldMetadata, doc : ContractField?, location : String, scope : String) : Schema
       parameter = {"name" => any(field.name), "in" => any(location)} of String => JSON::Any
       parameter["required"] = any(true) if location == "path" || field.required?
-      description = doc.try(&.options["desc"]?) || common_description(field.name)
+      description = text(scope, field.name, doc.try(&.options["desc"]?) || common_description(field.name))
       parameter["description"] = description if description
-      parameter["example"] = doc.not_nil!.options["eg"] if doc && doc.options["eg"]?
-      parameter["schema"] = JSON::Any.new(field_type_schema(field, doc))
+      parameter["example"] = translated_example(scope, field.name, doc.not_nil!.options["eg"]) if doc && doc.options["eg"]?
+      parameter["schema"] = JSON::Any.new(field_type_schema(field, doc, scope))
       if field.array?
         parameter["style"] = any("form")
         parameter["explode"] = any(true)
@@ -350,11 +467,11 @@ module Runcobo::OpenAPI
       parameter
     end
 
-    private def object_schema(fields : Array(RequestValidation::FieldMetadata), docs : Hash(String, ContractField), *, strict : Bool = false) : Schema
+    private def object_schema(fields : Array(RequestValidation::FieldMetadata), docs : Hash(String, ContractField), scope : String, *, strict : Bool = false) : Schema
       properties = {} of String => JSON::Any
       required = [] of JSON::Any
       fields.each do |field|
-        properties[field.name] = JSON::Any.new(contract_field_schema(field, docs[field.name]?))
+        properties[field.name] = JSON::Any.new(contract_field_schema(field, docs[field.name]?, scope))
         required << any(field.name) if field.required?
       end
       schema = {"type" => any("object"), "properties" => JSON::Any.new(properties)} of String => JSON::Any
@@ -363,17 +480,17 @@ module Runcobo::OpenAPI
       schema
     end
 
-    private def contract_field_schema(field : RequestValidation::FieldMetadata, doc : ContractField?) : Schema
-      schema = field_type_schema(field, doc)
-      description = doc.try(&.options["desc"]?) || common_description(field.name)
+    private def contract_field_schema(field : RequestValidation::FieldMetadata, doc : ContractField?, scope : String) : Schema
+      description = text(scope, field.name, doc.try(&.options["desc"]?) || common_description(field.name))
+      schema = field_type_schema(field, doc, scope)
       schema["description"] = description if description
-      schema["example"] = doc.not_nil!.options["eg"] if doc && doc.options["eg"]?
+      schema["example"] = translated_example(scope, field.name, doc.not_nil!.options["eg"]) if doc && doc.options["eg"]?
       extensions(schema, doc.try(&.options))
       schema
     end
 
     # Type and constraints of a contract field, following the request_validation metadata.
-    private def field_type_schema(field : RequestValidation::FieldMetadata, doc : ContractField? = nil) : Schema
+    private def field_type_schema(field : RequestValidation::FieldMetadata, doc : ContractField? = nil, scope : String? = nil) : Schema
       item = if contract = field.contract
                ref(contract_component(contract))
              elsif field.type == "JSON::Any"
@@ -402,8 +519,9 @@ module Runcobo::OpenAPI
           end
           if values = field.allowed_values
             schema["enum"] = any(values)
-            if @config.apifox? && (meanings = doc.try(&.options["enum"]?).try(&.as_h?))
-              schema["x-apifox-enum"] = apifox_enum(values.map { |value| any(value) }, meanings)
+            if (meanings = doc.try(&.options["enum"]?).try(&.as_h?)) && scope
+              meanings = translated_meanings(scope, field.name, meanings)
+              schema["x-apifox-enum"] = apifox_enum(values.map { |value| any(value) }, meanings) if @config.apifox?
             end
           end
         end
@@ -419,16 +537,16 @@ module Runcobo::OpenAPI
       any(values.map { |value| {"value" => value, "name" => meanings[value.as_s? || value.to_json]? || any(""), "description" => any("")} })
     end
 
-    private def contract_example(fields : Array(RequestValidation::FieldMetadata), docs : Hash(String, ContractField)) : Schema
-      fields.to_h { |field| {field.name, contract_field_example(field, docs[field.name]?)} }
+    private def contract_example(fields : Array(RequestValidation::FieldMetadata), docs : Hash(String, ContractField), scope : String) : Schema
+      fields.to_h { |field| {field.name, contract_field_example(field, docs[field.name]?, scope)} }
     end
 
-    private def contract_field_example(field : RequestValidation::FieldMetadata, doc : ContractField?, depth = 0) : JSON::Any
+    private def contract_field_example(field : RequestValidation::FieldMetadata, doc : ContractField?, scope : String, depth = 0) : JSON::Any
       if example = doc.try(&.options["eg"]?)
-        return example
+        return translated_example(scope, field.name, example)
       end
       item = if (contract = field.contract) && depth < 8
-               JSON::Any.new(contract.fields.to_h { |nested| {nested.name, contract_field_example(nested, contract_docs(contract)[nested.name]?, depth + 1)} })
+               JSON::Any.new(contract.fields.to_h { |nested| {nested.name, contract_field_example(nested, contract_docs(contract)[nested.name]?, contract_key(contract), depth + 1)} })
              elsif values = field.allowed_values
                any(values.first)
              elsif field.type == "JSON::Any" || field.contract
@@ -445,7 +563,9 @@ module Runcobo::OpenAPI
 
     private def contract_component(contract : RequestValidation::Contract.class) : String
       check_contract(contract)
-      component(contract_key(contract), object_schema(contract.fields, contract_docs(contract), strict: true))
+      key = contract_key(contract)
+      @component_names[key] ||= contract_names(contract.name)
+      component(key, object_schema(contract.fields, contract_docs(contract), key, strict: true))
     end
 
     private def contract_docs(contract : RequestValidation::Contract.class) : Hash(String, ContractField)
@@ -538,17 +658,17 @@ module Runcobo::OpenAPI
       end
     end
 
-    private def file_schema(file : FileField) : Schema
+    private def file_schema(file : FileField, scope : String) : Schema
       types = file.options["content_types"]?.try(&.as_a.map(&.as_s)) || [] of String
       single = {"type" => any("string"), "contentMediaType" => any(types.size == 1 ? types.first : "application/octet-stream")} of String => JSON::Any
       schema = file.array? ? {"type" => any("array"), "items" => JSON::Any.new(single)} of String => JSON::Any : single
-      schema["description"] = file.options["desc"] if file.options["desc"]?
-      schema["example"] = file.options["eg"] if file.options["eg"]?
+      schema["description"] = text(scope, file.name, file.options["desc"]).not_nil! if file.options["desc"]?
+      schema["example"] = translated_example(scope, file.name, file.options["eg"]) if file.options["eg"]?
       extensions(schema, file.options)
       schema
     end
 
-    private def responses(name : String, declaration : ActionDeclaration, validates : Bool, authenticated : Bool) : Schema
+    private def responses(name : String, declaration : ActionDeclaration, validates : Bool, authenticated : Bool, scope : String) : Schema
       responses = {} of String => JSON::Any
       declared = declaration.responses.dup
       default = template_key(name, name.split("::").last.underscore)
@@ -568,27 +688,28 @@ module Runcobo::OpenAPI
           @report.fail(where, "response #{response.status} is declared twice")
           next
         end
-        responses[response.status.to_s] = JSON::Any.new(response_object(name, response, where))
+        responses[response.status.to_s] = JSON::Any.new(response_object(name, response, where, scope))
         @explain << "  response #{response.status}#{response.templates.empty? ? "" : ": #{response.templates.join(", ")}"} (#{where ? "response in #{where}" : "convention: same-name template #{default}.jbuilder"})"
       end
       if validates && !responses.has_key?("422")
-        responses["422"] = JSON::Any.new(response_object(name, Response.new(422, [] of String, Options.new, 0), nil))
+        responses["422"] = JSON::Any.new(response_object(name, Response.new(422, [] of String, Options.new, 0), nil, scope))
         @explain << "  response 422 (convention: the action validates a contract)"
       end
       @config.default_responses.each do |status, desc, when_authenticated|
         next if when_authenticated && !authenticated
         next if responses.has_key?(status.to_s)
         options = desc ? {"desc" => any(desc)} of String => JSON::Any : Options.new
-        responses[status.to_s] = JSON::Any.new(response_object(name, Response.new(status, [] of String, options, 0), nil))
+        responses[status.to_s] = JSON::Any.new(response_object(name, Response.new(status, [] of String, options, 0), nil, "=responses"))
         @explain << "  response #{status} (default_responses in #{Config::PATH})"
       end
       responses
     end
 
-    private def response_object(name : String, response : Response, where : String?) : Schema
+    private def response_object(name : String, response : Response, where : String?, scope : String) : Schema
       status = response.status
       description = response.options["desc"]?.try(&.as_s) || HTTP::Status.from_value?(status).try(&.description) || "Response"
-      object = {"description" => any(description)} of String => JSON::Any
+      path = scope == "=responses" ? status.to_s : "responses.#{status}"
+      object = {"description" => text(scope, path, any(description)).not_nil!} of String => JSON::Any
       if status >= 400
         unless response.templates.empty?
           @report.fail(where, "error response #{status} names a template; error bodies come from error_response, write response #{status}, desc: \"...\"")
@@ -650,11 +771,11 @@ module Runcobo::OpenAPI
       return key if @components.has_key?(key) || @component_names.has_key?(key)
       @component_names[key] = template.path == @config.error_response ? {"Error", "Error", "Error"} : template_names(template.path)
       @components[key] = JSON::Any.new({} of String => JSON::Any)
-      @components[key] = JSON::Any.new(template_object(template, declaration.items))
+      @components[key] = JSON::Any.new(template_object(template, declaration.items, ""))
       key
     end
 
-    private def template_object(template : Jbuilder::OpenAPI::Template, items : Array(Jbuilder::OpenAPI::Item)) : Schema
+    private def template_object(template : Jbuilder::OpenAPI::Template, items : Array(Jbuilder::OpenAPI::Item), prefix : String) : Schema
       parts = [] of JSON::Any
       properties = {} of String => JSON::Any
       required = [] of JSON::Any
@@ -666,7 +787,7 @@ module Runcobo::OpenAPI
             parts << JSON::Any.new(ref(template_component(partial)))
           end
         when Jbuilder::OpenAPI::Field
-          properties[item.name] = JSON::Any.new(template_field(template, item))
+          properties[item.name] = JSON::Any.new(template_field(template, item, prefix.empty? ? item.name : "#{prefix}.#{item.name}"))
           required << any(item.name) unless item.options["optional"]?.try(&.as_bool?)
         end
       end
@@ -679,29 +800,31 @@ module Runcobo::OpenAPI
       parts.size == 1 ? parts.first.as_h.dup : {"allOf" => JSON::Any.new(parts)} of String => JSON::Any
     end
 
-    private def template_field(template : Jbuilder::OpenAPI::Template, field : Jbuilder::OpenAPI::Field) : Schema
-      schema = template_type_schema(template, field)
+    private def template_field(template : Jbuilder::OpenAPI::Template, field : Jbuilder::OpenAPI::Field, path : String) : Schema
+      scope = "template:#{template.path}"
+      description = text(scope, path, field.options["desc"]? || common_description(field.name))
+      schema = template_type_schema(template, field, path)
       if values = field.options["enum"]?.try(&.as_h?)
         schema["enum"] = any(values.keys)
-        schema["x-apifox-enum"] = apifox_enum(values.keys.map { |value| any(value) }, values) if @config.apifox?
+        meanings = translated_meanings(scope, path, values)
+        schema["x-apifox-enum"] = apifox_enum(values.keys.map { |value| any(value) }, meanings) if @config.apifox?
       end
       schema = nullable(schema) if field.options["nullable"]?.try(&.as_bool?)
-      description = field.options["desc"]? || common_description(field.name)
       schema["description"] = description if description
-      schema["example"] = field.options["eg"] if field.options["eg"]?
+      schema["example"] = translated_example(scope, path, field.options["eg"]) if field.options["eg"]?
       extensions(schema, field.options)
       schema
     end
 
     # The type part of a template field's schema; problems are reported by `check_template`.
-    private def template_type_schema(template : Jbuilder::OpenAPI::Template, field : Jbuilder::OpenAPI::Field) : Schema
+    private def template_type_schema(template : Jbuilder::OpenAPI::Template, field : Jbuilder::OpenAPI::Field, path : String) : Schema
       case type = field.type
       when nil
         {} of String => JSON::Any
       when "Object"
-        field.items.empty? ? {"type" => any("object")} of String => JSON::Any : template_object(template, field.items)
+        field.items.empty? ? {"type" => any("object")} of String => JSON::Any : template_object(template, field.items, path)
       when "Array"
-        items = field.items.empty? ? {} of String => JSON::Any : template_object(template, field.items)
+        items = field.items.empty? ? {} of String => JSON::Any : template_object(template, field.items, path)
         {"type" => any("array"), "items" => JSON::Any.new(items)} of String => JSON::Any
       else
         if item = type.match(/\AArray\((.+)\)\z/).try(&.[1])
@@ -717,34 +840,34 @@ module Runcobo::OpenAPI
       definition.transform_values { |value| any(value) }
     end
 
-    private def template_example(template : Jbuilder::OpenAPI::Template, items : Array(Jbuilder::OpenAPI::Item), depth = 0) : JSON::Any
+    private def template_example(template : Jbuilder::OpenAPI::Template, items : Array(Jbuilder::OpenAPI::Item), prefix = "", depth = 0) : JSON::Any
       example = {} of String => JSON::Any
       return JSON::Any.new(example) if depth > 8
       items.each do |item|
         case item
         when Jbuilder::OpenAPI::Partial
           if (partial = @templates[item.path]?) && (declaration = partial.declaration)
-            template_example(partial, declaration.items, depth + 1).as_h?.try { |fields| example.merge!(fields) }
+            template_example(partial, declaration.items, "", depth + 1).as_h?.try { |fields| example.merge!(fields) }
           end
         when Jbuilder::OpenAPI::Field
-          example[item.name] = template_field_example(template, item, depth)
+          example[item.name] = template_field_example(template, item, prefix.empty? ? item.name : "#{prefix}.#{item.name}", depth)
         end
       end
       JSON::Any.new(example)
     end
 
-    private def template_field_example(template : Jbuilder::OpenAPI::Template, field : Jbuilder::OpenAPI::Field, depth : Int32) : JSON::Any
+    private def template_field_example(template : Jbuilder::OpenAPI::Template, field : Jbuilder::OpenAPI::Field, path : String, depth : Int32) : JSON::Any
       if example = field.options["eg"]?
-        return example
+        return translated_example("template:#{template.path}", path, example)
       end
       if (values = field.options["enum"]?.try(&.as_h?)) && !values.empty?
         return any(values.keys.first)
       end
       case type = field.type
       when "Object"
-        template_example(template, field.items, depth + 1)
+        template_example(template, field.items, path, depth + 1)
       when "Array"
-        any([template_example(template, field.items, depth + 1)])
+        any([template_example(template, field.items, path, depth + 1)])
       when nil, "JSON::Any"
         JSON::Any.new(nil)
       else
@@ -829,7 +952,7 @@ module Runcobo::OpenAPI
         @report.list(MISSING_DESCRIPTION, "#{where}: #{field.name}")
       end
       if example = field.options["eg"]?
-        schema = template_type_schema(template, field)
+        schema = template_type_schema(template, field, field.name)
         if values = field.options["enum"]?.try(&.as_h?)
           schema["enum"] = any(values.keys)
         end
@@ -857,21 +980,22 @@ module Runcobo::OpenAPI
       key = "builtin:ValidationErrors"
       return key if @components.has_key?(key)
       @component_names[key] = {"ValidationErrors", "ValidationErrors", "ValidationErrors"}
+      describe = ->(path : String, source : String) { text(key, path, any(source)).not_nil! }
       issue = {
-        "type"       => "object",
-        "required"   => ["source", "path", "code", "params"],
-        "properties" => {
-          "source" => {"type" => "string", "description" => "Where the value came from"},
-          "path"   => {"type" => "array", "description" => "Field path of names and array indexes", "items" => {"type" => ["string", "integer"]}},
-          "code"   => {"type" => "string", "description" => "Error code: #{VALIDATION_CODES.join(", ")}. Custom rules may return other codes."},
-          "params" => {"type" => "object", "description" => "Error parameters"},
-        },
+        "type"       => any("object"),
+        "required"   => any(["source", "path", "code", "params"]),
+        "properties" => any({
+          "source" => {"type" => any("string"), "description" => describe.call("errors.source", "Where the value came from")},
+          "path"   => {"type" => any("array"), "description" => describe.call("errors.path", "Field path of names and array indexes"), "items" => any({"type" => ["string", "integer"]})},
+          "code"   => {"type" => any("string"), "description" => describe.call("errors.code", "Error code: #{VALIDATION_CODES.join(", ")}. Custom rules may return other codes.")},
+          "params" => {"type" => any("object"), "description" => describe.call("errors.params", "Error parameters")},
+        }),
       }
       @components[key] = any({
-        "type"        => "object",
-        "description" => "Request validation errors",
+        "type"        => any("object"),
+        "description" => describe.call("", "Request validation errors"),
         "required"    => ["errors"],
-        "properties"  => {"errors" => {"type" => "array", "items" => issue}},
+        "properties"  => any({"errors" => {"type" => any("array"), "items" => any(issue)}}),
       })
       key
     end
@@ -907,6 +1031,10 @@ module Runcobo::OpenAPI
     private def rename(document : JSON::Any) : JSON::Any
       groups = @component_names.keys.group_by { |key| @component_names[key][0] }
       @component_names.each do |key, (base, area, full)|
+        if known = @known_names.try(&.[key]?)
+          @names[key] = known
+          next
+        end
         @names[key] = if groups[base].size == 1
                         base
                       elsif @component_names.count { |_, candidate| candidate[1] == area } == 1

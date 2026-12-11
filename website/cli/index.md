@@ -81,6 +81,7 @@ Writes `config/openapi/openapi.yml` and the `swagger/` directory, and appends an
 bin/cobo openapi
 bin/cobo openapi --check                         # fail when checks fail or the committed document is outdated
 bin/cobo openapi --explain posts.createPost      # where each part of an operation comes from
+bin/cobo openapi --extract ja                    # add untranslated texts to config/openapi/locales/ja.yml
 bin/cobo openapi --require src/route_loader.cr   # use another entry file
 ```
 

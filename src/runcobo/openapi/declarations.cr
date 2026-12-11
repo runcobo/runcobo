@@ -250,10 +250,15 @@ module Runcobo
               {{args[0]}},
               {% if options.empty? %} Runcobo::OpenAPI::Options.new, {% else %} Runcobo::OpenAPI.any({ {{options.map { |option| "#{option.name.stringify} => #{option.value}".id }.splat}} }).as_h, {% end %}
               {{statement.line_number}})
+          {% elsif name == "document" %}
+            {% unless args.size == 1 && args[0].is_a?(SymbolLiteral) && options.empty? %}
+              {% statement.raise "document takes the name of a document in openapi.yml: document :admin" %}
+            {% end %}
+            %declaration.document = {{args[0].id.stringify}}
           {% elsif ["field", "required", "optional"].includes?(name) %}
             {% statement.raise "#{name.id} belongs in the contract's openapi block (request fields) or the template's openapi block (response fields); actions declare summary, request, response, file and header" %}
           {% else %}
-            {% statement.raise "Unknown openapi declaration #{name.id}; use summary, desc, request, response, file, header, security, consumes, ext, operation_id, deprecated or hidden" %}
+            {% statement.raise "Unknown openapi declaration #{name.id}; use summary, desc, request, response, file, header, security, consumes, ext, operation_id, deprecated, hidden or document" %}
           {% end %}
         {% end %}
         %declaration

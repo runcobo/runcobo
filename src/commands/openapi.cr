@@ -4,7 +4,7 @@ require "./app_program"
 require "../openapi/config"
 
 module Runcobo::Commands::OpenAPI
-  HELP = "Usage: cobo [--root PATH] openapi [--check | --explain OPERATION_ID] [--require FILE]"
+  HELP = "Usage: cobo [--root PATH] openapi [--check | --explain OPERATION_ID | --extract LOCALE] [--require FILE]"
 
   # Builds a temporary program from the application and writes the OpenAPI document
   # configured in config/openapi/openapi.yml. Needs neither a database nor tests.
@@ -21,6 +21,10 @@ module Runcobo::Commands::OpenAPI
       options.on("--explain OPERATION_ID", "Print where each part of one operation comes from") do |id|
         mode = "explain"
         argument = id
+      end
+      options.on("--extract LOCALE", "Add entries for untranslated texts to config/openapi/locales/LOCALE.yml") do |locale|
+        mode = "extract"
+        argument = locale
       end
       options.on("-h", "--help", "Show openapi command usage") { help = true }
       options.invalid_option { |option| raise ArgumentError.new("Unknown option for openapi: #{option}") }
