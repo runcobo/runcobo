@@ -19,14 +19,14 @@ executables:
 dependencies:
   jbuilder:
     github: shootingfly/jbuilder
-    version: 1.1.0
+    version: 1.2.0
   radix:
     github: luislavena/radix
   water:
     github: shootingfly/water
   request_validation:
     github: shootingfly/request-validation
-    version: ~> 1.0
+    version: ~> 1.1
 
 development_dependencies:
   pg:

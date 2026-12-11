@@ -17,10 +17,13 @@ module Runcobo::Cli
     when nil, "--help", "-h", "help"
       puts "Usage: cobo [--root PATH] COMMAND [arguments...]"
       puts "  routes                      Print application routes"
+      puts "  openapi                     Write the OpenAPI document configured in config/openapi/openapi.yml"
       puts "  version                     Print the framework version"
       puts Tasks::Command::HELP
     when "routes"
       exit Commands::Routes.run(root, args[1..])
+    when "openapi"
+      exit Commands::OpenAPI.run(root, args[1..])
     else
       result = Tasks::Command.run(args, root)
       exit result.exit_code if result.is_a?(Tasks::Result) && result.exit_code != 0

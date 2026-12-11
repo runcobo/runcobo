@@ -2,6 +2,7 @@ require "option_parser"
 require "./project_commands"
 require "./project_init"
 require "./deploy_scripts"
+require "./openapi_setup"
 
 module Runcobo::Tasks
   module Command
@@ -10,6 +11,7 @@ module Runcobo::Tasks
         init [--database postgresql|mysql|sqlite|none]
       Add files to a project:
         add deploy [--docker]       Write deploy/ scripts: binaries under systemd (default) or docker, behind nginx
+        add openapi                 Write config/openapi/openapi.yml and swagger/ to turn on OpenAPI documents
       Project commands (configured in runcobo.yml):
         dev                         Prepare the database, then build, run and rebuild on changes
         db ensure|prepare|seed|console [development|test]
@@ -78,8 +80,13 @@ module Runcobo::Tasks
         end
         ProjectInit.new(root, database).run
       when "add"
-        usage = "Usage: cobo add deploy [--docker]"
-        raise ArgumentError.new(usage) unless args.shift? == "deploy"
+        usage = "Usage: cobo add deploy [--docker] | cobo add openapi"
+        target = args.shift?
+        if target == "openapi"
+          raise ArgumentError.new(usage) unless args.empty?
+          return OpenAPISetup.new(root).run
+        end
+        raise ArgumentError.new(usage) unless target == "deploy"
         mode = "binary"
         until args.empty?
           case args.shift

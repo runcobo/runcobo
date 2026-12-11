@@ -1,5 +1,6 @@
 require "option_parser"
 require "path"
+require "./app_program"
 
 module Runcobo::Commands::Routes
   HELP = "Usage: cobo [--root PATH] routes [--require FILE] [--color | --no-color]"
@@ -23,28 +24,8 @@ module Runcobo::Commands::Routes
       puts HELP
       return 0
     end
-    raise ArgumentError.new("Project directory does not exist: #{root}") unless Dir.exists?(root)
-    source = if file = entry
-               Path[file].expand(root)
-             else
-               %w(src/app.cr src/runcobo.cr).map { |file| root / file }.find { |file| File.file?(file) }
-             end
-    unless source && File.file?(source)
-      raise ArgumentError.new("No route registration file found. Create src/app.cr or use cobo routes --require FILE; the file should register actions without starting the server.")
-    end
-
-    temporary = File.tempfile(".cobo-routes-", ".cr", dir: root.to_s)
-    begin
-      temporary.puts "require #{("./" + source.relative_to(root).to_s).inspect}"
-      if entry.nil? && source == root / "src/runcobo.cr" && Dir.exists?(root / "src/actions")
-        temporary.puts "require \"./src/actions/**\""
-      end
-      temporary.puts "Runcobo::Commands::RouteTables.generate_route_tables(color: #{color}).each { |line| puts line }"
-      temporary.close
-      Process.run("crystal", ["run", temporary.path], chdir: root.to_s, output: STDOUT, error: STDERR).exit_code
-    ensure
-      temporary.close unless temporary.closed?
-      File.delete(temporary.path) if File.exists?(temporary.path)
-    end
+    AppProgram.run(root, entry, [] of String,
+      "Runcobo::Commands::RouteTables.generate_route_tables(color: #{color}).each { |line| puts line }",
+      command: "routes")
   end
 end

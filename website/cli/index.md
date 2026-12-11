@@ -29,7 +29,9 @@ Or install it globally from a framework checkout with `make install INSTALL_DIR=
 | --- | --- | :---: |
 | [`init`](#cobo-init) | Set up a project created by `crystal init app` | |
 | [`add deploy`](#cobo-add-deploy) | Write shell scripts that deploy to your own server | |
+| [`add openapi`](#cobo-add-openapi) | Turn on OpenAPI documents | |
 | [`routes`](#cobo-routes) | Print the application's route table | |
+| [`openapi`](#cobo-openapi) | Write the OpenAPI document | |
 | `version` | Print the framework version | |
 | [`dev`](#cobo-dev) | Prepare the database, then run the server and restart it on changes | ✓ |
 | [`console`](#cobo-console) | Interactive Crystal console with the app loaded | ✓ |
@@ -64,6 +66,23 @@ bin/cobo add deploy [--docker]
 Writes the scripts in `deploy/` that put the application on a server: two web processes behind nginx, any background workers, migrations on each deploy and rollback to earlier releases. By default the server runs the binaries under systemd; `--docker` runs them in containers instead. See [Deployment](/guide/deployment#deploy-to-your-own-server).
 
 The scripts are plain shell and belong to your project once written; edit them as you need. Running the command again only adds missing files, so after switching `MODE` in `deploy/config.sh` you can run it with or without `--docker` to add the files the other mode uses.
+
+## `cobo add openapi`
+
+```sh
+bin/cobo add openapi
+```
+
+Writes `config/openapi/openapi.yml` and the `swagger/` directory. OpenAPI is on while that file exists. Existing files are kept. See [OpenAPI Documents](/guide/openapi).
+
+## `cobo openapi`
+
+```sh
+bin/cobo openapi
+bin/cobo openapi --require src/route_loader.cr   # use another entry file
+```
+
+Compiles your route-registration file, like `cobo routes`, and writes the document configured in `config/openapi/openapi.yml` (by default `swagger/openapi.json`). It doesn't run tests or connect to a database.
 
 ## `cobo routes`
 

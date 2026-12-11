@@ -1,0 +1,24 @@
+# OpenAPI document settings. This file turns OpenAPI on; delete it to turn it off.
+# Generate the document with: bin/cobo openapi
+version: 3.1.0
+output: swagger/openapi.json
+locales: [en]                  # the first locale is the language written in code
+strict: false
+info: {title: {{title}}, version: 1.0.0}
+servers:
+  - {url: http://localhost:3000}
+security_schemes:
+  bearer: {type: http, scheme: bearer}
+# Default security for every action; an action overrides it with `security nil` (public)
+# or `security :bearer` in its openapi block.
+security: []
+# The template whose openapi block describes every error body (4xx/5xx), such as
+# errors/show. Without it, 422 uses the built-in ValidationErrors structure.
+# error_response: errors/show
+# Status codes every action may return; `when: authenticated` limits them to actions
+# with security.
+default_responses: {}
+#  401: {desc: Not signed in, when: authenticated}
+# Headers every action takes: {name, required, desc, eg}
+headers: []
+tags: []
