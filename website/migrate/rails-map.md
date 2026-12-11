@@ -1,0 +1,196 @@
+---
+description: Every part of Rails — Railties, Action Pack, Active Record, Active Job, Action Mailer, Action Cable and common gems — and what replaces it in Runcobo, for migrating an application by hand or with an AI assistant.
+---
+
+# Rails → Runcobo Map
+
+This page lines up Rails, component by component, with what replaces it in Runcobo. Use it as a checklist when migrating an application, or give it to an AI assistant with your Rails code: each row is a rule for one kind of code. For a walkthrough of the same ideas with examples, see [Coming from Rails](/migrate/rails).
+
+The **Kind** column says where the replacement comes from:
+
+| Kind | Meaning |
+| --- | --- |
+| **Built in** | Part of Runcobo or the `cobo` CLI |
+| **Stdlib** | Crystal's standard library |
+| **Shard** | A Crystal library you add to `shard.yml` |
+| **Yours** | Not provided: a few lines in your app, or your infrastructure |
+
+## Project and tooling (Railties)
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| `rails new` | `crystal init app NAME` + `bin/cobo init` | Built in |
+| `app/` + Zeitwerk autoloading | `src/`; `src/app.cr` requires everything with `require "./actions/**"` | Built in |
+| `config/application.rb`, initializers | `src/app.cr` (load) and `src/main.cr` (start), plain Crystal | Built in |
+| `config/environments/*.rb` | Environment variables; `cobo dev`/`cobo test` set them from [`runcobo.yml`](/cli/configuration) | Built in |
+| Credentials, `secret_key_base` | Environment variables; `secret_environment` generates one for development | Built in |
+| `rails server`, code reloading | `bin/cobo dev`: rebuilds and restarts on save | Built in |
+| `rails console`, `rails runner` | `bin/cobo console`, `bin/cobo runner FILE` | Built in |
+| `rails dbconsole` | `bin/cobo db console` | Built in |
+| Rake tasks | Project tasks in `runcobo.yml`, run with `bin/cobo task run NAME` | Built in |
+| `rails routes` | `bin/cobo routes` | Built in |
+| `rails generate` | None; `cobo init`, `cobo add deploy`, `cobo add openapi` set up a project | — |
+| Bootsnap | Not needed: the app is compiled | — |
+| `GET /up` health check | `GET /healthcheck` | Built in |
+| Puma, workers | Built-in server; one process per core with `REUSE_PORT=true` | Built in |
+
+## Routing and middleware (Action Dispatch)
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| `config/routes.rb` | Each [action](/guide/actions) declares its own routes: `get "/posts/:id"` | Built in |
+| `resources :posts` | One action per endpoint: `Posts::ListPosts`, `Posts::ShowPost`, … | Built in |
+| `namespace :admin`, `scope` | A module (`Admin::Posts::…`) and the full path in each route | Built in |
+| Route constraints | Path parameter types and formats in the [contract](/guide/contracts) | Built in |
+| `posts_path`, `url_for` | None; write paths as strings | Yours |
+| Rack middleware | [Handlers](/guide/server#handlers) (`HTTP::Handler`) | Built in |
+| `request.request_id`, `request.remote_ip` | Request IDs in logs; `request.remote_ip` with [trusted proxies](/guide/proxies) | Built in |
+| `force_ssl` | TLS at the proxy, or the server's [TLS options](/guide/server#tls) | Built in |
+| `rack-cors` | A handler that answers preflight requests ([CORS](/guide/security#cors)) | Yours |
+| `rack-attack` | The proxy, or a `before` filter ([rate limiting](/guide/security#rate-limiting)) | Yours |
+| `public/` files | [`Runcobo::StaticFiles`](/guide/static-files) | Built in |
+
+## Controllers (Action Controller)
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| A controller and its methods | One action class per endpoint, with a `call` block | Built in |
+| `ApplicationController` | `Blog::BaseAction` | Built in |
+| `params`, `params.require(...).permit(...)` | `input = validate(SomeContract)`: typed fields, or a `422` | Built in |
+| `before_action` / `after_action` / `skip_before_action` | [`before` / `after` / `skip`](/guide/filters) | Built in |
+| `only:` / `except:` on filters | A base class with the filter for the actions that need it | Built in |
+| `around_action` | A `before` and an `after` filter, or a handler | Built in |
+| `rescue_from` | Rescue inside `call`; unhandled errors go to the [error handler](/guide/errors) | Built in |
+| `render json:` | `render_json(...)`, or a Jbuilder template with `render` | Built in |
+| `head :no_content` | `render_empty status_code: 204` | Built in |
+| `redirect_to` | `redirect(url)` | Built in |
+| `send_file` / `send_data` | `render_file(path, content_type:)` / `render_body(body, content_type:)` | Built in |
+| `ActionController::Live`, SSE | `stream do \|events\| … end` ([Real-time](/guide/realtime)) | Built in |
+| `cookies` | `context.request.cookies`, `context.response.cookies` | Stdlib |
+| `session`, `flash` | None; a signed cookie or a token you check in a filter | Yours |
+| `protect_from_forgery` | Not needed for header auth; for cookie forms, [check a token or Origin](/guide/security#csrf-and-cookies) | Yours |
+| `authenticate_with_http_token` | Read `Authorization` in a `before` filter | Yours |
+| `respond_to` formats | One response per action; a separate action per format | Built in |
+| Kaminari, Pagy | [`Runcobo::Pagination`](/guide/pagination) | Built in |
+| Body size limits (Rack) | [Body size limit](/guide/uploads#body-size-limit) and upload limits | Built in |
+
+## Views (Action View)
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| Jbuilder | [Jbuilder](/guide/views#jbuilder), compiled; templates sit next to their action | Built in |
+| `@instance` variables in views | The action's local variables | Built in |
+| Partials with `locals:` | `json.partial! "posts/partials/post", post: post`, declared with `# locals:` | Built in |
+| ERB, layouts | [Water](/guide/views#water) templates and layouts | Built in |
+| View helpers | Plain methods, or locals computed in `call` | Yours |
+| Form helpers | Write the HTML in Water | Yours |
+| Asset pipeline, importmap | Build assets with your front-end tools; serve them as static files | Yours |
+| `t(...)` in views | None; see I18n below | Shard |
+
+## Data (Active Record)
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| Models | Named SQL queries turned into typed methods on `store` by [crsql](/guide/database) | Built in |
+| `Post.find(id)` | `store.get_post?(id:)` — `nil` instead of an exception | Built in |
+| `where`, `order`, scopes | A named query per use; [optional filters](/guide/query-recipes#optional-filters) in SQL | Built in |
+| Associations | A `JOIN`, or a second query | Built in |
+| `includes` / `preload` | A batch query with `ANY(...)` and `group_by` ([N+1](/guide/n-plus-one)) | Built in |
+| `update`, `update_columns` | `UPDATE … RETURNING`; [partial updates](/guide/query-recipes#partial-updates) keep "not sent" apart from `null` | Built in |
+| `counter_cache`, aggregates | `COUNT(*)` queries, or a column you update in the same transaction | Built in |
+| `transaction do` | `store.transaction do \|tx\| … end` | Built in |
+| Model validations | Input rules in contracts; data rules as database constraints | Built in |
+| Callbacks | Explicit calls in the action; SQL defaults and triggers | Yours |
+| `enum` | A string or integer column, `allowed_values:` in the contract | Built in |
+| STI, polymorphic associations | A type column and queries per type | Yours |
+| `has_secure_password` | `Crypto::Bcrypt::Password` | Stdlib |
+| Encrypted attributes | Encrypt in the action before saving | Yours |
+| `db/migrate/*.rb` | SQL files in `db/migrations/` with `-- migrate:up` / `-- migrate:down` | Built in |
+| `rails db:create db:migrate` | `bin/cobo db prepare` | Built in |
+| `db:rollback` | `bin/cobo db rollback`; `bin/cobo db verify` replays every rollback | Built in |
+| `schema.rb` | The migrations; `bin/cobo db snapshot` writes a read-only reference | Built in |
+| `db/seeds.rb` | `seed_command` in `runcobo.yml`, run by `bin/cobo db seed` | Built in |
+| PostgreSQL, MySQL, SQLite | All three | Built in |
+
+## Other frameworks in Rails
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| Action Cable | [WebSockets](/guide/realtime#websockets) with `ws`; broadcasting with a hub and PostgreSQL `LISTEN`/`NOTIFY` | Built in |
+| Active Storage | [`upload` / `uploads`](/guide/uploads) save files; storage and variants are yours | Yours |
+| Active Job, Sidekiq | No queue; a separate worker process (`cobo add deploy` runs workers), or a job shard | Shard |
+| Recurring jobs | A project task run by cron or a systemd timer | Built in |
+| Action Mailer | An SMTP shard, called from a worker | Shard |
+| Action Mailbox, Action Text | Not provided | — |
+| `Rails.cache` | Not provided; a Redis shard | Shard |
+| I18n | Not provided; validation messages are customized in `render_validation_errors` | Shard |
+| `Rails.logger` | Crystal's `Log`; [access logs](/guide/logging) with request IDs | Stdlib |
+| Active Support time helpers (`1.day.ago`) | `1.day.ago`, `Time.utc` | Stdlib |
+| `ActiveSupport::Notifications` | Not provided | — |
+| rswag, API docs | [`cobo openapi`](/guide/openapi), checked against the code and the tests | Built in |
+
+## Testing and deployment
+
+| Rails | Runcobo | Kind |
+| --- | --- | --- |
+| Minitest, RSpec | Crystal's `spec`, run with `bin/cobo test` | Stdlib |
+| Request specs | `dispatch` through the app's handlers ([Testing](/guide/testing)) | Built in |
+| Fixtures, factory_bot | Insert rows with your store in `before_each`; truncate between examples | Yours |
+| System tests (Capybara) | Not provided | — |
+| Testing streams and WebSockets | [`runcobo/testing`](/guide/realtime#testing) against a real server | Built in |
+| RuboCop, Standard | `crystal tool format`, and the Ameba linter | Shard |
+| Kamal, Capistrano | [`cobo add deploy`](/guide/deployment): releases, restarts without downtime, rollback | Built in |
+| Thruster, Nginx | Nginx, set up by `cobo add deploy` | Built in |
+| Docker | `cobo add deploy --docker` | Built in |
+
+## Gems
+
+Shards were checked in December 2026; those not updated in over a year are marked.
+
+| Gem | Replacement | Kind |
+| --- | --- | --- |
+| `rails` | Runcobo | Built in |
+| `puma` | Runcobo's server | Built in |
+| `pg`, `mysql2`, `sqlite3` | [`will/crystal-pg`](https://github.com/will/crystal-pg), [`crystal-lang/crystal-mysql`](https://github.com/crystal-lang/crystal-mysql), [`crystal-lang/crystal-sqlite3`](https://github.com/crystal-lang/crystal-sqlite3) — added by `cobo init` | Shard |
+| `jbuilder` | Jbuilder templates | Built in |
+| Strong parameters, `dry-validation` | Contracts (`request_validation`) | Built in |
+| `kaminari`, `pagy` | `Runcobo::Pagination` | Built in |
+| `rswag` | `cobo openapi` | Built in |
+| `bcrypt` | `Crypto::Bcrypt::Password` | Stdlib |
+| `faraday`, `httparty` | `HTTP::Client` | Stdlib |
+| `oj`, `json` | `JSON` | Stdlib |
+| `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
+| `devise` | A `before` filter that checks a token, plus your own sign-in action | Yours |
+| `pundit`, `cancancan` | `before` filters, or checks in `call` | Yours |
+| `rack-cors`, `rack-attack` | A handler; rate limits at the proxy | Yours |
+| `sidekiq` | [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) (both Redis) | Shard |
+| `whenever`, `sidekiq-cron` | A project task run by cron; in process, [`spider-gazelle/tasker`](https://github.com/spider-gazelle/tasker), or Mosquito's periodic jobs | Shard |
+| `redis` | [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |
+| `mail`, Action Mailer | [`luckyframework/carbon`](https://github.com/luckyframework/carbon) (its SMTP adapter not updated since 2024), or [`arcage/crystal-email`](https://github.com/arcage/crystal-email) (not updated since 2024) | Shard |
+| `aws-sdk-s3` | [`taylorfinnell/awscr-s3`](https://github.com/taylorfinnell/awscr-s3) | Shard |
+| `image_processing` (libvips) | [`naqvis/crystal-vips`](https://github.com/naqvis/crystal-vips) (not updated since 2024), or the pure-Crystal [`naqvis/crimage`](https://github.com/naqvis/crimage) | Shard |
+| `mqtt` | [`spider-gazelle/crystal-mqtt`](https://github.com/spider-gazelle/crystal-mqtt) | Shard |
+| `sentry-ruby` | [`Sija/raven.cr`](https://github.com/Sija/raven.cr) | Shard |
+| `i18n`, `rails-i18n` | [`wout/rosetta`](https://github.com/wout/rosetta) (keys checked at compile time) | Shard |
+| `redcarpet`, `kramdown` | [`icyleaf/markd`](https://github.com/icyleaf/markd) | Shard |
+| `dotenv-rails` | `runcobo.yml` sets development variables; [`gdotdesign/cr-dotenv`](https://github.com/gdotdesign/cr-dotenv) if you need `.env` | Built in |
+| `rubocop`, `standard` | `crystal tool format`, [`crystal-ameba/ameba`](https://github.com/crystal-ameba/ameba) | Shard |
+| `rspec-rails` | `spec` + `dispatch` | Stdlib |
+| `factory_bot`, `faker` | No maintained shard; helper methods that insert rows through the store | Yours |
+| `bundler-audit` | No established tool; review `shard.lock` updates | Yours |
+| `tzinfo-data` | `Time::Location.load` reads the system's zoneinfo; install `tzdata` in containers, or point `TZDIR` at a `zoneinfo.zip` | Stdlib |
+| `debug`, `pry` | `pp`, `bin/cobo console`, and the `debugger` macro with LLDB | Stdlib |
+| `bootsnap`, `thruster` | Not needed; Nginx from `cobo add deploy` | — |
+
+## Migrating with an AI assistant
+
+Give the assistant this page, [Coming from Rails](/migrate/rails), the project's `AGENTS.md` (written by `cobo init`) and the Rails code, then migrate one area at a time:
+
+1. **Inventory.** List every route from `rails routes`, and every gem from the `Gemfile` with its row in the tables above.
+2. **Schema.** Turn `schema.rb` or the migrations into SQL migrations; check them with `bin/cobo db verify`.
+3. **Queries.** For each controller method, write the named queries it needs and run `bin/cobo generate`.
+4. **Endpoints.** One action, contract and template per route; strong parameters and model validations become the contract.
+5. **Cross-cutting code.** Filters for authentication and authorization, handlers for CORS, workers for jobs and mail.
+6. **Tests.** Port request specs to `dispatch`; with [OpenAPI](/guide/openapi) on, `bin/cobo test` also checks every response against its declaration.
+
+Rows marked **Yours** or **Shard** are where the assistant should stop and ask you: they're decisions about your infrastructure, not translations.
