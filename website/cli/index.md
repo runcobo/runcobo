@@ -174,4 +174,4 @@ bin/cobo test --prepare       # create/migrate the test database first
 bin/cobo test spec/models -- --verbose
 ```
 
-Runs `crystal spec` with `DATABASE_URL` and `TEST_DATABASE_URL` set to the project's local test database (left unset in a project without a `sqlc.yaml`). With OpenAPI on, it adds `-Druncobo_test`, which checks requests and responses against the [OpenAPI declarations](/guide/openapi#in-tests).
+Runs `crystal spec` with `DATABASE_URL` and `TEST_DATABASE_URL` set to the project's local test database (left unset in a project without a `sqlc.yaml`). With OpenAPI on, it adds `-Druncobo_test`, which checks requests and responses against the [OpenAPI declarations](/guide/openapi#checks).
