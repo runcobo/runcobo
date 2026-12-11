@@ -20,6 +20,9 @@ module Runcobo
         {% end %}
         build_action(result.payload, context).call
       else
+        {% if flag?(:runcobo_dev) %}
+          return if Runcobo::OpenAPI::Docs.serve(context)
+        {% end %}
         call_next(context)
       end
     end

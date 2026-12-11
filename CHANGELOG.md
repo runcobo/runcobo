@@ -36,6 +36,9 @@
   splits operations into several documents by path prefix or
   `document :name`. `version: 3.0.3` writes OpenAPI 3.0.3 and `format: yaml`
   writes YAML.
+- With OpenAPI on, `cobo dev` serves Swagger UI at `/docs` from a build with
+  `-Druncobo_dev`; other builds don't contain it. `cobo openapi --vendor-ui`
+  saves the Swagger UI assets to `swagger/ui/` for use without the CDN.
 - `cobo init` writes an `AGENTS.md` for coding agents: the commands, how
   actions validate input and halt in filters, how Jbuilder templates differ
   from Rails, and the migration and query workflow. An existing `AGENTS.md`

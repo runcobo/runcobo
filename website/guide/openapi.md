@@ -248,4 +248,12 @@ An operation goes to the document whose `prefix` matches its path (the longest w
 
 `version: 3.0.3` writes OpenAPI 3.0.3 for tools that don't read 3.1: `nullable: true` instead of `null` types, boolean `exclusiveMinimum`, `format: binary` for files. `format: yaml` writes YAML, by default to `swagger/openapi.yaml`.
 
-Swagger UI is planned but not available yet.
+## Swagger UI
+
+With OpenAPI on, `bin/cobo dev` builds the server with `-Druncobo_dev`, and `/docs` shows the documents `cobo openapi` wrote, with a menu for each document and locale. Run `bin/cobo openapi` to refresh them; the page doesn't regenerate them. Other builds, including production, don't contain `/docs`, and an application route at `/docs` takes precedence.
+
+The page loads Swagger UI from the jsDelivr CDN. Where the CDN is slow or blocked, save the assets to `swagger/ui/` and commit them:
+
+```sh
+bin/cobo openapi --vendor-ui
+```

@@ -82,6 +82,7 @@ bin/cobo openapi
 bin/cobo openapi --check                         # fail when checks fail or the committed document is outdated
 bin/cobo openapi --explain posts.createPost      # where each part of an operation comes from
 bin/cobo openapi --extract ja                    # add untranslated texts to config/openapi/locales/ja.yml
+bin/cobo openapi --vendor-ui                     # save the Swagger UI assets for /docs to swagger/ui/
 bin/cobo openapi --require src/route_loader.cr   # use another entry file
 ```
 
@@ -111,7 +112,7 @@ Runs the application and restarts it whenever you change it:
 
 1. Ensures the local development database exists and applies pending migrations (`db prepare development`).
 2. Runs `seed_command`, if configured.
-3. Builds `src/main.cr` and starts it with the development environment:
+3. Builds `src/main.cr` (with `-Druncobo_dev` while OpenAPI is on, which adds [Swagger UI at `/docs`](/guide/openapi#swagger-ui)) and starts it with the development environment:
    - `DATABASE_URL` pointing at the local development database,
    - each `development_environment` variable that isn't already set,
    - optionally a generated secret and a public base URL (see [configuration](/cli/configuration)).

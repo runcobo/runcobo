@@ -5,6 +5,9 @@ module Runcobo::OpenAPI
   class Error < Exception
   end
 
+  # The swagger-ui-dist release /docs loads and `cobo openapi --vendor-ui` saves.
+  SWAGGER_UI_VERSION = "5.36.0"
+
   # One document of the project: the main one, or one listed under `documents`.
   struct DocumentConfig
     # Nil for the main document.

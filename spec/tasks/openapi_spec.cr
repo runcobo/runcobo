@@ -1,5 +1,7 @@
 require "./spec_helper"
 require "../../src/openapi/config"
+require "../../src/commands/openapi"
+require "http/server"
 
 module OpenAPITaskSpec
   def self.config(yaml : String) : Runcobo::OpenAPI::Config
@@ -347,6 +349,35 @@ describe "OpenAPI checks in tests" do
 
       passing = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "spec/checks.cr"], chdir: root, capture: true, check: false)
       passing.exit_code.should eq(0), passing.output + passing.error
+    end
+  end
+end
+
+describe "Swagger UI" do
+  it "serves /docs only in development builds" do
+    Runcobo::Tasks.temporary_directory("openapi-docs-") do |root|
+      OpenAPITaskSpec.project(root)
+      OpenAPITaskSpec.cobo(root, ["openapi"]).exit_code.should eq(0)
+      result = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "-Druncobo_dev", "spec/docs.cr"],
+        chdir: root, capture: true, check: false)
+      result.exit_code.should eq(0), result.output + result.error
+      production = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "spec/docs.cr"], chdir: root, capture: true, check: false)
+      production.exit_code.should_not eq(0)
+      (production.output + production.error).should contain("got: 404")
+    end
+  end
+
+  it "saves the assets with --vendor-ui" do
+    Runcobo::Tasks.temporary_directory("openapi-vendor-") do |root|
+      server = HTTP::Server.new do |context|
+        context.response.print("asset #{context.request.path}")
+      end
+      address = server.bind_unused_port
+      spawn { server.listen }
+      Runcobo::Commands::OpenAPI.vendor_ui(root, "http://#{address}/dist/").should eq(0)
+      File.read(root / "swagger/ui/swagger-ui-bundle.js").should eq("asset /dist/swagger-ui-bundle.js")
+      File.read(root / "swagger/ui/swagger-ui.css").should eq("asset /dist/swagger-ui.css")
+      server.close
     end
   end
 end

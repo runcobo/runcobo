@@ -1,5 +1,6 @@
 require "./config"
 require "./watcher"
+require "../openapi/config"
 
 module Runcobo::Tasks
   # Builds src/main.cr, runs it, and rebuilds and restarts it when its sources change.
@@ -76,7 +77,9 @@ module Runcobo::Tasks
     def restart : Bool
       next_binary = @directory / "server.next"
       started = Time.instant
-      status = Process.run("crystal", ["build", ENTRY, "-o", next_binary.to_s],
+      # With OpenAPI on, the development build serves Swagger UI at /docs.
+      flags = Runcobo::OpenAPI::Config.enabled?(@settings.root) ? ["-Druncobo_dev"] : [] of String
+      status = Process.run("crystal", ["build", ENTRY, "-o", next_binary.to_s] + flags,
         env: @environment, clear_env: true, chdir: @settings.root, output: @output, error: @output)
       unless status.success?
         File.delete?(next_binary)
