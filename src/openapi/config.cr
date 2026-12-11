@@ -8,15 +8,27 @@ module Runcobo::OpenAPI
   # The swagger-ui-dist release /docs loads and `cobo openapi --vendor-ui` saves.
   SWAGGER_UI_VERSION = "5.36.0"
 
-  # One document of the project: the main one, or one listed under `documents`.
+  # One document of the project: the main one, or one listed under `documents`, with
+  # the settings it uses. A listed document starts from the global settings; its
+  # `info` fields replace the global ones one by one, and its `servers`,
+  # `error_response`, `default_responses` and `headers` replace them whole.
   struct DocumentConfig
     # Nil for the main document.
     getter name : String?
     getter prefix : String?
     getter output : String
-    getter title : String?
+    getter info : JSON::Any
+    getter servers : JSON::Any?
+    getter error_response : String?
+    getter default_responses : Array(Tuple(Int32, String?, Bool))
+    getter headers : Array(Hash(String, JSON::Any))
+    # Where the settings are written, for messages: `config/openapi/openapi.yml` or
+    # `documents.admin in config/openapi/openapi.yml`.
+    getter source : String
 
-    def initialize(@name : String?, @prefix : String?, @output : String, @title : String?)
+    def initialize(@name : String?, @prefix : String?, @output : String, @info : JSON::Any, @servers : JSON::Any?,
+                   @error_response : String?, @default_responses : Array(Tuple(Int32, String?, Bool)),
+                   @headers : Array(Hash(String, JSON::Any)), @source : String)
     end
 
     # The file of one locale: `swagger/openapi.json` becomes `swagger/openapi.ja.json`.
@@ -37,13 +49,8 @@ module Runcobo::OpenAPI
     getter version : String
     getter format : String
     getter locales : Array(String)
-    getter info : JSON::Any
-    getter servers : JSON::Any?
     getter security_schemes : JSON::Any?
     getter security : Array(String)
-    getter error_response : String?
-    getter default_responses : Array(Tuple(Int32, String?, Bool))
-    getter headers : Array(Hash(String, JSON::Any))
     getter tags : JSON::Any?
     getter? strict : Bool
     getter allow_variants : Array(String)
@@ -77,52 +84,26 @@ module Runcobo::OpenAPI
       check_extension("output", output)
       @locales = hash["locales"]?.try(&.as_a?).try(&.map(&.to_s)) || ["en"]
       raise Error.new("#{PATH}: locales needs at least the default locale") if @locales.empty?
-      @info = hash["info"]? || raise Error.new("#{PATH}: info with title and version is required")
-      unless @info["title"]?.try(&.as_s?) && @info["version"]?
+      info = hash["info"]? || raise Error.new("#{PATH}: info with title and version is required")
+      info = info.as_h? || raise Error.new("#{PATH}: info needs title and version")
+      unless info["title"]?.try(&.as_s?) && info["version"]?
         raise Error.new("#{PATH}: info needs title and version")
       end
-      @info = JSON::Any.new(@info.as_h.transform_values { |value| value.as_s? ? value : JSON::Any.new(value.to_s) })
-      @servers = hash["servers"]?
       @security_schemes = hash["security_schemes"]?
       @security = hash["security"]?.try(&.as_a?).try(&.map(&.to_s)) || [] of String
       schemes = @security_schemes.try(&.as_h?.try(&.keys)) || [] of String
       @security.each do |scheme|
         raise Error.new("#{PATH}: security uses #{scheme}, which is not in security_schemes") unless schemes.includes?(scheme)
       end
-      @error_response = hash["error_response"]?.try(&.as_s?)
-      @default_responses = (hash["default_responses"]?.try(&.as_h?) || {} of String => JSON::Any).map do |status, value|
-        code = status.to_i? || raise Error.new("#{PATH}: default_responses keys must be status codes")
-        condition = value["when"]?.try(&.as_s?)
-        if condition && condition != "authenticated"
-          raise Error.new("#{PATH}: default_responses #{status} when: must be authenticated")
-        end
-        {code, value["desc"]?.try(&.as_s?), condition == "authenticated"}
-      end
-      @headers = (hash["headers"]?.try(&.as_a?) || [] of JSON::Any).map do |header|
-        fields = header.as_h? || raise Error.new("#{PATH}: headers items need name, required, desc and eg")
-        fields.each_key do |key|
-          raise Error.new("#{PATH}: unknown header key #{key}; use name, required, desc or eg") unless %w(name required desc eg).includes?(key)
-        end
-        raise Error.new("#{PATH}: headers items need a name") unless fields["name"]?.try(&.as_s?)
-        fields
-      end
+      main = DocumentConfig.new(nil, nil, output, strings(info), hash["servers"]?, hash["error_response"]?.try(&.as_s?),
+        default_responses(hash["default_responses"]?, ""), headers(hash["headers"]?, ""), PATH)
       @tags = hash["tags"]?
       @strict = hash["strict"]?.try(&.as_bool?) || false
       @allow_variants = hash["allow_variants"]?.try(&.as_a?).try(&.map(&.to_s)) || [] of String
       @apifox = hash["apifox"]?.try(&.as_bool?) != false
-      @documents = [DocumentConfig.new(nil, nil, output, nil)]
+      @documents = [main]
       (hash["documents"]?.try(&.as_h?) || {} of String => JSON::Any).each do |name, value|
-        fields = value.as_h? || raise Error.new("#{PATH}: documents.#{name} needs prefix, output or title")
-        fields.each_key do |key|
-          unless %w(prefix output title).includes?(key)
-            raise Error.new("#{PATH}: unknown key documents.#{name}.#{key}; use prefix, output or title")
-          end
-        end
-        prefix = fields["prefix"]?.try(&.as_s?)
-        raise Error.new("#{PATH}: documents.#{name}.prefix must start with /") if prefix && !prefix.starts_with?('/')
-        document_output = fields["output"]?.try(&.as_s?) || "#{output.rchop(File.extname(output))}.#{name}#{File.extname(output)}"
-        check_extension("documents.#{name}.output", document_output)
-        @documents << DocumentConfig.new(name, prefix, document_output, fields["title"]?.try(&.as_s?))
+        @documents << document(name, value, main)
       end
     end
 
@@ -137,6 +118,74 @@ module Runcobo::OpenAPI
 
     def document?(name : String) : DocumentConfig?
       @documents.find { |document| document.name == name }
+    end
+
+    # The main document's settings.
+    def info : JSON::Any
+      @documents.first.info
+    end
+
+    def error_response : String?
+      @documents.first.error_response
+    end
+
+    def default_responses : Array(Tuple(Int32, String?, Bool))
+      @documents.first.default_responses
+    end
+
+    def headers : Array(Hash(String, JSON::Any))
+      @documents.first.headers
+    end
+
+    DOCUMENT_KEYS = %w(prefix output info servers error_response default_responses headers)
+
+    private def document(name : String, value : JSON::Any, main : DocumentConfig) : DocumentConfig
+      scope = "documents.#{name}."
+      fields = value.as_h? || raise Error.new("#{PATH}: documents.#{name} needs #{DOCUMENT_KEYS.join(", ")} or some of them")
+      fields.each_key do |key|
+        raise Error.new("#{PATH}: unknown key #{scope}#{key}; use #{DOCUMENT_KEYS.join(", ")}") unless DOCUMENT_KEYS.includes?(key)
+      end
+      prefix = fields["prefix"]?.try(&.as_s?)
+      raise Error.new("#{PATH}: #{scope}prefix must start with /") if prefix && !prefix.starts_with?('/')
+      main_output = main.output
+      output = fields["output"]?.try(&.as_s?) || "#{main_output.rchop(File.extname(main_output))}.#{name}#{File.extname(main_output)}"
+      check_extension("#{scope}output", output)
+      info = main.info.as_h.dup
+      if overrides = fields["info"]?
+        (overrides.as_h? || raise Error.new("#{PATH}: #{scope}info must be a mapping")).each { |key, item| info[key] = item }
+      end
+      DocumentConfig.new(name, prefix, output, strings(info),
+        fields.has_key?("servers") ? fields["servers"] : main.servers,
+        fields.has_key?("error_response") ? fields["error_response"].as_s? : main.error_response,
+        fields.has_key?("default_responses") ? default_responses(fields["default_responses"], scope) : main.default_responses,
+        fields.has_key?("headers") ? headers(fields["headers"], scope) : main.headers,
+        "documents.#{name} in #{PATH}")
+    end
+
+    private def strings(info : Hash(String, JSON::Any)) : JSON::Any
+      JSON::Any.new(info.transform_values { |value| value.as_s? ? value : JSON::Any.new(value.to_s) })
+    end
+
+    private def default_responses(value : JSON::Any?, scope : String) : Array(Tuple(Int32, String?, Bool))
+      (value.try(&.as_h?) || {} of String => JSON::Any).map do |status, item|
+        code = status.to_i? || raise Error.new("#{PATH}: #{scope}default_responses keys must be status codes")
+        condition = item["when"]?.try(&.as_s?)
+        if condition && condition != "authenticated"
+          raise Error.new("#{PATH}: #{scope}default_responses #{status} when: must be authenticated")
+        end
+        {code, item["desc"]?.try(&.as_s?), condition == "authenticated"}
+      end
+    end
+
+    private def headers(value : JSON::Any?, scope : String) : Array(Hash(String, JSON::Any))
+      (value.try(&.as_a?) || [] of JSON::Any).map do |header|
+        fields = header.as_h? || raise Error.new("#{PATH}: #{scope}headers items need name, required, desc and eg")
+        fields.each_key do |key|
+          raise Error.new("#{PATH}: unknown #{scope}header key #{key}; use name, required, desc or eg") unless %w(name required desc eg).includes?(key)
+        end
+        raise Error.new("#{PATH}: #{scope}headers items need a name") unless fields["name"]?.try(&.as_s?)
+        fields
+      end
     end
 
     private def check_extension(key : String, path : String) : Nil

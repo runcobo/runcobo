@@ -90,6 +90,7 @@ describe Runcobo::OpenAPI::Config do
     "format: yaml\noutput: swagger/openapi.json"  => "output swagger/openapi.json must end with .yaml or .yml",
     "documents: {admin: {prefix: admin}}"         => "documents.admin.prefix must start with /",
     "documents: {admin: {path: /admin}}"          => "unknown key documents.admin.path",
+    "documents: {admin: {headers: [{label: X}]}}" => "unknown documents.admin.header key label",
     "security: [bearer]"                          => "security uses bearer, which is not in security_schemes",
     "default_responses: {401: {when: always}}"    => "when: must be authenticated",
     "headers: [{name: X-App, description: Nope}]" => "unknown header key description",
@@ -102,14 +103,37 @@ describe Runcobo::OpenAPI::Config do
   it "reads documents, formats and locale outputs" do
     config = OpenAPITaskSpec.config(base + <<-YAML)
       format: yaml
-      documents: {admin: {prefix: /admin, title: Admin API}, partner: {output: swagger/partner.yml}}
+      servers: [{url: https://api.example.com}]
+      error_response: errors/show
+      default_responses: {401: {desc: Sign in}}
+      headers: [{name: X-App}]
+      documents:
+        admin:
+          prefix: /admin
+          info: {title: Admin API, version: 3}
+          servers: [{url: https://admin.example.com}]
+          error_response: admin/errors/show
+          default_responses: {}
+          headers: [{name: X-Admin, required: true}]
+        partner: {output: swagger/partner.yml}
       YAML
     config.output.should eq("swagger/openapi.yaml")
-    config.documents.map { |document| {document.name, document.prefix, document.output, document.title} }.should eq([
-      {nil, nil, "swagger/openapi.yaml", nil},
+    config.documents.map { |document| {document.name, document.prefix, document.output, document.info["title"].as_s} }.should eq([
+      {nil, nil, "swagger/openapi.yaml", "T"},
       {"admin", "/admin", "swagger/openapi.admin.yaml", "Admin API"},
-      {"partner", nil, "swagger/partner.yml", nil},
+      {"partner", nil, "swagger/partner.yml", "T"},
     ])
+    admin, partner = config.documents[1], config.documents[2]
+    admin.info["version"].should eq("3")
+    admin.servers.should eq(JSON.parse(%([{"url":"https://admin.example.com"}])))
+    admin.error_response.should eq("admin/errors/show")
+    admin.default_responses.should be_empty
+    admin.headers.map(&.["name"].as_s).should eq(["X-Admin"])
+    admin.source.should eq("documents.admin in config/openapi/openapi.yml")
+    partner.servers.should eq(JSON.parse(%([{"url":"https://api.example.com"}])))
+    partner.error_response.should eq("errors/show")
+    partner.default_responses.should eq([{401, "Sign in", false}])
+    partner.headers.map(&.["name"].as_s).should eq(["X-App"])
     config.documents[1].output_for("ja", "en").should eq("swagger/openapi.admin.ja.yaml")
     config.documents[1].output_for("en", "en").should eq("swagger/openapi.admin.yaml")
   end
@@ -240,7 +264,7 @@ describe "cobo openapi" do
       OpenAPITaskSpec.project(root)
       config = root / "config/openapi/openapi.yml"
       File.write(config, File.read(config).sub("locales: [en]", "locales: [en, zh]") +
-                         "documents:\n  uploads: {prefix: /uploads, title: Upload API}\n  streams: {}\n")
+                         "documents:\n  uploads: {prefix: /uploads, info: {title: Upload API}}\n  streams: {}\n")
       feed = root / "src/actions/feed.cr"
       File.write(feed, File.read(feed).sub("    response 200,", "    document :streams\n    response 200,"))
 
@@ -305,6 +329,101 @@ describe "cobo openapi" do
       File.read(root / "swagger/openapi.yaml").should_not contain(%("null"))
       File.read(root / "swagger/openapi.yaml").should_not contain("contentMediaType")
       cover.should_not be_nil
+    end
+  end
+
+  it "gives each version document its own settings, tags and component names" do
+    Runcobo::Tasks.temporary_directory("openapi-versions-") do |root|
+      OpenAPITaskSpec.project(root)
+      OpenAPITaskSpec.cobo(root, ["openapi"]).exit_code.should eq(0)
+      %w(v1 v2).each do |version|
+        Dir.mkdir_p(root / "src/actions/#{version}/posts")
+        Dir.mkdir_p(root / "src/actions/#{version}/errors")
+        File.write(root / "src/actions/#{version}/posts/show.cr", <<-CRYSTAL)
+          class #{version.upcase}::Posts::Show < BaseAction
+            get "/#{version}/posts/:id"
+
+            call do
+              render
+            end
+
+            openapi do
+              request nil
+              response 404, desc: "Not found"
+            end
+          end
+          CRYSTAL
+        File.write(root / "src/actions/#{version}/posts/show.jbuilder", <<-JBUILDER)
+          json.title "Hello"
+          openapi do
+            field :title, String, desc: "#{version} title", eg: "Hello"
+          end
+          JBUILDER
+        File.write(root / "src/actions/#{version}/errors/show.jbuilder", <<-JBUILDER)
+          json.#{version}_error "x"
+          openapi do
+            field :#{version}_error, String, desc: "Error", eg: "x"
+          end
+          JBUILDER
+      end
+      config = root / "config/openapi/openapi.yml"
+      File.write(config, File.read(config).sub("locales: [en]", "locales: [en, zh]") + <<-YAML)
+        documents:
+          v1:
+            prefix: /v1
+            info: {version: 1.9.0}
+            error_response: v1/errors/show
+          v2:
+            prefix: /v2
+            info: {title: Blog API V2, version: 2.0.0}
+            servers: [{url: https://v2.example.com}]
+            error_response: v2/errors/show
+            default_responses: {}
+            headers: [{name: X-Signature, required: true, desc: Signature, eg: abc}]
+          rest: {prefix: /}
+        YAML
+
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should eq(0), result.output + result.error
+      result.output.should contain("Removed swagger/openapi.json (no operations)")
+      File.exists?(root / "swagger/openapi.json").should be_false
+      File.exists?(root / "swagger/openapi.zh.json").should be_false
+      OpenAPITaskSpec.cobo(root, ["openapi", "--check"]).exit_code.should eq(0)
+
+      v1 = JSON.parse(File.read(root / "swagger/openapi.v1.json"))
+      v2 = JSON.parse(File.read(root / "swagger/openapi.v2.json"))
+      rest = JSON.parse(File.read(root / "swagger/openapi.rest.json"))
+      v1["info"].should eq(JSON.parse(%({"title":"Blog API","version":"1.9.0","description":"Blog interfaces"})))
+      v2["info"]["title"].should eq("Blog API V2")
+      v1["servers"][0]["url"].should eq("https://api.example.com")
+      v2["servers"][0]["url"].should eq("https://v2.example.com")
+      rest["paths"].as_h.keys.should contain("/posts")
+
+      show1 = v1["paths"]["/v1/posts/{id}"]["get"]
+      show2 = v2["paths"]["/v2/posts/{id}"]["get"]
+      show1["tags"].should eq(JSON.parse(%(["V1/Posts"])))
+      rest["paths"]["/posts"]["post"]["tags"].should eq(JSON.parse(%(["Posts"])))
+      show1["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ShowResponse")
+      show2["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ShowResponse")
+      v1["components"]["schemas"]["ShowResponse"]["properties"]["title"]["description"].should eq("v1 title")
+      v2["components"]["schemas"]["ShowResponse"]["properties"]["title"]["description"].should eq("v2 title")
+      v1["components"]["schemas"]["Error"]["properties"].as_h.keys.should eq(["v1_error"])
+      v2["components"]["schemas"]["Error"]["properties"].as_h.keys.should eq(["v2_error"])
+      show1["responses"].as_h.keys.should eq(["200", "404", "401"])
+      show2["responses"].as_h.keys.should eq(["200", "404"])
+      show1["parameters"].as_a.map(&.["name"].as_s).should eq(["id", "X-Client-Version"])
+      show2["parameters"].as_a.map(&.["name"].as_s).should eq(["id", "X-Signature"])
+
+      explained = OpenAPITaskSpec.cobo(root, ["openapi", "--explain", "v2.posts.show"])
+      explained.output.should contain("tags: V2/Posts (convention: parent modules)")
+      explained.output.should contain("header X-Signature (documents.v2 in config/openapi/openapi.yml)")
+
+      OpenAPITaskSpec.cobo(root, ["openapi", "--extract", "zh"]).exit_code.should eq(0)
+      entries = YAML.parse(File.read(root / "config/openapi/locales/zh.yml"))
+      entries["v1.ShowResponse.title"]["source"].should eq("v1 title")
+      entries["v2.ShowResponse.title"]["source"].should eq("v2 title")
+      entries["v2.headers.X-Signature"]["source"].should eq("Signature")
+      entries["rest.CreatePost.title"]["source"].should eq("Title, unique per author")
     end
   end
 

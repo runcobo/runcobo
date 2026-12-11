@@ -90,13 +90,18 @@ module Runcobo::OpenAPI
     @sources = {} of Tuple(String, String) => Tuple(String?, Hash(String, JSON::Any)?)
 
     # With `split`, only the routes of `document_name` (nil for the main document) are
-    # written; `known_names` and `known_ids` keep names the same in every document, and
-    # `translations` replaces default-language texts.
+    # written, with that document's settings and component names of its own;
+    # `known_ids` keeps operationIds the same as in the checked run, `known_names` are
+    # the component names of the document's default-language run, which translation
+    # keys need before this run names its components, and `translations` replaces
+    # default-language texts. Without it, every route is checked with the
+    # settings of the document it belongs to.
     def initialize(@root : Path, @config : Config, @actions : Hash(String, ActionSource),
                    templates : Array(Jbuilder::OpenAPI::Template), @routes : Array(Runcobo::Route),
                    @view_root : String?, *, @report : Report = Report.new, @split : Bool = false,
-                   @document_name : String? = nil, @known_names : Hash(String, String)? = nil,
-                   @known_ids : Hash(String, String)? = nil, @translations : Translations::Table? = nil)
+                   @document_name : String? = nil, @known_ids : Hash(String, String)? = nil,
+                   @known_names : Hash(String, String)? = nil, @translations : Translations::Table? = nil)
+      @settings = @document_name.try { |name| @config.document?(name) } || @config.documents.first
       @templates = templates.to_h { |template| {template.path, template} }
       @components = {} of String => JSON::Any
       @component_names = {} of String => Tuple(String, String, String)
@@ -124,21 +129,30 @@ module Runcobo::OpenAPI
         end
         puts lines.join("\n")
         return
-      when "extract"
+      end
+      defaults = config.documents.map do |document_config|
+        split = new(root, config, actions, templates, routes, view_root, split: true,
+          document_name: document_config.name, known_ids: generator.ids)
+        split.document
+        split
+      end
+      texts = defaults.flat_map(&.texts)
+      if mode == "extract"
         locale = argument.not_nil!
         unless config.locales[1..].includes?(locale)
           raise Error.new("#{locale} is not a translated locale; add it to locales in #{Config::PATH} after #{config.locale}")
         end
-        added = Translations.extract(root, locale, generator.texts, tables[locale])
+        added = Translations.extract(root, locale, texts, tables[locale])
         puts "Added #{added} entries to #{Translations.path(locale)}"
         return
       end
-      Translations.check(report, generator.texts, tables)
+      Translations.check(report, texts, tables)
       report.print(STDERR, config.strict?)
       exit 1 if report.failed?(config.strict?)
-      outputs = documents(root, config, actions, templates, routes, view_root, generator, tables)
+      outputs, skipped = documents(root, config, actions, templates, routes, view_root, generator, defaults, tables)
       if mode == "check"
         stale = outputs.keys.reject { |path| File.file?(root / path) && File.read(root / path) == outputs[path][0] }
+        stale += skipped.select { |path| File.file?(root / path) }
         unless stale.empty?
           STDERR.puts "#{stale.join(", ")} #{stale.size == 1 ? "is" : "are"} out of date; run cobo openapi and commit the result"
           exit 1
@@ -150,29 +164,43 @@ module Runcobo::OpenAPI
           File.write(root / path, content)
           puts "Wrote #{path} (#{count} operations)"
         end
+        skipped.each do |path|
+          next unless File.file?(root / path)
+          File.delete(root / path)
+          puts "Removed #{path} (no operations)"
+        end
       end
     rescue error : Error
       STDERR.puts error.message
       exit 1
     end
 
-    # Every document in every locale, serialized, with its operation count.
+    # Every document in every locale, serialized, with its operation count; and the
+    # files of the main document, which isn't written when every operation went to
+    # another document.
     def self.documents(root : Path, config : Config, actions : Hash(String, ActionSource),
                        templates : Array(Jbuilder::OpenAPI::Template), routes : Array(Runcobo::Route),
-                       view_root : String?, checked : Generator, tables : Hash(String, Translations::Table)) : Hash(String, Tuple(String, Int32))
+                       view_root : String?, checked : Generator, defaults : Array(Generator),
+                       tables : Hash(String, Translations::Table)) : {Hash(String, Tuple(String, Int32)), Array(String)}
       outputs = {} of String => Tuple(String, Int32)
-      config.documents.each do |document_config|
+      skipped = [] of String
+      config.documents.each_with_index do |document_config, index|
         config.locales.each do |locale|
+          path = document_config.output_for(locale, config.locale)
           generator = new(root, config, actions, templates, routes, view_root, split: true,
-            document_name: document_config.name, known_names: checked.names, known_ids: checked.ids,
+            document_name: document_config.name, known_ids: checked.ids, known_names: defaults[index].names,
             translations: locale == config.locale ? nil : tables[locale])
           document = generator.document
+          if document_config.name.nil? && generator.operations == 0 && config.documents.size > 1
+            skipped << path
+            next
+          end
           document = Version.downgrade(document) if config.version == "3.0.3"
           content = config.format == "yaml" ? document.to_yaml : document.to_pretty_json + "\n"
-          outputs[document_config.output_for(locale, config.locale)] = {content, generator.operations}
+          outputs[path] = {content, generator.operations}
         end
       end
-      outputs
+      {outputs, skipped}
     end
 
     def document : JSON::Any
@@ -181,13 +209,16 @@ module Runcobo::OpenAPI
         next if route.method == "WS"
         source = @actions[route.action]? || next
         next if hidden?(route.action, source.declaration)
-        next if @split && document_for(route, source.declaration) != @document_name
+        document_name = document_for(route, source.declaration)
+        next if @split && document_name != @document_name
+        @settings = @config.document?(document_name || "") || @config.documents.first unless @split
         path = route.url.gsub(/[:*]([A-Za-z_][A-Za-z0-9_]*)/) { "{#{$1}}" }
         item = paths[path]?.try(&.as_h) || {} of String => JSON::Any
         item[route.method.downcase] = JSON::Any.new(operation(route, source))
         paths[path] = JSON::Any.new(item)
         @operations += 1
       end
+      @settings = @document_name.try { |name| @config.document?(name) } || @config.documents.first
       @templates.each_value { |template| check_template(template) }
       @descriptions.each do |name, variants|
         next if variants.size < 2 || @config.allow_variants.includes?(name)
@@ -196,12 +227,11 @@ module Runcobo::OpenAPI
       unless @undeclared.empty?
         @report.note("#{@undeclared.size} templates write fields their openapi block does not declare; cobo openapi --explain OPERATION lists them")
       end
-      info = @config.info.as_h.dup
-      @document_name.try { |name| @config.document?(name).try(&.title).try { |title| info["title"] = any(title) } }
+      info = @settings.info.as_h.dup
       info["title"] = text("=info", "title", info["title"]).not_nil!
       info["description"]?.try { |description| info["description"] = text("=info", "description", description).not_nil! }
       document = {"openapi" => any("3.1.0"), "info" => JSON::Any.new(info)} of String => JSON::Any
-      @config.servers.try { |servers| document["servers"] = servers }
+      @settings.servers.try { |servers| document["servers"] = servers }
       document["security"] = security(@config.security) unless @config.security.empty?
       @config.tags.try do |tags|
         document["tags"] = JSON::Any.new(tags.as_a.map do |tag|
@@ -237,8 +267,10 @@ module Runcobo::OpenAPI
 
     # The translation key of a text: component name (or a fixed namespace after `=`) and
     # the field path.
+    # Keys of a listed document start with its name: `admin.User.name`.
     private def key_for(scope : String, path : String) : String?
       base = scope.starts_with?('=') ? scope.lchop('=') : (@known_names.try(&.[scope]?) || @names[scope]?)
+      base = "#{@document_name}.#{base}" if base && @document_name
       base ? (path.empty? ? base : "#{base}.#{path}") : nil
     end
 
@@ -308,8 +340,9 @@ module Runcobo::OpenAPI
       @explanations[id] = @explain
       @explain << "#{id}  #{route.method} #{route.url}  #{name}#{source.source_file.try { |file| " (#{relative(file)})" }}"
       if segments.size > 1
-        operation["tags"] = any([segments.first])
-        @explain << "  tags: #{segments.first} (convention: outermost module)"
+        tag = segments[0...-1].join("/")
+        operation["tags"] = any([tag])
+        @explain << "  tags: #{tag} (convention: parent modules)"
       end
       operation["summary"] = text(scope, "", any(declaration.summary || humanize(segments.last))).not_nil!
       @explain << "  summary: #{operation["summary"]} (#{declaration.summary ? "openapi block #{block}" : "convention: class name"})"
@@ -393,7 +426,7 @@ module Runcobo::OpenAPI
         parameters << JSON::Any.new({"name" => any(param), "in" => any("path"), "required" => any(true), "schema" => any({"type" => "string"})} of String => JSON::Any)
       end
       action_file = declaration.file.try { |file| relative(file) }
-      (@config.headers.map { |header| {header["name"].as_s, header, Config::PATH} } +
+      (@settings.headers.map { |header| {header["name"].as_s, header, @settings.source} } +
         declaration.headers.map { |header| {header.name, header.options, "#{action_file}:#{header.line}"} }).each do |header_name, options, where|
         parameter = {"name" => any(header_name), "in" => any("header")} of String => JSON::Any
         parameter["required"] = any(true) if options["required"]?.try(&.as_bool?)
@@ -695,12 +728,12 @@ module Runcobo::OpenAPI
         responses["422"] = JSON::Any.new(response_object(name, Response.new(422, [] of String, Options.new, 0), nil, scope))
         @explain << "  response 422 (convention: the action validates a contract)"
       end
-      @config.default_responses.each do |status, desc, when_authenticated|
+      @settings.default_responses.each do |status, desc, when_authenticated|
         next if when_authenticated && !authenticated
         next if responses.has_key?(status.to_s)
         options = desc ? {"desc" => any(desc)} of String => JSON::Any : Options.new
         responses[status.to_s] = JSON::Any.new(response_object(name, Response.new(status, [] of String, options, 0), nil, "=responses"))
-        @explain << "  response #{status} (default_responses in #{Config::PATH})"
+        @explain << "  response #{status} (default_responses in #{@settings.source})"
       end
       responses
     end
@@ -715,8 +748,8 @@ module Runcobo::OpenAPI
           @report.fail(where, "error response #{status} names a template; error bodies come from error_response, write response #{status}, desc: \"...\"")
           return object
         end
-        if error = @config.error_response
-          template = @templates[error]? || raise Error.new("#{Config::PATH}: error_response template #{error} not found")
+        if error = @settings.error_response
+          template = @templates[error]? || raise Error.new("#{@settings.source}: error_response template #{error} not found")
           if declaration = template.declaration
             object["content"] = any({"application/json" => {"schema" => ref(template_component(template)), "example" => template_example(template, declaration.items)}})
           else
@@ -769,7 +802,7 @@ module Runcobo::OpenAPI
       declaration = template.declaration.not_nil!
       key = "template:#{template.path}"
       return key if @components.has_key?(key) || @component_names.has_key?(key)
-      @component_names[key] = template.path == @config.error_response ? {"Error", "Error", "Error"} : template_names(template.path)
+      @component_names[key] = @config.documents.any? { |document| document.error_response == template.path } ? error_names(template.path) : template_names(template.path)
       @components[key] = JSON::Any.new({} of String => JSON::Any)
       @components[key] = JSON::Any.new(template_object(template, declaration.items, ""))
       key
@@ -1021,6 +1054,14 @@ module Runcobo::OpenAPI
       {base, area, segments[0...-1].map { |segment| camelize(segment) }.push(base).join(".")}
     end
 
+    # The error template of each document is `Error`; documents with different error
+    # templates are only combined when checking, where the names take their area.
+    private def error_names(path : String) : Tuple(String, String, String)
+      segments = path.split('/')
+      {"Error", segments.size > 1 ? "#{camelize(segments.first)}.Error" : "Error",
+       segments[0...-1].map { |segment| camelize(segment) }.push("Error").join(".")}
+    end
+
     private def contract_names(name : String) : Tuple(String, String, String)
       segments = name.split("::").map(&.chomp("Contract"))
       base = segments.last
@@ -1031,10 +1072,6 @@ module Runcobo::OpenAPI
     private def rename(document : JSON::Any) : JSON::Any
       groups = @component_names.keys.group_by { |key| @component_names[key][0] }
       @component_names.each do |key, (base, area, full)|
-        if known = @known_names.try(&.[key]?)
-          @names[key] = known
-          next
-        end
         @names[key] = if groups[base].size == 1
                         base
                       elsif @component_names.count { |_, candidate| candidate[1] == area } == 1

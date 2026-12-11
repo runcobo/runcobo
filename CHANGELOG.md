@@ -34,8 +34,10 @@
   entries keep the source they translate so changed texts are listed, and
   `cobo openapi --extract LOCALE` appends the missing entries. `documents`
   splits operations into several documents by path prefix or
-  `document :name`. `version: 3.0.3` writes OpenAPI 3.0.3 and `format: yaml`
-  writes YAML.
+  `document :name`; each document can set its own `info`, `servers`,
+  `error_response`, `default_responses` and `headers`, names its components
+  on its own, and an empty main document isn't written. `version: 3.0.3`
+  writes OpenAPI 3.0.3 and `format: yaml` writes YAML.
 - With OpenAPI on, `cobo dev` serves Swagger UI at `/docs` from a build with
   `-Druncobo_dev`; other builds don't contain it. `cobo openapi --vendor-ui`
   saves the Swagger UI assets to `swagger/ui/` for use without the CDN.
