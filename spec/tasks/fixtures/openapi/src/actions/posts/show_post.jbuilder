@@ -7,6 +7,7 @@ json.author do |json|
   json.partial! "users/partials/user", user: {name: "Tom"}
 end
 json.array!("comments", [1]) do |json, comment|
+  json.partial! "users/partials/user", user: {name: "Ann"}
   json.body "hi"
 end
 

@@ -3,6 +3,7 @@ class Uploads::Image < BaseAction
 
   call do
     file = upload("file")
+    photos = uploads("photos")
     render_empty status_code: 204
   end
 

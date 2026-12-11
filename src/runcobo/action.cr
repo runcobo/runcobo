@@ -39,6 +39,11 @@ module Runcobo
     end
 
     macro call(&body)
+      # :nodoc:
+      def self.openapi_source_file : String?
+        {{body.filename}}
+      end
+
       def call
         %before = run_before_filters
         return @context if %before.is_a?(Runcobo::Filters::Byebye)
@@ -46,6 +51,9 @@ module Runcobo
         run_after_filters
         %context
       rescue %validation_error : Runcobo::Validation::Failure
+        {% if flag?(:runcobo_test) %}
+          Runcobo::OpenAPI::Testing.framework_error(@request) if %validation_error.is_a?(Runcobo::Validation::RequestError)
+        {% end %}
         render_validation_errors(%validation_error.issues, status_code: %validation_error.status_code)
       ensure
         @request.runcobo_input.cleanup_uploads

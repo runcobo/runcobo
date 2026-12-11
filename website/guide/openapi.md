@@ -130,6 +130,51 @@ Every `openapi` block is optional and goes after the code: below `call` in an ac
 
 A template has at most one `openapi` block, at the top level. Fields the template writes but doesn't declare stay out of the document. A partial declares its own fields once, and every template that renders it writes `partial "path"` in the matching place.
 
+## Examples and Apifox
+
+Request and response examples are assembled from `eg:`: the request body from the contract's fields and files, responses from the template's declared structure (one item per array, partials expanded). A field without `eg:` gets a placeholder such as `"string"` or `0`, or its first enum value. Examples are checked against the field's type and constraints.
+
+With `apifox: true` (the default), the document also carries `x-apifox-orders` (field order as written), `x-apifox-enum` (each `enum:` value with its meaning) and `x-apifox-folder` (`Admin::Posts::CreatePost` → `Admin/Posts`). An `ext:` with the same key wins.
+
+## Checks
+
+`cobo openapi` checks the declarations against the code and writes nothing when a check fails. Each problem names the file and line and how to fix it.
+
+| Check | Default | `strict: true` |
+| --- | --- | --- |
+| A template declares a field it never writes with `json.` | fails | fails |
+| A contract's `openapi` block names a field missing from `schema` | fails | fails |
+| `enum:` keys differ from `allowed_values`, or an `eg:` doesn't fit its field | fails | fails |
+| `in: :path` without that route parameter | fails | fails |
+| `upload("...")`/`uploads("...")` names differ from the `file` declarations | fails | fails |
+| Writing what a convention gives, such as `request` with the conventional contract or `response 200` with the same-name template | fails | fails |
+| Fields without `desc:` or `eg:`, responses whose template has no `openapi` block | listed | fails |
+| The same field name with several descriptions | listed | fails unless named in `allow_variants` |
+| A route parameter without a contract field; template fields left undeclared | noted | noted |
+
+```sh
+bin/cobo openapi --check                     # in CI: fails on a failed check or an outdated committed document
+bin/cobo openapi --explain posts.createPost  # where each part of one operation comes from
+```
+
+`--explain` lists every convention and declaration an operation uses, with file and line, and the template fields it leaves undeclared.
+
+### In tests
+
+With OpenAPI on, `bin/cobo test` compiles the specs with `-Druncobo_test`, and every request an action handles is checked against the declarations:
+
+- a rendered template must match its `openapi` block: types, required fields, `null` only where `nullable: true`, values within `enum:`;
+- the response status must be declared (or given by a convention or `default_responses`);
+- request fields must be where the document puts them: a documented query field sent in a JSON body fails;
+- uploaded files must be declared with `file`;
+- `validate` must use the documented contract.
+
+Mismatches don't stop a test: once the summary is printed, each one is listed with its test, and the run fails. Framework errors (no route, body too large, unhandled exceptions) aren't checked. Builds without the flag don't contain this code.
+
+## AI assistants
+
+`cobo add openapi` appends an OpenAPI section to `AGENTS.md` when the project has one: a complete example and the conventions above, so assistants write `openapi` blocks the way Runcobo expects.
+
 ## Configuration
 
 ```yaml
@@ -150,10 +195,13 @@ headers:                          # headers every action takes
   - {name: X-Client-Version, desc: Client version, eg: "1.2.0"}
 tags:
   - {name: Posts, description: Posts}
+strict: false                     # true turns listed findings into failures
+allow_variants: [status]          # field names that may have several descriptions
+apifox: true                      # x-apifox-orders, x-apifox-enum and x-apifox-folder
 ```
 
 Without `error_response`, 422 responses use the built-in `ValidationErrors` structure (`{errors: [{source, path, code, params}]}`) and other error responses have no body. `when: authenticated` limits a default response to actions with security.
 
-Component names come from their source: the partial `users/partials/user` is `User`, the template `posts/create_post.jbuilder` is `CreatePostResponse`, and the contract `Posts::CreatePostContract` is `CreatePost`. Names that would collide get their area as a prefix, such as `Admin.User`.
+The error template named by `error_response` is always the `Error` component. Other component names come from their source: the partial `users/partials/user` is `User`, the template `posts/create_post.jbuilder` is `CreatePostResponse`, and the contract `Posts::CreatePostContract` is `CreatePost`. Names that would collide get their area as a prefix, such as `Admin.User`.
 
-Translations, several documents, OpenAPI 3.0.3, YAML output, consistency checks and Swagger UI are planned but not available yet.
+Translations, several documents, OpenAPI 3.0.3, YAML output and Swagger UI are planned but not available yet.

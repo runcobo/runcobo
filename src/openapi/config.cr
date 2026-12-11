@@ -8,7 +8,7 @@ module Runcobo::OpenAPI
   class Config
     PATH = "config/openapi/openapi.yml"
     KEYS = %w(version output format locales strict info servers security_schemes security error_response
-      default_responses headers tags response_headers allow_variants apifox documents)
+      default_responses headers tags allow_variants apifox documents)
 
     getter version : String
     getter output : String
@@ -21,6 +21,9 @@ module Runcobo::OpenAPI
     getter default_responses : Array(Tuple(Int32, String?, Bool))
     getter headers : Array(Hash(String, JSON::Any))
     getter tags : JSON::Any?
+    getter? strict : Bool
+    getter allow_variants : Array(String)
+    getter? apifox : Bool
     getter notes = [] of String
 
     def self.enabled?(root : Path) : Bool
@@ -79,6 +82,9 @@ module Runcobo::OpenAPI
         fields
       end
       @tags = hash["tags"]?
+      @strict = hash["strict"]?.try(&.as_bool?) || false
+      @allow_variants = hash["allow_variants"]?.try(&.as_a?).try(&.map(&.to_s)) || [] of String
+      @apifox = hash["apifox"]?.try(&.as_bool?) != false
     end
   end
 end

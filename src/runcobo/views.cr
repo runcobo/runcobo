@@ -112,6 +112,9 @@ module Runcobo
           {{context}}.response.content_type = {{selected_engine == :jbuilder ? "application/json" : "text/html"}}
           {{context}}.response.status_code = {{status_code}}
           {{context}}.response.print(%body)
+          {% if flag?(:runcobo_test) && selected_engine == :jbuilder %}
+            ::Runcobo::OpenAPI::Testing.rendered({{context}}, {{name}}, %body)
+          {% end %}
           {{context}}
         {% else %}
           %body

@@ -5,6 +5,7 @@ module Runcobo::Tasks
   # generated documents. Existing files are kept.
   class OpenAPISetup
     TEMPLATE = {{ read_file("#{__DIR__}/templates/openapi/openapi.yml") }}
+    AGENTS   = {{ read_file("#{__DIR__}/templates/openapi/AGENTS.md") }}
 
     @name : String
 
@@ -31,6 +32,15 @@ module Runcobo::Tasks
         Dir.mkdir_p(target.parent)
         File.write(target, content)
         @output.puts "  create  #{path}"
+      end
+      agents = @root / "AGENTS.md"
+      if File.file?(agents)
+        if File.read(agents).includes?("\n## OpenAPI\n")
+          @output.puts "  skip    AGENTS.md (has an OpenAPI section)"
+        else
+          File.open(agents, "a") { |file| file.print(AGENTS) }
+          @output.puts "  append  AGENTS.md"
+        end
       end
       @output.puts
       @output.puts "Next: describe actions, contracts and templates with openapi blocks, then run bin/cobo openapi"

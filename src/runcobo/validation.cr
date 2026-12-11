@@ -52,6 +52,9 @@ module Runcobo
     # Validates the whole request (path, query and body) against a contract instance,
     # for contracts that need constructor arguments.
     protected def validate(contract : RequestValidation::Contract)
+      {% if flag?(:runcobo_test) %}
+        Runcobo::OpenAPI::Testing.validated(request, contract.class.name)
+      {% end %}
       data = request.runcobo_input.contract_input(max_request_body_size)
       result = data.is_a?(RequestValidation::SourcedInput) ? contract.from_sources(data) : contract.from_params(data)
       unless result.errors.empty?
