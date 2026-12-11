@@ -55,14 +55,17 @@
         true
       end
 
-      # Name and file of every document in every locale.
+      # Name and file of every document in every locale. The main document is left out
+      # when `cobo openapi` didn't write it because it has no operations.
       def self.documents(root : Path) : Array(Tuple(String, String))
         config = Config.load(root)
         config.documents.flat_map do |document|
-          config.locales.map do |locale|
+          config.locales.compact_map do |locale|
+            path = document.output_for(locale, config.locale)
+            next if document.name.nil? && config.documents.size > 1 && !File.file?(root / path)
             name = document.name || "main"
             name = "#{name} (#{locale})" if config.locales.size > 1
-            {name, document.output_for(locale, config.locale)}
+            {name, path}
           end
         end
       end

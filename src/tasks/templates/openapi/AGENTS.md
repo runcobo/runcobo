@@ -67,7 +67,7 @@ Options are `desc:`, `eg:`, `enum:` (a literal hash of values and meanings) and 
 | Parameter location | route parameter → path; GET/HEAD/DELETE → query; POST/PUT/PATCH → body; otherwise `in:` |
 | Default response | a template named after the action gives `response 200, :template` |
 | Validation errors | actions with a contract get 422 |
-| Tags | the outermost module |
+| Tags | the parent modules: `V1::Posts::CreatePost` → `V1/Posts` |
 | operationId | the class name: `Posts::CreatePost` → `posts.createPost` |
 | Common fields | `id`, `created_at` and `updated_at` have built-in descriptions |
 

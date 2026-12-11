@@ -91,7 +91,7 @@ Every `openapi` block is optional and goes after the code: below `call` in an ac
 | Parameter location | A field named like a route parameter → path; otherwise GET, HEAD and DELETE → query, POST, PUT and PATCH → body; override with `in:` |
 | Default response | With a template named like the action and no other 2xx response, `response 200, :template` |
 | Validation errors | Actions that use a contract get a 422 response |
-| Tags | The outermost module |
+| Tags | The parent modules: `Posts::CreatePost` → `Posts`, `V1::Posts::CreatePost` → `V1/Posts` |
 | operationId | From the class name: `Posts::CreatePost` → `posts.createPost` |
 | Common fields | `id`, `created_at` and `updated_at` have built-in descriptions |
 
@@ -221,7 +221,7 @@ operations.posts.createPost: {source: Create a post, text: 記事作成}
 
 | Key | Text |
 | --- | --- |
-| `<Component>.<field path>` | A field of a contract, template or partial, named as in the document (`CreatePost`, `CreatePostResponse`, `User`) |
+| `<Component>.<field path>` | A field of a contract, template or partial, named as in the document (`CreatePost`, `CreatePostResponse`, `User`); in a document under `documents`, every key starts with its name (`v2.User.name`) |
 | `operations.<operationId>` | Summary; `.desc` is the description, `.responses.<status>` a response, `.files.<name>` a file of an action without a contract |
 | `headers.<name>`, `responses.<status>` | Headers and `default_responses` from `openapi.yml` |
 | `info.title`, `info.description`, `tags.<name>` | Document title, description and tag descriptions |
@@ -238,11 +238,24 @@ bin/cobo openapi --extract ja   # append entries for every untranslated text
 
 ```yaml
 documents:
-  admin: {prefix: /admin, title: Admin API}   # swagger/openapi.admin.json
+  v1:
+    prefix: /api/v1                       # swagger/openapi.v1.json
+    info: {version: 1.9.0}
+  v2:
+    prefix: /api/v2
+    info: {title: Blog API V2, version: 2.0.0}
+    servers: [{url: https://v2.example.com}]
+    error_response: v2/errors/show
+    default_responses: {429: {desc: Too many requests}}
+    headers: [{name: X-Signature, required: true, desc: Request signature}]
   partner: {output: swagger/partner.json}
 ```
 
-An operation goes to the document whose `prefix` matches its path (the longest wins), or to the one its action names with `document :partner`; the rest stay in the main document. Each operation is in exactly one document, and component names are the same in all of them.
+An operation goes to the document whose `prefix` matches its path (the longest wins), or to the one its action names with `document :partner`; the rest stay in the main document. Each operation is in exactly one document.
+
+A document starts from the global settings. Its `info` fields replace the global ones one by one; `servers`, `error_response`, `default_responses` and `headers` replace them whole, so `default_responses: {}` removes them. When every operation is in a listed document, the main document has none and isn't written.
+
+Each document names its components on its own: `v1/posts/show.jbuilder` and `v2/posts/show.jbuilder` are both `ShowResponse` in their documents, and a new version never renames an older version's components. Translation keys of a listed document start with its name, such as `v2.ShowResponse.title`.
 
 ## OpenAPI 3.0.3 and YAML
 
