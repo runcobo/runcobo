@@ -22,7 +22,7 @@ shards:
 
   runcobo:
     path: ../..
-    version: 3.1.5
+    version: 3.1.6
 
   water:
     git: https://github.com/shootingfly/water.git
