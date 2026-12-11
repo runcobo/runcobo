@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 3.1.6 - 2026-12-12
+
+### Upgrading from 3.1.5
+
+- **Run `shards update`.** Runcobo now needs request_validation `~> 1.1` and
+  jbuilder `1.2.0`, which add contract metadata, contract arrays and template
+  `openapi` blocks.
+- OpenAPI stays off until you run `cobo add openapi`, and `openapi` blocks never
+  run while serving requests.
 
 ### Features
 

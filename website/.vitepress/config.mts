@@ -3,7 +3,7 @@ import { groupIconMdPlugin, groupIconVitePlugin } from 'vitepress-plugin-group-i
 import llmstxt from 'vitepress-plugin-llms'
 import { treePlugin } from './tree'
 
-const version = '3.1.5'
+const version = '3.1.6'
 // Deployed to GitHub Pages at https://runcobo.github.io/runcobo/
 const base = '/runcobo/'
 const site = 'https://runcobo.github.io/runcobo/'
