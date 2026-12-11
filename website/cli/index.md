@@ -73,16 +73,20 @@ The scripts are plain shell and belong to your project once written; edit them a
 bin/cobo add openapi
 ```
 
-Writes `config/openapi/openapi.yml` and the `swagger/` directory. OpenAPI is on while that file exists. Existing files are kept. See [OpenAPI Documents](/guide/openapi).
+Writes `config/openapi/openapi.yml` and the `swagger/` directory, and appends an OpenAPI section to `AGENTS.md` when the project has one. OpenAPI is on while that file exists. Existing files are kept. See [OpenAPI Documents](/guide/openapi).
 
 ## `cobo openapi`
 
 ```sh
 bin/cobo openapi
+bin/cobo openapi --check                         # fail when checks fail or the committed document is outdated
+bin/cobo openapi --explain posts.createPost      # where each part of an operation comes from
+bin/cobo openapi --extract ja                    # add untranslated texts to config/openapi/locales/ja.yml
+bin/cobo openapi --vendor-ui                     # save the Swagger UI assets for /docs to swagger/ui/
 bin/cobo openapi --require src/route_loader.cr   # use another entry file
 ```
 
-Compiles your route-registration file, like `cobo routes`, and writes the document configured in `config/openapi/openapi.yml` (by default `swagger/openapi.json`). It doesn't run tests or connect to a database.
+Compiles your route-registration file, like `cobo routes`, and writes the document configured in `config/openapi/openapi.yml` (by default `swagger/openapi.json`). It doesn't run tests or connect to a database. It first checks the declarations against the code and writes nothing when a check fails.
 
 ## `cobo routes`
 
@@ -108,7 +112,7 @@ Runs the application and restarts it whenever you change it:
 
 1. Ensures the local development database exists and applies pending migrations (`db prepare development`).
 2. Runs `seed_command`, if configured.
-3. Builds `src/main.cr` and starts it with the development environment:
+3. Builds `src/main.cr` (with `-Druncobo_dev` while OpenAPI is on, which adds [Swagger UI at `/docs`](/guide/openapi#swagger-ui)) and starts it with the development environment:
    - `DATABASE_URL` pointing at the local development database,
    - each `development_environment` variable that isn't already set,
    - optionally a generated secret and a public base URL (see [configuration](/cli/configuration)).
@@ -170,4 +174,4 @@ bin/cobo test --prepare       # create/migrate the test database first
 bin/cobo test spec/models -- --verbose
 ```
 
-Runs `crystal spec` with `DATABASE_URL` and `TEST_DATABASE_URL` set to the project's local test database (left unset in a project without a `sqlc.yaml`).
+Runs `crystal spec` with `DATABASE_URL` and `TEST_DATABASE_URL` set to the project's local test database (left unset in a project without a `sqlc.yaml`). With OpenAPI on, it adds `-Druncobo_test`, which checks requests and responses against the [OpenAPI declarations](/guide/openapi#in-tests).

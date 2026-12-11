@@ -15,8 +15,14 @@ module Runcobo
         # Match on the raw path, then decode each value, so an encoded "/"
         # stays inside its parameter instead of changing which route matches.
         context.request.route_params = result.params.transform_values { |value| URI.decode(value) }
+        {% if flag?(:runcobo_test) %}
+          Runcobo::OpenAPI::Testing.dispatch(context, result.payload.name, method)
+        {% end %}
         build_action(result.payload, context).call
       else
+        {% if flag?(:runcobo_dev) %}
+          return if Runcobo::OpenAPI::Docs.serve(context)
+        {% end %}
         call_next(context)
       end
     end

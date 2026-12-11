@@ -115,6 +115,7 @@ Every `openapi` block is optional and goes after the code: below `call` in an ac
 | `consumes "application/json", "application/x-www-form-urlencoded"` | Request body content types (default `application/json`) |
 | `ext({"x-apifox-status" => "integrating"})` | Extensions; keys start with `x-` |
 | `operation_id "..."`, `deprecated`, `hidden` | Override the operationId, mark as deprecated, or leave out of the document |
+| `document :admin` | Put the operation in a document listed under `documents` |
 
 ## Template declarations
 
@@ -130,13 +131,59 @@ Every `openapi` block is optional and goes after the code: below `call` in an ac
 
 A template has at most one `openapi` block, at the top level. Fields the template writes but doesn't declare stay out of the document. A partial declares its own fields once, and every template that renders it writes `partial "path"` in the matching place.
 
+## Examples and Apifox
+
+Request and response examples are assembled from `eg:`: the request body from the contract's fields and files, responses from the template's declared structure (one item per array, partials expanded). A field without `eg:` gets a placeholder such as `"string"` or `0`, or its first enum value. Examples are checked against the field's type and constraints.
+
+With `apifox: true` (the default), the document also carries `x-apifox-orders` (field order as written), `x-apifox-enum` (each `enum:` value with its meaning) and `x-apifox-folder` (`Admin::Posts::CreatePost` → `Admin/Posts`). An `ext:` with the same key wins.
+
+## Checks
+
+`cobo openapi` checks the declarations against the code and writes nothing when a check fails. Each problem names the file and line and how to fix it.
+
+| Check | Default | `strict: true` |
+| --- | --- | --- |
+| A template declares a field it never writes with `json.` | fails | fails |
+| A contract's `openapi` block names a field missing from `schema` | fails | fails |
+| `enum:` keys differ from `allowed_values`, or an `eg:` doesn't fit its field | fails | fails |
+| `in: :path` without that route parameter | fails | fails |
+| `upload("...")`/`uploads("...")` names differ from the `file` declarations | fails | fails |
+| Writing what a convention gives, such as `request` with the conventional contract or `response 200` with the same-name template | fails | fails |
+| Fields without `desc:` or `eg:`, responses whose template has no `openapi` block | listed | fails |
+| The same field name with several descriptions | listed | fails unless named in `allow_variants` |
+| A route parameter without a contract field; template fields left undeclared | noted | noted |
+
+```sh
+bin/cobo openapi --check                     # in CI: fails on a failed check or an outdated committed document
+bin/cobo openapi --explain posts.createPost  # where each part of one operation comes from
+```
+
+`--explain` lists every convention and declaration an operation uses, with file and line, and the template fields it leaves undeclared.
+
+### In tests
+
+With OpenAPI on, `bin/cobo test` compiles the specs with `-Druncobo_test`, and every request an action handles is checked against the declarations:
+
+- a rendered template must match its `openapi` block: types, required fields, `null` only where `nullable: true`, values within `enum:`;
+- the response status must be declared (or given by a convention or `default_responses`);
+- request fields must be where the document puts them: a documented query field sent in a JSON body fails;
+- uploaded files must be declared with `file`;
+- `validate` must use the documented contract.
+
+Mismatches don't stop a test: once the summary is printed, each one is listed with its test, and the run fails. Framework errors (no route, body too large, unhandled exceptions) aren't checked. Builds without the flag don't contain this code.
+
+## AI assistants
+
+`cobo add openapi` appends an OpenAPI section to `AGENTS.md` when the project has one: a complete example and the conventions above, so assistants write `openapi` blocks the way Runcobo expects.
+
 ## Configuration
 
 ```yaml
 # config/openapi/openapi.yml
-version: 3.1.0
+version: 3.1.0                    # or 3.0.3
+format: json                      # or yaml
 output: swagger/openapi.json
-locales: [en]                     # the language written in code
+locales: [en]                     # the language written in code, then translations
 info: {title: Blog API, version: 1.0.0}
 servers:
   - {url: https://api.example.com}
@@ -150,10 +197,63 @@ headers:                          # headers every action takes
   - {name: X-Client-Version, desc: Client version, eg: "1.2.0"}
 tags:
   - {name: Posts, description: Posts}
+strict: false                     # true turns listed findings into failures
+allow_variants: [status]          # field names that may have several descriptions
+apifox: true                      # x-apifox-orders, x-apifox-enum and x-apifox-folder
 ```
 
 Without `error_response`, 422 responses use the built-in `ValidationErrors` structure (`{errors: [{source, path, code, params}]}`) and other error responses have no body. `when: authenticated` limits a default response to actions with security.
 
-Component names come from their source: the partial `users/partials/user` is `User`, the template `posts/create_post.jbuilder` is `CreatePostResponse`, and the contract `Posts::CreatePostContract` is `CreatePost`. Names that would collide get their area as a prefix, such as `Admin.User`.
+The error template named by `error_response` is always the `Error` component. Other component names come from their source: the partial `users/partials/user` is `User`, the template `posts/create_post.jbuilder` is `CreatePostResponse`, and the contract `Posts::CreatePostContract` is `CreatePost`. Names that would collide get their area as a prefix, such as `Admin.User`.
 
-Translations, several documents, OpenAPI 3.0.3, YAML output, consistency checks and Swagger UI are planned but not available yet.
+## Translations
+
+The language written in code is the first of `locales`. Each further locale gets its own document, such as `swagger/openapi.ja.json`, from `config/openapi/locales/<locale>.yml`:
+
+```yaml
+# config/openapi/locales/ja.yml
+CreatePost.title: {source: "Title, unique per author", text: タイトル（同じ作者内で重複不可）}
+CreatePost.status: {source: Post status, text: 記事のステータス, enum: {draft: 下書き, published: 公開済み}}
+CreatePostResponse.title: {source: Title, text: タイトル}
+User.name: {source: Nickname, text: ニックネーム}
+operations.posts.createPost: {source: Create a post, text: 記事作成}
+```
+
+| Key | Text |
+| --- | --- |
+| `<Component>.<field path>` | A field of a contract, template or partial, named as in the document (`CreatePost`, `CreatePostResponse`, `User`) |
+| `operations.<operationId>` | Summary; `.desc` is the description, `.responses.<status>` a response, `.files.<name>` a file of an action without a contract |
+| `headers.<name>`, `responses.<status>` | Headers and `default_responses` from `openapi.yml` |
+| `info.title`, `info.description`, `tags.<name>` | Document title, description and tag descriptions |
+
+`source` is the text the translation was made from. When the code's text changes, the entry is listed as needing a new translation and the document uses the code's text until then; missing translations also fall back to it. Add `eg:` to an entry to translate an example.
+
+```sh
+bin/cobo openapi --extract ja   # append entries for every untranslated text
+```
+
+`--extract` fills in an entry when the same source is already translated elsewhere in the file; the rest have an empty `text`. Missing, outdated and unused translations are listed by `cobo openapi` and fail with `strict: true`.
+
+## Several documents
+
+```yaml
+documents:
+  admin: {prefix: /admin, title: Admin API}   # swagger/openapi.admin.json
+  partner: {output: swagger/partner.json}
+```
+
+An operation goes to the document whose `prefix` matches its path (the longest wins), or to the one its action names with `document :partner`; the rest stay in the main document. Each operation is in exactly one document, and component names are the same in all of them.
+
+## OpenAPI 3.0.3 and YAML
+
+`version: 3.0.3` writes OpenAPI 3.0.3 for tools that don't read 3.1: `nullable: true` instead of `null` types, boolean `exclusiveMinimum`, `format: binary` for files. `format: yaml` writes YAML, by default to `swagger/openapi.yaml`.
+
+## Swagger UI
+
+With OpenAPI on, `bin/cobo dev` builds the server with `-Druncobo_dev`, and `/docs` shows the documents `cobo openapi` wrote, with a menu for each document and locale. Run `bin/cobo openapi` to refresh them; the page doesn't regenerate them. Other builds, including production, don't contain `/docs`, and an application route at `/docs` takes precedence.
+
+The page loads Swagger UI from the jsDelivr CDN. Where the CDN is slow or blocked, save the assets to `swagger/ui/` and commit them:
+
+```sh
+bin/cobo openapi --vendor-ui
+```

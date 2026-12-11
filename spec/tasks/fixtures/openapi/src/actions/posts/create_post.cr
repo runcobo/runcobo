@@ -3,6 +3,7 @@ class Posts::CreatePost < BaseAction
 
   call do
     input = validate(CreatePostContract)
+    cover = uploads("cover").first?
     post = {id: 1_i64, title: input.title}
     render :create_post, status_code: 201
   end

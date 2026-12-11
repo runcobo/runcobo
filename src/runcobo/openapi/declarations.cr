@@ -96,7 +96,13 @@ module Runcobo::OpenAPI
     getter files = [] of FileField
     getter headers = [] of Header
     property line : Int32? = nil
+    property file : String? = nil
+    # The document named with `document :admin`; nil follows the configured prefixes.
+    property document : String? = nil
   end
+
+  # Option names borrowed from other tools, and the name each one has here.
+  OPTION_HINTS = {"description" => "desc", "example" => "eg", "examples" => "eg", "extensions" => "ext", "values" => "enum"}
 end
 
 module Runcobo
@@ -105,6 +111,12 @@ module Runcobo
     # Only the documentation generator calls it.
     def self.openapi_declaration : Runcobo::OpenAPI::ActionDeclaration
       Runcobo::OpenAPI::ActionDeclaration.new
+    end
+
+    # The file of the action's `call`, where `upload` and `validate` are read. Only the
+    # documentation generator calls it.
+    def self.openapi_source_file : String?
+      nil
     end
 
     # The contract given by convention: `Posts::CreatePost` uses `Posts::CreatePostContract`.
@@ -135,6 +147,7 @@ module Runcobo
       def self.openapi_declaration : Runcobo::OpenAPI::ActionDeclaration
         %declaration = Runcobo::OpenAPI::ActionDeclaration.new
         %declaration.line = {{block.line_number}}
+        %declaration.file = {{block.filename}}
         {% for statement in statements %}
           {% unless statement.is_a?(Call) && statement.receiver.nil? %}
             {% statement.raise "openapi blocks contain declarations such as summary, response and file" %}
@@ -188,12 +201,12 @@ module Runcobo
             {% templates = args.size == 2 ? (args[1].is_a?(ArrayLiteral) ? args[1] : [args[1]]) : [] of ASTNode %}
             {% for template in templates %}
               {% unless template.is_a?(SymbolLiteral) || template.is_a?(StringLiteral) %}
-                {% template.raise "Responses name jbuilder templates, such as :show_post; error bodies come from error_response" %}
+                {% template.raise "Responses name jbuilder templates, such as response 200, :show_post. Error responses only take a status and desc:, such as response 404, desc: \"Not found\"; their body comes from error_response" %}
               {% end %}
             {% end %}
             {% for option in options %}
               {% unless ["desc", "redirect", "file", "stream"].includes?(option.name.stringify) %}
-                {% option.raise "Unknown response option #{option.name}; use desc:, redirect:, file: or stream:" %}
+                {% hint = Runcobo::OpenAPI::OPTION_HINTS[option.name.stringify] %}{% option.raise(hint ? "Unknown response option #{option.name}; write #{hint.id}: instead" : "Unknown response option #{option.name}; use desc:, redirect:, file: or stream:") %}
               {% end %}
             {% end %}
             %declaration.responses << Runcobo::OpenAPI::Response.new(
@@ -206,8 +219,13 @@ module Runcobo
               {% statement.raise "file takes a name and optionally Array: file :photos, Array" %}
             {% end %}
             {% for option in options %}
+              {% if option.name.stringify == "ext" %}
+                {% unless option.value.is_a?(HashLiteral) && option.value.keys.all? { |key| key.is_a?(StringLiteral) && key.starts_with?("x-") } %}
+                  {% option.raise "ext: takes a literal hash whose keys start with x-, such as ext: {\"x-apifox-mock\" => \"@name\"}" %}
+                {% end %}
+              {% end %}
               {% unless ["optional", "desc", "eg", "ext", "content_types"].includes?(option.name.stringify) %}
-                {% option.raise "Unknown file option #{option.name}; use optional:, desc:, eg:, ext: or content_types:" %}
+                {% hint = Runcobo::OpenAPI::OPTION_HINTS[option.name.stringify] %}{% option.raise(hint ? "Unknown file option #{option.name}; write #{hint.id}: instead" : "Unknown file option #{option.name}; use optional:, desc:, eg:, ext: or content_types:") %}
               {% end %}
             {% end %}
             %declaration.files << Runcobo::OpenAPI::FileField.new(
@@ -219,16 +237,28 @@ module Runcobo
               {% statement.raise %(header takes a header name: header "X-Device-Id", required: true) %}
             {% end %}
             {% for option in options %}
+              {% if option.name.stringify == "ext" %}
+                {% unless option.value.is_a?(HashLiteral) && option.value.keys.all? { |key| key.is_a?(StringLiteral) && key.starts_with?("x-") } %}
+                  {% option.raise "ext: takes a literal hash whose keys start with x-, such as ext: {\"x-apifox-mock\" => \"@name\"}" %}
+                {% end %}
+              {% end %}
               {% unless ["required", "desc", "eg", "ext"].includes?(option.name.stringify) %}
-                {% option.raise "Unknown header option #{option.name}; use required:, desc:, eg: or ext:" %}
+                {% hint = Runcobo::OpenAPI::OPTION_HINTS[option.name.stringify] %}{% option.raise(hint ? "Unknown header option #{option.name}; write #{hint.id}: instead" : "Unknown header option #{option.name}; use required:, desc:, eg: or ext:") %}
               {% end %}
             {% end %}
             %declaration.headers << Runcobo::OpenAPI::Header.new(
               {{args[0]}},
               {% if options.empty? %} Runcobo::OpenAPI::Options.new, {% else %} Runcobo::OpenAPI.any({ {{options.map { |option| "#{option.name.stringify} => #{option.value}".id }.splat}} }).as_h, {% end %}
               {{statement.line_number}})
+          {% elsif name == "document" %}
+            {% unless args.size == 1 && args[0].is_a?(SymbolLiteral) && options.empty? %}
+              {% statement.raise "document takes the name of a document in openapi.yml: document :admin" %}
+            {% end %}
+            %declaration.document = {{args[0].id.stringify}}
+          {% elsif ["field", "required", "optional"].includes?(name) %}
+            {% statement.raise "#{name.id} belongs in the contract's openapi block (request fields) or the template's openapi block (response fields); actions declare summary, request, response, file and header" %}
           {% else %}
-            {% statement.raise "Unknown openapi declaration #{name.id}; use summary, desc, request, response, file, header, security, consumes, ext, operation_id, deprecated or hidden" %}
+            {% statement.raise "Unknown openapi declaration #{name.id}; use summary, desc, request, response, file, header, security, consumes, ext, operation_id, deprecated, hidden or document" %}
           {% end %}
         {% end %}
         %declaration
@@ -244,6 +274,11 @@ abstract class RequestValidation::Contract
     [] of Runcobo::OpenAPI::ContractField
   end
 
+  # The file of the contract's `openapi` block; nil without one.
+  def self.openapi_file : String?
+    nil
+  end
+
   # Documents schema fields, written after `schema`. Types and constraints come from the
   # schema; this block only adds descriptions, examples, enum meanings, extensions and
   # the parameter location:
@@ -256,16 +291,37 @@ abstract class RequestValidation::Contract
   # ```
   macro openapi(&block)
     {% statements = block.body.is_a?(Nop) ? [] of ASTNode : (block.body.is_a?(Expressions) ? block.body.expressions : [block.body]) %}
+    def self.openapi_file : String?
+      {{block.filename}}
+    end
+
     def self.openapi_fields : Array(Runcobo::OpenAPI::ContractField)
       [
         {% for statement in statements %}
-          {% unless statement.is_a?(Call) && statement.receiver.nil? && statement.name == "field" && statement.args.size == 1 && statement.args[0].is_a?(SymbolLiteral) && !statement.block %}
+          {% call = statement.is_a?(Call) && statement.receiver.nil? ? statement.name.stringify : nil %}
+          {% if call == "file" %}
+            {% statement.raise "file belongs in the action's openapi block, next to the upload call: file :cover, desc: \"...\"" %}
+          {% elsif call == "required" || call == "optional" %}
+            {% statement.raise "Contract openapi blocks use field, such as field :title, desc: \"...\"; required and optional belong in schema" %}
+          {% elsif call == "field" && statement.args.size == 2 %}
+            {% statement.raise "Types are defined in schema; the openapi block only documents: field :#{statement.args[0].id}, desc: \"...\"" %}
+          {% end %}
+          {% unless call == "field" && statement.args.size == 1 && statement.args[0].is_a?(SymbolLiteral) && !statement.block %}
             {% statement.raise "Contract openapi blocks contain field :name, desc: ..., eg: ...; types belong in schema and files in the action" %}
           {% end %}
           {% options = statement.named_args || [] of NamedArgument %}
           {% for option in options %}
             {% unless ["desc", "eg", "enum", "ext", "in"].includes?(option.name.stringify) %}
-              {% option.raise "Unknown field option #{option.name}; use desc:, eg:, enum:, ext: or in:" %}
+              {% hint = Runcobo::OpenAPI::OPTION_HINTS[option.name.stringify] %}
+              {% option.raise(hint ? "Unknown field option #{option.name}; write #{hint.id}: instead" : "Unknown field option #{option.name}; use desc:, eg:, enum:, ext: or in:") %}
+            {% end %}
+            {% if option.name.stringify == "enum" && !option.value.is_a?(HashLiteral) && !option.value.is_a?(NamedTupleLiteral) %}
+              {% option.raise "enum: takes a literal hash of values and their meanings, such as enum: {draft: \"Draft\"}" %}
+            {% end %}
+            {% if option.name.stringify == "ext" %}
+              {% unless option.value.is_a?(HashLiteral) && option.value.keys.all? { |key| key.is_a?(StringLiteral) && key.starts_with?("x-") } %}
+                {% option.raise "ext: takes a literal hash whose keys start with x-, such as ext: {\"x-apifox-mock\" => \"@name\"}" %}
+              {% end %}
             {% end %}
             {% if option.name.stringify == "in" && !["query", "body", "path"].includes?(option.value.id.stringify) %}
               {% option.raise "in: must be :query, :body or :path" %}

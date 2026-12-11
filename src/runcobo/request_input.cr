@@ -124,6 +124,22 @@ module Runcobo
       values.is_a?(JSON::Any) ? RequestValidation::SourcedInput.new(values.as_h, @field_modes) : values
     end
 
+    {% if flag?(:runcobo_test) %}
+      # :nodoc:
+      # Body field names already read, for the OpenAPI checks in tests.
+      def openapi_body_keys : Array(String)
+        keys = @json.try(&.as_h?).try(&.keys) || [] of String
+        @form.try &.each { |key, _| keys << key }
+        @multipart_form.try &.each { |key, _| keys << key }
+        keys.uniq
+      end
+
+      # :nodoc:
+      def openapi_file_names : Array(String)
+        @multipart_files.keys
+      end
+    {% end %}
+
     def multipart? : Bool
       media_type == "multipart/form-data"
     end

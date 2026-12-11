@@ -9,7 +9,7 @@ module Runcobo::OpenAPI
     {% begin %}
       {
         {% for klass in Runcobo::Action.all_subclasses.reject { |klass| klass.abstract? || klass.private? } %}
-          {{klass.name.stringify}} => ActionSource.new(::{{klass}}.openapi_declaration, ::{{klass}}.openapi_convention_contract),
+          {{klass.name.stringify}} => ActionSource.new(::{{klass}}.openapi_declaration, ::{{klass}}.openapi_convention_contract, ::{{klass}}.openapi_source_file),
         {% end %}
       } of String => ActionSource
     {% end %}
@@ -34,7 +34,7 @@ module Runcobo::OpenAPI
     {% end %}
   end
 
-  def self.generate(root : Path) : Nil
-    Generator.run(root, actions, templates, Runcobo::Action::ROUTES, view_root)
+  def self.generate(root : Path, mode : String = "write", argument : String? = nil) : Nil
+    Generator.run(root, actions, templates, Runcobo::Action::ROUTES, view_root, mode, argument)
   end
 end

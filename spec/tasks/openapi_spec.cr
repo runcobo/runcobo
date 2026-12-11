@@ -1,5 +1,7 @@
 require "./spec_helper"
 require "../../src/openapi/config"
+require "../../src/commands/openapi"
+require "http/server"
 
 module OpenAPITaskSpec
   def self.config(yaml : String) : Runcobo::OpenAPI::Config
@@ -35,11 +37,20 @@ describe Runcobo::Tasks::OpenAPISetup do
       config.error_response.should be_nil
       Runcobo::OpenAPI::Config.enabled?(root).should be_true
 
+      File.exists?(root / "AGENTS.md").should be_false
+
+      File.write(root / "AGENTS.md", "# Blog\n")
       File.write(root / "config/openapi/openapi.yml", "edited")
       output = IO::Memory.new
       Runcobo::Tasks::OpenAPISetup.new(root, output).run
       output.to_s.should contain("  skip    config/openapi/openapi.yml (exists)")
       File.read(root / "config/openapi/openapi.yml").should eq("edited")
+      output.to_s.should contain("  append  AGENTS.md")
+      File.read(root / "AGENTS.md").should contain("## OpenAPI")
+      File.read(root / "AGENTS.md").should contain("| operationId |")
+      output = IO::Memory.new
+      Runcobo::Tasks::OpenAPISetup.new(root, output).run
+      output.to_s.should contain("  skip    AGENTS.md (has an OpenAPI section)")
     end
   end
 
@@ -65,7 +76,8 @@ describe Runcobo::OpenAPI::Config do
       headers: [{name: X-App, required: true}]
       YAML
     config.version.should eq("3.1.0")
-    config.notes.first.should contain("Only the default locale en")
+    config.locales.should eq(["en", "ja"])
+    config.locale.should eq("en")
     config.default_responses.should eq([{401, "Sign in", true}, {500, "Broken", false}])
     config.headers.first["name"].as_s.should eq("X-App")
     config.info["version"].as_s.should eq("1.0.0")
@@ -73,9 +85,11 @@ describe Runcobo::OpenAPI::Config do
 
   {
     "unknown: 1"                                  => "unknown key unknown",
-    "version: 3.0.3"                              => "version 3.0.3 is not supported yet",
-    "format: yaml"                                => "format yaml is not supported yet",
-    "documents: {admin: {prefix: /admin}}"        => "documents are not supported yet",
+    "version: 3.0.0"                              => "version must be 3.1.0 or 3.0.3",
+    "format: xml"                                 => "format must be json or yaml",
+    "format: yaml\noutput: swagger/openapi.json"  => "output swagger/openapi.json must end with .yaml or .yml",
+    "documents: {admin: {prefix: admin}}"         => "documents.admin.prefix must start with /",
+    "documents: {admin: {path: /admin}}"          => "unknown key documents.admin.path",
     "security: [bearer]"                          => "security uses bearer, which is not in security_schemes",
     "default_responses: {401: {when: always}}"    => "when: must be authenticated",
     "headers: [{name: X-App, description: Nope}]" => "unknown header key description",
@@ -83,6 +97,21 @@ describe Runcobo::OpenAPI::Config do
     it "rejects #{yaml}" do
       expect_raises(Runcobo::OpenAPI::Error, message) { OpenAPITaskSpec.config(base + yaml) }
     end
+  end
+
+  it "reads documents, formats and locale outputs" do
+    config = OpenAPITaskSpec.config(base + <<-YAML)
+      format: yaml
+      documents: {admin: {prefix: /admin, title: Admin API}, partner: {output: swagger/partner.yml}}
+      YAML
+    config.output.should eq("swagger/openapi.yaml")
+    config.documents.map { |document| {document.name, document.prefix, document.output, document.title} }.should eq([
+      {nil, nil, "swagger/openapi.yaml", nil},
+      {"admin", "/admin", "swagger/openapi.admin.yaml", "Admin API"},
+      {"partner", nil, "swagger/partner.yml", nil},
+    ])
+    config.documents[1].output_for("ja", "en").should eq("swagger/openapi.admin.ja.yaml")
+    config.documents[1].output_for("en", "en").should eq("swagger/openapi.admin.yaml")
   end
 
   it "requires info with a title and version" do
@@ -105,7 +134,7 @@ describe "cobo openapi" do
       OpenAPITaskSpec.project(root)
       result = OpenAPITaskSpec.cobo(root, ["openapi"])
       result.exit_code.should eq(0), result.output + result.error
-      result.output.should contain("Wrote swagger/openapi.json (5 operations)")
+      result.output.should contain("Wrote swagger/openapi.json (6 operations)")
       Dir.glob((root / ".cobo-openapi-*.cr").to_s).should be_empty
       document = JSON.parse(File.read(root / "swagger/openapi.json"))
       schemas = document["components"]["schemas"]
@@ -120,20 +149,27 @@ describe "cobo openapi" do
       create["tags"].should eq(JSON.parse(%(["Posts"])))
       create["summary"].should eq("Create a post")
       create["x-apifox-status"].should eq("integrating")
+      create["x-apifox-folder"].should eq("Posts")
       create["parameters"].as_a.map { |parameter| {parameter["name"].as_s, parameter["in"].as_s} }.should eq([
         {"dry_run", "query"}, {"X-Client-Version", "header"}, {"X-Device-Id", "header"},
       ])
       multipart = create["requestBody"]["content"]["multipart/form-data"]
       multipart["schema"]["$ref"].should eq("#/components/schemas/CreatePost")
       multipart["encoding"]["cover"]["contentType"].should eq("image/png, image/jpeg")
+      multipart["example"]["title"].should eq("First post")
+      multipart["example"]["cover"].should eq("cover.png")
+      multipart["example"]["status"].should eq("published")
       create["responses"].as_h.keys.should eq(["201", "409", "422", "401"])
       create["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/CreatePostResponse")
+      create["responses"]["201"]["content"]["application/json"]["example"].should eq(JSON.parse(%({"id":0,"title":"First post"})))
       create["responses"]["422"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ValidationErrors")
 
       body = schemas["CreatePost"]
       body["required"].should eq(JSON.parse(%(["title"])))
       body["properties"]["title"].should eq(JSON.parse(%({"type":"string","minLength":1,"maxLength":100,"description":"Title, unique per author","example":"First post"})))
       body["properties"]["status"]["enum"].should eq(JSON.parse(%(["draft","published"])))
+      body["properties"]["status"]["x-apifox-enum"].should eq(JSON.parse(%([{"value":"draft","name":"Draft","description":""},{"value":"published","name":"Published","description":""}])))
+      body["x-apifox-orders"].as_a.first(2).should eq(JSON.parse(%(["title","status"])).as_a)
       body["properties"]["score"].should eq(JSON.parse(%({"type":["number","null"],"format":"double","maximum":10.0,"exclusiveMinimum":0.0})))
       body["properties"]["tags"]["items"]["$ref"].should eq("#/components/schemas/Tag")
       body["properties"]["meta"].should eq(JSON.parse(%({"x-apifox-mock":"{}"})))
@@ -157,6 +193,10 @@ describe "cobo openapi" do
       schemas["ShowPostResponse"]["required"].as_a.includes?("cover_url").should be_false
       shown["author"].should eq(JSON.parse(%({"$ref":"#/components/schemas/User","description":"Author"})))
       shown["comments"]["items"]["allOf"][0]["$ref"].should eq("#/components/schemas/User")
+      example = show["responses"]["200"]["content"]["application/json"]["example"]
+      example["comments"].should eq(JSON.parse(%([{"name":"Tom","body":"string"}])))
+      example["status"].should eq("draft")
+      example["tags"].should eq(JSON.parse(%(["crystal"])))
 
       users = paths["/users/{id}"]["get"]
       users["security"].should eq(JSON.parse("[]"))
@@ -169,6 +209,175 @@ describe "cobo openapi" do
       upload["responses"]["204"].should eq(JSON.parse(%({"description":"No Content"})))
       paths["/feed"]["get"]["responses"]["200"]["content"].as_h.keys.should eq(["text/event-stream"])
       paths["/feed"]["get"]["operationId"].should eq("feed")
+      result.error.should contain("warning: fields without desc")
+
+      checked = OpenAPITaskSpec.cobo(root, ["openapi", "--check"])
+      checked.exit_code.should eq(0), checked.output + checked.error
+      checked.output.should contain("swagger/openapi.json is up to date")
+      File.write(root / "swagger/openapi.json", "{}")
+      stale = OpenAPITaskSpec.cobo(root, ["openapi", "--check"])
+      stale.exit_code.should_not eq(0)
+      stale.error.should contain("swagger/openapi.json is out of date")
+
+      explained = OpenAPITaskSpec.cobo(root, ["openapi", "--explain", "posts.createPost"])
+      explained.exit_code.should eq(0), explained.output + explained.error
+      explained.output.should contain("posts.createPost  POST /posts  Posts::CreatePost (src/actions/posts/create_post.cr)")
+      explained.output.should contain("dry_run: query (in: in src/actions/posts/create_post_contract.cr:25)")
+      explained.output.should contain("title: body (convention: POST → body)")
+      explained.output.should contain("response 422 (convention: the action validates a contract)")
+      explained.output.should contain("response 401 (default_responses in config/openapi/openapi.yml)")
+      explained.output.should contain("undeclared fields of posts/create_post.jbuilder: review_score")
+
+      File.write(root / "config/openapi/openapi.yml", File.read(root / "config/openapi/openapi.yml") + "strict: true\n")
+      strict = OpenAPITaskSpec.cobo(root, ["openapi"])
+      strict.exit_code.should_not eq(0)
+      strict.error.should contain("error: fields without desc")
+    end
+  end
+
+  it "translates, splits documents and writes OpenAPI 3.0.3 as YAML" do
+    Runcobo::Tasks.temporary_directory("openapi-documents-") do |root|
+      OpenAPITaskSpec.project(root)
+      config = root / "config/openapi/openapi.yml"
+      File.write(config, File.read(config).sub("locales: [en]", "locales: [en, zh]") +
+                         "documents:\n  uploads: {prefix: /uploads, title: Upload API}\n  streams: {}\n")
+      feed = root / "src/actions/feed.cr"
+      File.write(feed, File.read(feed).sub("    response 200,", "    document :streams\n    response 200,"))
+
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should eq(0), result.output + result.error
+      result.error.should contain("warning: translations missing in config/openapi/locales/zh.yml")
+      %w(openapi.json openapi.zh.json openapi.uploads.json openapi.uploads.zh.json openapi.streams.json).each do |name|
+        File.file?(root / "swagger" / name).should be_true
+      end
+      main = JSON.parse(File.read(root / "swagger/openapi.json"))
+      main["paths"].as_h.keys.should eq(["/posts", "/posts/{id}", "/users/{id}"])
+      uploads = JSON.parse(File.read(root / "swagger/openapi.uploads.json"))
+      uploads["info"]["title"].should eq("Upload API")
+      uploads["paths"].as_h.keys.should eq(["/uploads/image"])
+      uploads["components"]["schemas"]?.try(&.as_h.has_key?("CreatePost")).should be_falsey
+      JSON.parse(File.read(root / "swagger/openapi.streams.json"))["paths"].as_h.keys.should eq(["/feed"])
+
+      Dir.mkdir_p(root / "config/openapi/locales")
+      File.write(root / "config/openapi/locales/zh.yml", %("Old.id": {"source":"ID","text":"编号"}))
+      extracted = OpenAPITaskSpec.cobo(root, ["openapi", "--extract", "zh"])
+      extracted.exit_code.should eq(0), extracted.output + extracted.error
+      extracted.output.should contain("entries to config/openapi/locales/zh.yml")
+      locale = root / "config/openapi/locales/zh.yml"
+      entries = YAML.parse(File.read(locale))
+      entries["CreatePost.title"]["source"].should eq("Title, unique per author")
+      entries["CreatePost.status"]["enum"].as_h.keys.map(&.as_s).should eq(["draft", "published"])
+      entries["operations.posts.createPost"]["source"].should eq("Create a post")
+      entries["operations.posts.createPost.responses.409"]["source"].should eq("The author already has a post with this title")
+      entries["ShowPost.id"]["text"].should eq("编号")
+      OpenAPITaskSpec.cobo(root, ["openapi", "--extract", "zh"]).output.should contain("Added 0 entries")
+      File.write(locale, File.read(locale)
+        .sub(%("CreatePost.title": {"source":"Title, unique per author","text":""}),
+          %("CreatePost.title": {"source":"Title, unique per author","text":"标题"}))
+        .sub(%("operations.posts.createPost": {"source":"Create a post","text":""}),
+          %("operations.posts.createPost": {"source":"Create a post","text":"发布文章"})) +
+                         %("Gone.field": {"source":"Old","text":"旧"}\n))
+      OpenAPITaskSpec.cobo(root, ["openapi"]).error.should contain("translations of positions that no longer exist in config/openapi/locales/zh.yml")
+      chinese = JSON.parse(File.read(root / "swagger/openapi.zh.json"))
+      chinese["paths"]["/posts"]["post"]["summary"].should eq("发布文章")
+      chinese["components"]["schemas"]["CreatePost"]["properties"]["title"]["description"].should eq("标题")
+      chinese["components"]["schemas"]["CreatePost"]["properties"]["status"]["description"].should eq("Post status")
+      main = JSON.parse(File.read(root / "swagger/openapi.json"))
+      main["components"]["schemas"]["CreatePost"]["properties"]["title"]["description"].should eq("Title, unique per author")
+
+      contract = root / "src/actions/posts/create_post_contract.cr"
+      File.write(contract, File.read(contract).sub("Title, unique per author", "Post title"))
+      OpenAPITaskSpec.cobo(root, ["openapi"]).error.should contain(%(CreatePost.title: was "Title, unique per author", now "Post title"))
+      JSON.parse(File.read(root / "swagger/openapi.zh.json"))["components"]["schemas"]["CreatePost"]["properties"]["title"]["description"].should eq("Post title")
+
+      File.write(config, File.read(config).sub("version: 3.1.0", "version: 3.0.3").sub("output: swagger/openapi.json", "format: yaml"))
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should eq(0), result.output + result.error
+      result.output.should contain("Wrote swagger/openapi.yaml")
+      yaml = JSON.parse(YAML.parse(File.read(root / "swagger/openapi.yaml")).to_json)
+      yaml["openapi"].should eq("3.0.3")
+      score = yaml["components"]["schemas"]["CreatePost"]["properties"]["score"]
+      score["type"].should eq("number")
+      score["nullable"].should eq(true)
+      score["minimum"].should eq(0.0)
+      score["exclusiveMinimum"].should eq(true)
+      cover = yaml["paths"]["/posts/{id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+      File.read(root / "swagger/openapi.yaml").should_not contain(%("null"))
+      File.read(root / "swagger/openapi.yaml").should_not contain("contentMediaType")
+      cover.should_not be_nil
+    end
+  end
+
+  it "fails with the file, line and a fix when declarations disagree with the code" do
+    Runcobo::Tasks.temporary_directory("openapi-broken-") do |root|
+      OpenAPITaskSpec.project(root)
+      template = root / "src/actions/posts/create_post.jbuilder"
+      File.write(template, File.read(template).sub("field :title, String", "field :titel, String"))
+      action = root / "src/actions/uploads/image.cr"
+      File.write(action, File.read(action).sub(%(photos = uploads("photos")), %(photos = uploads("pictures"))))
+      contract = root / "src/actions/posts/create_post_contract.cr"
+      File.write(contract, File.read(contract).sub(%(eg: "published"), %(eg: "archived")))
+      feed = root / "src/actions/feed.cr"
+      File.write(feed, File.read(feed).sub("    response 200,", "    document :nope\n    response 200,"))
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should_not eq(0)
+      result.error.should contain("src/actions/feed.cr:8: document :nope is not under documents in config/openapi/openapi.yml")
+      result.error.should contain("src/actions/posts/create_post.jbuilder:7: field :titel is declared, but the template never writes json.titel; did you mean title?")
+      result.error.should contain(%(src/actions/uploads/image.cr:6: uploads("pictures") has no file declaration; add file :pictures, Array))
+      result.error.should contain(%(file :photos is declared, but src/actions/uploads/image.cr never calls upload("photos")))
+      result.error.should contain(%(src/actions/posts/create_post_contract.cr:23: eg: "archived" does not fit status))
+      File.exists?(root / "swagger/openapi.json").should be_false
+    end
+  end
+end
+
+describe "OpenAPI checks in tests" do
+  it "fails the run when requests or responses differ from the declarations" do
+    Runcobo::Tasks.temporary_directory("openapi-tests-") do |root|
+      OpenAPITaskSpec.project(root)
+      result = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "-Druncobo_test", "spec/checks.cr"],
+        chdir: root, capture: true, check: false)
+      output = result.output + result.error
+      result.exit_code.should_not eq(0), output
+      output.should contain("5 examples, 0 failures")
+      output.should contain("OpenAPI declarations do not match what the tests did (4):")
+      output.should contain("rejects a mismatching body: GET /users/1 (Users::Show): users/show.jbuilder: name should be string, got integer 1")
+      output.should contain("rejects a field in the wrong place: POST /posts (Posts::CreatePost): dry_run should be in query, but the test sent it in the body")
+      output.should contain("rejects an undeclared status: DELETE /posts/1 (Posts::DeletePost): responded 204, which is not declared")
+      output.should contain("rejects an undeclared file: PUT /uploads/image (Uploads::Image): the request uploads extra, which has no file declaration")
+      output.should_not contain("accepts a documented exchange:")
+
+      passing = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "spec/checks.cr"], chdir: root, capture: true, check: false)
+      passing.exit_code.should eq(0), passing.output + passing.error
+    end
+  end
+end
+
+describe "Swagger UI" do
+  it "serves /docs only in development builds" do
+    Runcobo::Tasks.temporary_directory("openapi-docs-") do |root|
+      OpenAPITaskSpec.project(root)
+      OpenAPITaskSpec.cobo(root, ["openapi"]).exit_code.should eq(0)
+      result = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "-Druncobo_dev", "spec/docs.cr"],
+        chdir: root, capture: true, check: false)
+      result.exit_code.should eq(0), result.output + result.error
+      production = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "spec/docs.cr"], chdir: root, capture: true, check: false)
+      production.exit_code.should_not eq(0)
+      (production.output + production.error).should contain("got: 404")
+    end
+  end
+
+  it "saves the assets with --vendor-ui" do
+    Runcobo::Tasks.temporary_directory("openapi-vendor-") do |root|
+      server = HTTP::Server.new do |context|
+        context.response.print("asset #{context.request.path}")
+      end
+      address = server.bind_unused_port
+      spawn { server.listen }
+      Runcobo::Commands::OpenAPI.vendor_ui(root, "http://#{address}/dist/").should eq(0)
+      File.read(root / "swagger/ui/swagger-ui-bundle.js").should eq("asset /dist/swagger-ui-bundle.js")
+      File.read(root / "swagger/ui/swagger-ui.css").should eq("asset /dist/swagger-ui.css")
+      server.close
     end
   end
 end

@@ -13,6 +13,32 @@
   locations, the default response, 422, tags and operation IDs. Requires the
   matching request_validation (contract metadata, contract arrays) and
   jbuilder (template declarations) releases.
+- `cobo openapi` checks the declarations against the code before writing:
+  declared template fields must be written by the template, contract docs
+  must name schema fields, `enum:` must match `allowed_values`, examples must
+  fit their fields, `upload` names must match `file` declarations, and
+  repeating a convention is an error. Missing descriptions and examples,
+  undocumented templates and fields with several descriptions are listed, and
+  fail with `strict: true`. Errors name the file and line and suggest a fix.
+  `--check` fails in CI on a failed check or an outdated document, and
+  `--explain OPERATION_ID` shows where each part of an operation comes from.
+  Documents carry request and response examples built from `eg:`, and
+  `x-apifox-orders`, `x-apifox-enum` and `x-apifox-folder` (`apifox: false`
+  turns them off). With OpenAPI on, `cobo test` compiles specs with
+  `-Druncobo_test` and fails the run when a rendered template, response
+  status, parameter location, uploaded file or validated contract differs
+  from the declarations. `cobo add openapi` appends an OpenAPI section to an
+  existing `AGENTS.md`.
+- OpenAPI documents in several languages: each locale after the first in
+  `locales` is written from `config/openapi/locales/<locale>.yml`, whose
+  entries keep the source they translate so changed texts are listed, and
+  `cobo openapi --extract LOCALE` appends the missing entries. `documents`
+  splits operations into several documents by path prefix or
+  `document :name`. `version: 3.0.3` writes OpenAPI 3.0.3 and `format: yaml`
+  writes YAML.
+- With OpenAPI on, `cobo dev` serves Swagger UI at `/docs` from a build with
+  `-Druncobo_dev`; other builds don't contain it. `cobo openapi --vendor-ui`
+  saves the Swagger UI assets to `swagger/ui/` for use without the CDN.
 - `cobo init` writes an `AGENTS.md` for coding agents: the commands, how
   actions validate input and halt in filters, how Jbuilder templates differ
   from Rails, and the migration and query workflow. An existing `AGENTS.md`

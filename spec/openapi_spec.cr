@@ -138,8 +138,14 @@ describe "openapi declaration diagnostics" do
     "unknown_declaration" => "Unknown openapi declaration description",
     "extension_key"       => "Extension keys must start with x-",
     "response_type"       => "Responses name jbuilder templates",
-    "contract_type"       => "types belong in schema",
-    "contract_option"     => "Unknown field option description",
+    "contract_type"       => "Types are defined in schema",
+    "contract_option"     => "Unknown field option description; write desc: instead",
+    "contract_file"       => "file belongs in the action's openapi block",
+    "contract_required"   => "Contract openapi blocks use field",
+    "contract_enum"       => "enum: takes a literal hash of values and their meanings",
+    "file_option"         => "Unknown file option example; write eg: instead",
+    "action_field"        => "field belongs in the contract's openapi block",
+    "document_name"       => "document takes the name of a document in openapi.yml: document :admin",
   }.each do |fixture, message|
     it "rejects #{fixture}" do
       compile_openapi_fixture(fixture).should contain(message)
@@ -149,10 +155,14 @@ end
 
 require "../src/openapi/generator"
 
-private def generate(yaml : String, actions : Hash(String, Runcobo::OpenAPI::ActionSource), routes : Array(Runcobo::Route)) : JSON::Any
+private def generator(yaml : String, actions : Hash(String, Runcobo::OpenAPI::ActionSource), routes : Array(Runcobo::Route)) : Runcobo::OpenAPI::Generator
   config = Runcobo::OpenAPI::Config.new(JSON.parse(YAML.parse("info: {title: T, version: '1'}\n" + yaml).to_json))
   templates = Jbuilder.openapi_templates("spec/fixtures/views")
-  Runcobo::OpenAPI::Generator.new(Path[Dir.current], config, actions, templates, routes, "spec/fixtures/views").document
+  Runcobo::OpenAPI::Generator.new(Path[Dir.current], config, actions, templates, routes, "spec/fixtures/views")
+end
+
+private def generate(yaml : String, actions : Hash(String, Runcobo::OpenAPI::ActionSource), routes : Array(Runcobo::Route)) : JSON::Any
+  generator(yaml, actions, routes).document
 end
 
 private def declared(&) : Runcobo::OpenAPI::ActionDeclaration
@@ -172,10 +182,10 @@ describe Runcobo::OpenAPI::Generator do
     responses.as_h.keys.should eq(["200", "404", "422"])
     responses["200"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ItemResponse")
     responses["404"]["description"].should eq("Not Found")
-    responses["404"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ShowResponse")
-    responses["422"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/ShowResponse")
-    document["components"]["schemas"].as_h.keys.should eq(["ItemResponse", "ShowResponse"])
-    document["components"]["schemas"]["ShowResponse"]["properties"]["error"]["enum"].should eq(JSON.parse(%(["not_found"])))
+    responses["404"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/Error")
+    responses["422"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/Error")
+    document["components"]["schemas"].as_h.keys.should eq(["Error", "ItemResponse"])
+    document["components"]["schemas"]["Error"]["properties"]["error"]["enum"].should eq(JSON.parse(%(["not_found"])))
     parameters = document["paths"]["/items/{id}"]["get"]["parameters"].as_a
     parameters.map { |parameter| {parameter["name"].as_s, parameter["in"].as_s} }.should eq([{"title", "query"}, {"dry_run", "query"}, {"id", "path"}])
   end
@@ -198,23 +208,47 @@ describe Runcobo::OpenAPI::Generator do
     }.each do |response, message|
       declaration = declared { |declaration| declaration.responses << response }
       actions = {"Documented::Thing" => Runcobo::OpenAPI::ActionSource.new(declaration, nil)}
-      expect_raises(Runcobo::OpenAPI::Error, message) { generate("", actions, [Runcobo::Route.new("GET", "/t", "Documented::Thing")]) }
+      checked = generator("", actions, [Runcobo::Route.new("GET", "/t", "Documented::Thing")])
+      checked.document
+      checked.report.failures.join("\n").should contain(message)
     end
   end
 
   it "numbers repeated operation ids and adds area prefixes to colliding component names" do
-    missing = declared do |declaration|
-      declaration.responses << Runcobo::OpenAPI::Response.new(404, [] of String, Runcobo::OpenAPI::Options.new, 1)
-    end
     actions = {
       "Documented::Item" => Runcobo::OpenAPI::ActionSource.new(declared { }, nil),
-      "Documented::Show" => Runcobo::OpenAPI::ActionSource.new(missing, nil),
+      "Documented::Show" => Runcobo::OpenAPI::ActionSource.new(declared { }, nil),
+      "Errors::Show"     => Runcobo::OpenAPI::ActionSource.new(declared { }, nil),
     }
-    routes = [Runcobo::Route.new("GET", "/a", "Documented::Item"), Runcobo::Route.new("GET", "/b", "Documented::Item"), Runcobo::Route.new("GET", "/c", "Documented::Show")]
-    document = generate("error_response: errors/show\n", actions, routes)
+    routes = [Runcobo::Route.new("GET", "/a", "Documented::Item"), Runcobo::Route.new("GET", "/b", "Documented::Item"),
+              Runcobo::Route.new("GET", "/c", "Documented::Show"), Runcobo::Route.new("GET", "/d", "Errors::Show")]
+    document = generate("", actions, routes)
     document["paths"]["/a"]["get"]["operationId"].should eq("documented.item")
     document["paths"]["/b"]["get"]["operationId"].should eq("documented.item_2")
     document["components"]["schemas"].as_h.keys.should eq(["Documented.ShowResponse", "Errors.ShowResponse", "ItemResponse"])
-    document["paths"]["/c"]["get"]["responses"]["404"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/Errors.ShowResponse")
+    document["paths"]["/d"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/Errors.ShowResponse")
+  end
+end
+
+describe Runcobo::OpenAPI::Version do
+  it "rewrites 3.1 schema keywords for 3.0.3" do
+    document = JSON.parse(<<-JSON)
+      {"openapi": "3.1.0", "components": {"schemas": {
+        "A": {"type": ["string", "null"], "exclusiveMinimum": 1, "example": {"type": ["x", "null"]}},
+        "B": {"oneOf": [{"$ref": "#/components/schemas/A"}, {"type": "null"}]},
+        "C": {"type": "string", "contentMediaType": "image/png"},
+        "D": {"$ref": "#/components/schemas/A", "description": "Ref with a description"},
+        "E": {"type": ["string", "integer"]},
+        "F": {"type": "object", "properties": {"type": {"type": "string"}}}
+      }}}
+      JSON
+    schemas = Runcobo::OpenAPI::Version.downgrade(document)["components"]["schemas"]
+    Runcobo::OpenAPI::Version.downgrade(document)["openapi"].should eq("3.0.3")
+    schemas["A"].should eq(JSON.parse(%({"type":"string","nullable":true,"minimum":1,"exclusiveMinimum":true,"example":{"type":["x","null"]}})))
+    schemas["B"].should eq(JSON.parse(%({"allOf":[{"$ref":"#/components/schemas/A"}],"nullable":true})))
+    schemas["C"].should eq(JSON.parse(%({"type":"string","format":"binary"})))
+    schemas["D"].should eq(JSON.parse(%({"description":"Ref with a description","allOf":[{"$ref":"#/components/schemas/A"}]})))
+    schemas["E"].should eq(JSON.parse(%({"oneOf":[{"type":"string"},{"type":"integer"}]})))
+    schemas["F"]["properties"]["type"].should eq(JSON.parse(%({"type":"string"})))
   end
 end

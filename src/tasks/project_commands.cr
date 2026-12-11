@@ -1,4 +1,5 @@
 require "./server"
+require "../openapi/config"
 
 module Runcobo::Tasks
   class ProjectCommands
@@ -29,7 +30,9 @@ module Runcobo::Tasks
         environment["DATABASE_URL"] = url
         environment["TEST_DATABASE_URL"] = url
       end
-      @database.runner.run("crystal", ["spec"] + arguments, env: environment, chdir: @database.settings.root,
+      # With OpenAPI on, tests also check requests and responses against the declarations.
+      flags = Runcobo::OpenAPI::Config.enabled?(@database.settings.root) ? ["-Druncobo_test"] : [] of String
+      @database.runner.run("crystal", ["spec"] + flags + arguments, env: environment, chdir: @database.settings.root,
         input: Process::Redirect::Inherit)
     end
 
