@@ -67,7 +67,7 @@ The **Kind** column says where the replacement comes from:
 | `send_file` / `send_data` | `render_file(path, content_type:)` / `render_body(body, content_type:)` | Built in |
 | `ActionController::Live`, SSE | `stream do \|events\| … end` ([Real-time](/guide/realtime)) | Built in |
 | `cookies` | `context.request.cookies`, `context.response.cookies` | Stdlib |
-| `session`, `flash` | None; a signed cookie or a token you check in a filter | Yours |
+| `session`, `flash` | None; a cookie holding a [`MessageEncryptor`](/guide/security#signed-and-encrypted-messages) token, read in a filter | Yours |
 | `protect_from_forgery` | Not needed for header auth; for cookie forms, [check a token or Origin](/guide/security#csrf-and-cookies) | Yours |
 | `authenticate_with_http_token` | Read `Authorization` in a `before` filter | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
@@ -104,7 +104,7 @@ The **Kind** column says where the replacement comes from:
 | `enum` | A string or integer column, `allowed_values:` in the contract | Built in |
 | STI, polymorphic associations | A type column and queries per type | Yours |
 | `has_secure_password` | `Crypto::Bcrypt::Password` | Stdlib |
-| Encrypted attributes | Encrypt in the action before saving | Yours |
+| Encrypted attributes | Encrypt with [`MessageEncryptor`](/guide/security#signed-and-encrypted-messages) in the action before saving | Yours |
 | `db/migrate/*.rb` | SQL files in `db/migrations/` with `-- migrate:up` / `-- migrate:down` | Built in |
 | `rails db:create db:migrate` | `bin/cobo db prepare` | Built in |
 | `db:rollback` | `bin/cobo db rollback`; `bin/cobo db verify` replays every rollback | Built in |
@@ -127,6 +127,7 @@ The **Kind** column says where the replacement comes from:
 | `Rails.logger` | Crystal's `Log`; [access logs](/guide/logging) with request IDs | Stdlib |
 | SQL in the log, `ActiveRecord: 3.2ms` | [`Runcobo::QueryLog`](/guide/logging#database-queries): query names at `debug`, `queries=N db_ms=X` on each request, repeated-query warnings | Built in |
 | Active Support time helpers (`1.day.ago`) | `1.day.ago`, `Time.utc` | Stdlib |
+| `MessageVerifier`, `MessageEncryptor`, `generates_token_for` | [`Runcobo::MessageVerifier`, `Runcobo::MessageEncryptor`](/guide/security#signed-and-encrypted-messages); `purpose:` is required | Built in |
 | `ActiveSupport::Notifications` | Not provided | — |
 | rswag, API docs | [`cobo openapi`](/guide/openapi), checked against the code and the tests | Built in |
 
