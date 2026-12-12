@@ -11,6 +11,12 @@
   expired or mismatched token and `verify`/`decrypt` raise
   `Runcobo::InvalidMessage`. Secrets must be at least 32 bytes, and
   `old_secrets:` rotates them.
+- `Runcobo::EncryptedCookie` declares a cookie once — name, secret, lifetime —
+  and reads, writes and deletes it with `read?`, `write` and `delete`. The
+  value is encrypted with `MessageEncryptor` using the cookie's name as its
+  purpose; `expires_in` sets both `Max-Age` and the value's expiry; the cookie
+  is `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS; `delete` matches the
+  path and domain; and `write` raises for cookies over 4 KB.
 - `Runcobo::QueryLog` logs database queries. Pass
   `observer: Runcobo::QueryLog.observer(Blog::Store)` to `Store.open` (new
   projects from `cobo init` do): each request's access log line gains

@@ -67,7 +67,8 @@ The **Kind** column says where the replacement comes from:
 | `send_file` / `send_data` | `render_file(path, content_type:)` / `render_body(body, content_type:)` | Built in |
 | `ActionController::Live`, SSE | `stream do \|events\| … end` ([Real-time](/guide/realtime)) | Built in |
 | `cookies` | `context.request.cookies`, `context.response.cookies` | Stdlib |
-| `session`, `flash` | None; a cookie holding a [`MessageEncryptor`](/guide/security#signed-and-encrypted-messages) token, read in a filter | Yours |
+| `cookies.encrypted`, `cookies.signed` | [`Runcobo::EncryptedCookie`](/guide/security#encrypted-cookies), declared once per cookie | Built in |
+| `session`, `flash` | None; an [`EncryptedCookie`](/guide/security#encrypted-cookies) read in a `before` filter | Yours |
 | `protect_from_forgery` | Not needed for header auth; for cookie forms, [check a token or Origin](/guide/security#csrf-and-cookies) | Yours |
 | `authenticate_with_http_token` | Read `Authorization` in a `before` filter | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
