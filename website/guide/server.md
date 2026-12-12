@@ -65,6 +65,7 @@ Pass your own list to change it. Order matters — a handler only sees requests 
 ```crystal
 Runcobo.start(handlers: [
   Runcobo::LogHandler.new,
+  Runcobo::CORSHandler.new(origins: ["https://app.example.com"]), # see Security
   Runcobo::ErrorHandler.new,
   HTTP::CompressHandler.new,                               # from Crystal's stdlib
   Runcobo::StaticFiles.new("/assets", directory: "public"),

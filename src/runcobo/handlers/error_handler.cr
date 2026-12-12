@@ -60,12 +60,20 @@ module Runcobo
     end
 
     # Discards headers and buffered output from the failed handler, but keeps
-    # the request ID so the client can correlate the failure with logs.
+    # the request ID so the client can correlate the failure with logs, and
+    # CORS headers so a browser can read the error instead of reporting a CORS
+    # failure.
     private def reset(response : HTTP::Server::Response) : Nil
-      request_id = response.headers["X-Request-Id"]?
+      kept = response.headers.select { |name, _| kept_header?(name) }
       response.reset
-      response.headers["X-Request-Id"] = request_id if request_id
+      kept.each { |(name, values)| response.headers[name] = values }
       response.status = :internal_server_error
+    end
+
+    private def kept_header?(name : String) : Bool
+      name.compare("X-Request-Id", case_insensitive: true).zero? ||
+        name.compare("Vary", case_insensitive: true).zero? ||
+        name.downcase.starts_with?("access-control-")
     end
   end
 end
