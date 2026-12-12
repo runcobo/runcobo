@@ -4,6 +4,13 @@
 
 ### Features
 
+- `Runcobo::MessageVerifier` signs and `Runcobo::MessageEncryptor`
+  (AES-256-GCM) encrypts strings for clients to hand back: session cookies,
+  password-reset links, signed URLs. Every token has a required `purpose` and
+  an optional `expires_in`; `verify?`/`decrypt?` return `nil` for a changed,
+  expired or mismatched token and `verify`/`decrypt` raise
+  `Runcobo::InvalidMessage`. Secrets must be at least 32 bytes, and
+  `old_secrets:` rotates them.
 - `Runcobo::QueryLog` logs database queries. Pass
   `observer: Runcobo::QueryLog.observer(Blog::Store)` to `Store.open` (new
   projects from `cobo init` do): each request's access log line gains

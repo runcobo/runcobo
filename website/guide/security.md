@@ -106,9 +106,47 @@ If you authenticate HTML forms with a cookie, protect state-changing requests yo
 - and check a CSRF token, or the `Origin` header, in a `before` filter.
 
 ```crystal
+token = SESSIONS.encrypt(user.id.to_s, purpose: "session", expires_in: 14.days)
 context.response.cookies << HTTP::Cookie.new("session", token,
   http_only: true, secure: true, samesite: HTTP::Cookie::SameSite::Lax)
 ```
+
+`SESSIONS` is a [`MessageEncryptor`](#signed-and-encrypted-messages): the cookie can't be read or forged, and expires on its own.
+
+## Signed and encrypted messages
+
+To hand a value to a client and trust it when it comes back — a session cookie, a password-reset link, a signed download URL — sign or encrypt it with a secret:
+
+| | Client can read it | Client can change it |
+| --- | --- | --- |
+| `Runcobo::MessageVerifier` (HMAC-SHA256) | yes | no |
+| `Runcobo::MessageEncryptor` (AES-256-GCM) | no | no |
+
+Create each one once, when the app starts — creating one derives its keys:
+
+```crystal [src/app.cr]
+module Blog
+  RESET_LINKS = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
+  SESSIONS    = Runcobo::MessageEncryptor.new(ENV["SESSION_SECRET"])
+end
+```
+
+```crystal
+token = Blog::RESET_LINKS.generate(user.id.to_s, purpose: "password_reset", expires_in: 30.minutes)
+
+if user_id = Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")
+  # trusted: this server made the token for this purpose, and it hasn't expired
+end
+```
+
+- **Values are strings.** Store structured data as JSON: `encrypt(data.to_json, ...)`, then `Data.from_json(value)`.
+- **Every token has a `purpose`**, and only verifies for that purpose — a password-reset token can't be used as a session.
+- **`expires_in`** is optional; without it a token never expires.
+- **`verify?` and `decrypt?` return `nil`** for a token that was changed, has expired or has another purpose, without saying which. `verify` and `decrypt` raise `Runcobo::InvalidMessage` instead.
+- **Secrets** must be at least 32 bytes of random data. `cobo dev` generates one with [`secret_environment`](/cli/configuration); generate a production one with `crystal eval 'puts Random::Secure.urlsafe_base64(48)'`.
+- **To rotate a secret**, pass the previous ones as `old_secrets: [ENV["OLD_SESSION_SECRET"]]`: new tokens use the new secret, and old tokens keep working until you remove the old one.
+
+A token can be revoked only by expiring or by rotating the secret. To make a password-reset link stop working once it's used, put something that changes into the value — the user's `updated_at`, say — and compare it when the token comes back.
 
 ## CORS
 
