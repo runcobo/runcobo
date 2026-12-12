@@ -1,5 +1,6 @@
 require "uuid"
 require "../request_info"
+require "../locale"
 
 module HTTP
   class Request
@@ -12,5 +13,22 @@ module HTTP
     end
 
     delegate scheme, protocol, host, port, base_url, remote_ip, ssl?, to: request_info
+
+    # The locale in `available` that best matches the request's
+    # `Accept-Language` header, or `default` when none does (or the header is
+    # missing). The result is spelled as it is in `available`.
+    #
+    # ```
+    # # Accept-Language: zh-CN,zh;q=0.9,en;q=0.8
+    # request.preferred_locale(["en", "zh-CN"], default: "en") # => "zh-CN"
+    # ```
+    #
+    # Ranges are tried by quality, highest first, each matched as a whole tag
+    # and then by shorter prefixes (`en-US` matches `en`). A bare language
+    # (`zh`) also matches the first available locale of that language
+    # (`zh-CN`); `zh-TW` does not match `zh-CN`.
+    def preferred_locale(available : Enumerable(String), *, default : String) : String
+      Runcobo::Locale.negotiate(headers.get?("Accept-Language").try(&.join(',')), available, default: default)
+    end
   end
 end

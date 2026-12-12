@@ -2,8 +2,31 @@
 
 ## Unreleased
 
+### Upgrading from 3.1.6
+
+- **Run `shards update`.** Runcobo now depends on
+  [Rosetta](https://github.com/wout/rosetta) `~> 1.1` for translations.
+- Runcobo defines the top-level `I18n` module, so the crystal-i18n shard can no
+  longer be used in the same application.
+- Nothing else changes until you add `Runcobo.i18n(default: :en)` to
+  `src/app.cr` and translation files to `config/locales/`; every request runs
+  in `en` meanwhile.
+
 ### Features
 
+- Translations are built in: `Runcobo.i18n(default:, available:, fallbacks:,
+  plural_rules:)` declares the languages in `src/app.cr` (`cobo init` writes it,
+  with `config/locales/app.en.yml` and `rosetta.en.yml`), and `I18n.t("full.key",
+  name: ..., count: ...)`, `I18n.l_date`, `I18n.l_time` and `I18n.l_number`
+  translate and format in actions, templates, scripts and workers. Keys,
+  languages, interpolation arguments and plural forms are checked at compile
+  time, as are `Runcobo.i18n`'s arguments; relative keys and Rosetta's own
+  annotations are compile errors. Every request starts in the default
+  language; set `I18n.locale` in a `before` filter to choose another.
+- `request.preferred_locale(available, default:)` picks the best supported
+  language for the request's `Accept-Language` header: by quality, then by
+  shorter prefixes (`en-US` → `en`); a bare `zh` matches `zh-CN`, `zh-TW` does
+  not.
 - `Runcobo::MessageVerifier` signs and `Runcobo::MessageEncryptor`
   (AES-256-GCM) encrypts strings for clients to hand back: session cookies,
   password-reset links, signed URLs. Every token has a required `purpose` and

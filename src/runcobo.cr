@@ -1,5 +1,6 @@
 require "jbuilder"
 require "water"
+require "rosetta"
 require "./tops/**"
 require "./runcobo/**"
 require "./commands/**"

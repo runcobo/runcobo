@@ -1,0 +1,4 @@
+# Translations for I18n.t, checked when the application compiles.
+# To add a locale, list it in Runcobo.i18n in src/app.cr and add app.<locale>.yml.
+en:
+  greeting: "Hello, %{name}"

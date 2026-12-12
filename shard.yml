@@ -27,6 +27,9 @@ dependencies:
   request_validation:
     github: shootingfly/request-validation
     version: ~> 1.1
+  rosetta:
+    github: wout/rosetta
+    version: ~> 1.1
 
 development_dependencies:
   pg:

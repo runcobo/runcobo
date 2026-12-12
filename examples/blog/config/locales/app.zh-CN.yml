@@ -1,0 +1,8 @@
+zh-CN:
+  layouts:
+    title: "博客"
+  home:
+    heading: "博客"
+    empty: "还没有文章。用 POST /posts 创建一篇。"
+    comments:
+      other: "%{count} 条评论"

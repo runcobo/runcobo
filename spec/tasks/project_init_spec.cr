@@ -47,7 +47,8 @@ describe Runcobo::Tasks::ProjectInit do
       output.should contain("  remove  src/blog.cr")
       %w(runcobo.yml sqlc.yaml src/app.cr src/main.cr src/actions/base_action.cr src/web/handlers.cr
         spec/spec_helper.cr spec/store_spec.cr
-        db/migrations/.gitkeep db/queries/health.sql public/.gitkeep AGENTS.md).each do |path|
+        db/migrations/.gitkeep db/queries/health.sql public/.gitkeep AGENTS.md
+        config/locales/app.en.yml config/locales/rosetta.en.yml).each do |path|
         File.exists?(root / path).should be_true, path
       end
       Runcobo::Tasks::Config.load(root).engine.should eq(Runcobo::Tasks::Engine::Postgresql)
@@ -55,6 +56,9 @@ describe Runcobo::Tasks::ProjectInit do
       File.read(root / "spec/store_spec.cr").should contain("TEST_STORE.ping")
       File.read(root / "src/actions/base_action.cr").should contain("context.blog_store")
       File.read(root / "src/app.cr").should contain(%(require "pg"))
+      File.read(root / "src/app.cr").should contain(%(require "./persistence/generated/queries"\n\nRuncobo.i18n(default: :en)\n\nrequire "./actions/base_action"))
+      File.read(root / "config/locales/rosetta.en.yml").should contain("MIT License, Copyright (c) 2022 Wout")
+      File.read(root / "AGENTS.md").should contain(%(I18n.t("posts.title")))
       File.read(root / "AGENTS.md").should contain("validate(ShowPostContract)")
 
       shard = File.read(root / "shard.yml")
@@ -75,6 +79,8 @@ describe Runcobo::Tasks::ProjectInit do
 
       %w(sqlc.yaml src/web/handlers.cr db).each { |path| File.exists?(root / path).should be_false, path }
       File.read(root / "src/main.cr").should eq(%(require "./app"\n\nRuncobo.start\n))
+      File.read(root / "src/app.cr").should eq(%(require "runcobo"\n\nRuncobo.i18n(default: :en)\n\nrequire "./actions/base_action"\nrequire "./actions/**"\n))
+      File.exists?(root / "config/locales/app.en.yml").should be_true
       File.exists?(root / "spec/store_spec.cr").should be_false
       File.read(root / "shard.yml").should_not contain("crystal-pg")
       Runcobo::Tasks::Config.load(root).engine?.should be_nil

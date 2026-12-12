@@ -180,6 +180,9 @@ Load everything in `app.cr`, and open the store in `main.cr`:
 require "runcobo"
 require "pg"
 require "./persistence/generated/queries"
+
+Runcobo.i18n(default: :en)
+
 require "./actions/base_action"
 require "./web/handlers"
 require "./actions/**"

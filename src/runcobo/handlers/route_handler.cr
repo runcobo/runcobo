@@ -1,12 +1,17 @@
 require "http/server/handler"
 require "uri"
 require "../actions/live"
+require "../i18n"
 
 module Runcobo
   class RouteHandler
     include HTTP::Handler
 
     def call(context)
+      # Every request starts in the default locale. A connection's requests
+      # share one fiber, and the locale lives on the fiber, so a locale set by
+      # one request would otherwise carry over to the next.
+      I18n.locale = I18n.default_locale unless I18n.locale == I18n.default_locale
       # A WebSocket handshake is a GET, routed to the actions declared with `ws`.
       method = Runcobo::Live.upgrade_request?(context.request) ? "WS" : context.request.method
       url = "/#{method}#{context.request.path}"

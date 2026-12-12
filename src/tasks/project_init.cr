@@ -39,13 +39,15 @@ module Runcobo::Tasks
     # Every file this command writes, with its content.
     def files : Hash(String, String)
       files = {
-        "runcobo.yml"                => runcobo_yml,
-        "src/app.cr"                 => app_cr,
-        "src/main.cr"                => main_cr,
-        "src/actions/base_action.cr" => base_action_cr,
-        "spec/spec_helper.cr"        => spec_helper_cr,
-        "public/.gitkeep"            => "",
-        AGENTS_MD                    => agents_md,
+        "runcobo.yml"                   => runcobo_yml,
+        "src/app.cr"                    => app_cr,
+        "src/main.cr"                   => main_cr,
+        "src/actions/base_action.cr"    => base_action_cr,
+        "spec/spec_helper.cr"           => spec_helper_cr,
+        "public/.gitkeep"               => "",
+        "config/locales/app.en.yml"     => APP_LOCALE,
+        "config/locales/rosetta.en.yml" => ROSETTA_LOCALE,
+        AGENTS_MD                       => agents_md,
       }
       if database?
         files["sqlc.yaml"] = sqlc_yaml
@@ -159,6 +161,9 @@ module Runcobo::Tasks
       steps.join("\n")
     end
 
+    APP_LOCALE     = {{ read_file("#{__DIR__}/templates/i18n/app.en.yml") }}
+    ROSETTA_LOCALE = {{ read_file("#{__DIR__}/templates/i18n/rosetta.en.yml") }}
+
     private def agents_md : String
       {{ read_file("#{__DIR__}/templates/init/AGENTS.md") }}
     end
@@ -206,6 +211,9 @@ module Runcobo::Tasks
         lines << %(require "#{DRIVERS[@database][0]}")
         lines << %(require "./persistence/generated/queries")
       end
+      lines << ""
+      lines << "Runcobo.i18n(default: :en)"
+      lines << ""
       lines << %(require "./actions/base_action")
       lines << %(require "./web/handlers") if database?
       lines << %(require "./actions/**")
