@@ -1,10 +1,10 @@
 Water.new do
   doctype
-  html %|lang="en"| {
+  html %|lang="#{I18n.locale}"| {
     head {
       meta %|charset="utf-8"|
       meta %|name="viewport" content="width=device-width, initial-scale=1"|
-      title "Blog"
+      title I18n.t("layouts.title")
       style %q{
         body { max-width: 640px; margin: 40px auto; padding: 0 20px; font: 16px/1.6 system-ui, sans-serif; color: #1f2328; }
         h1 { font-size: 28px; }

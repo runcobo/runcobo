@@ -1,0 +1,9 @@
+en:
+  apples:
+    one: "%{count} apple"
+    other: "%{count} apples"
+xx:
+  apples:
+    one: "one apple"
+    two: "a pair of apples"
+    other: "%{count} apples"

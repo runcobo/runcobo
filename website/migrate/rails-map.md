@@ -86,7 +86,7 @@ The **Kind** column says where the replacement comes from:
 | View helpers | Plain methods, or locals computed in `call` | Yours |
 | Form helpers | Write the HTML in Water | Yours |
 | Asset pipeline, importmap | Build assets with your front-end tools; serve them as static files | Yours |
-| `t(...)` in views | None; see I18n below | Shard |
+| `t(...)`, `l(...)` in views | [`I18n.t("full.key")`](/guide/i18n), `I18n.l_date` / `l_time` / `l_number`; no relative keys (`t(".title")`) | Built in |
 
 ## Data (Active Record)
 
@@ -124,7 +124,7 @@ The **Kind** column says where the replacement comes from:
 | Action Mailer | An SMTP shard, called from a worker | Shard |
 | Action Mailbox, Action Text | Not provided | — |
 | `Rails.cache` | Not provided; a Redis shard | Shard |
-| I18n | Not provided; validation messages are customized in `render_validation_errors` | Shard |
+| I18n, `config/locales` | [`Runcobo.i18n`](/guide/i18n) declares the languages; translations are checked at compile time. Each request starts in the default language — set `I18n.locale` in a `before` filter | Built in |
 | `Rails.logger` | Crystal's `Log`; [access logs](/guide/logging) with request IDs | Stdlib |
 | SQL in the log, `ActiveRecord: 3.2ms` | [`Runcobo::QueryLog`](/guide/logging#database-queries): query names at `debug`, `queries=N db_ms=X` on each request, repeated-query warnings | Built in |
 | Active Support time helpers (`1.day.ago`) | `1.day.ago`, `Time.utc` | Stdlib |
@@ -175,7 +175,7 @@ Shards were checked in December 2026; those not updated in over a year are marke
 | `image_processing` (libvips) | [`naqvis/crystal-vips`](https://github.com/naqvis/crystal-vips) (not updated since 2024), or the pure-Crystal [`naqvis/crimage`](https://github.com/naqvis/crimage) | Shard |
 | `mqtt` | [`spider-gazelle/crystal-mqtt`](https://github.com/spider-gazelle/crystal-mqtt) | Shard |
 | `sentry-ruby` | [`Sija/raven.cr`](https://github.com/Sija/raven.cr) | Shard |
-| `i18n`, `rails-i18n` | [`wout/rosetta`](https://github.com/wout/rosetta) (keys checked at compile time) | Shard |
+| `i18n`, `rails-i18n` | [`I18n`](/guide/i18n), built on [`wout/rosetta`](https://github.com/wout/rosetta) | Built in |
 | `redcarpet`, `kramdown` | [`icyleaf/markd`](https://github.com/icyleaf/markd) | Shard |
 | `dotenv-rails` | `runcobo.yml` sets development variables; [`gdotdesign/cr-dotenv`](https://github.com/gdotdesign/cr-dotenv) if you need `.env` | Built in |
 | `rubocop`, `standard` | `crystal tool format`, [`crystal-ameba/ameba`](https://github.com/crystal-ameba/ameba) | Shard |

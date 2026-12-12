@@ -311,7 +311,7 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-Each `Runcobo::Validation::Issue` has `source`, `path`, `code` and `params`.
+Each `Runcobo::Validation::Issue` has `source`, `path`, `code` and `params`. To add text in the reader's language, map each code to a translation — see [Validation errors](/guide/i18n#validation-errors).
 
 ## Limits
 

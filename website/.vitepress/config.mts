@@ -123,6 +123,7 @@ export default defineConfig({
           { text: 'Filters', link: '/guide/filters' },
           { text: 'Responses', link: '/guide/responses' },
           { text: 'Views', link: '/guide/views' },
+          { text: 'Translations (I18n)', link: '/guide/i18n' },
           { text: 'Request Bodies & Uploads', link: '/guide/uploads' },
         ],
       },

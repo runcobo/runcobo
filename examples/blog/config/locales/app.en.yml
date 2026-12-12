@@ -1,0 +1,9 @@
+en:
+  layouts:
+    title: "Blog"
+  home:
+    heading: "Blog"
+    empty: "No posts yet. Create one with POST /posts."
+    comments:
+      one: "%{count} comment"
+      other: "%{count} comments"

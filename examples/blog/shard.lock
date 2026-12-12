@@ -20,9 +20,17 @@ shards:
     git: https://github.com/shootingfly/request-validation.git
     version: 1.1.0
 
+  rosetta:
+    git: https://github.com/wout/rosetta.git
+    version: 1.1.1
+
   runcobo:
     path: ../..
     version: 3.1.6
+
+  teeplate:
+    git: https://github.com/luckyframework/teeplate.git
+    version: 0.8.5
 
   water:
     git: https://github.com/shootingfly/water.git

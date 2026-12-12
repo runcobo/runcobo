@@ -1,0 +1,17 @@
+en:
+  posts:
+    title: "Post"
+    comments:
+      zero: "No comments yet"
+      one: "%{count} comment"
+      other: "%{count} comments"
+  users:
+    welcome: "Welcome, %{name}"
+zh-CN:
+  posts:
+    title: "文章"
+    comments:
+      zero: "还没有评论"
+      other: "%{count} 条评论"
+  users:
+    welcome: "欢迎，%{name}"

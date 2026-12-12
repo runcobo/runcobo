@@ -39,6 +39,8 @@ blog/
     queries/                     # Named SQL queries, one file per table
       authors.sql
       posts.sql
+  config/
+    locales/                     # Translations: app.<language>.yml
   public/                        # Static files
   spec/
   AGENTS.md                      # Instructions for coding agents
@@ -111,12 +113,15 @@ Changing an endpoint means opening one folder, and everything about it — route
 require "runcobo"
 require "pg"
 require "./persistence/generated/queries"
+
+Runcobo.i18n(default: :en)
+
 require "./actions/base_action"
 require "./web/handlers"
 require "./actions/**"
 ```
 
-`require "./actions/**"` loads every action **and** its contract — you never require a contract by hand. Within a folder, files load in alphabetical order, so `create_post.cr` comes before `create_post_contract.cr`. That's fine: the contract is only used inside `call`, and Crystal checks method bodies after every file is loaded. Templates aren't required at all; `render` compiles them in.
+`Runcobo.i18n` declares the application's languages and loads `config/locales/` — see [Translations](/guide/i18n). `require "./actions/**"` loads every action **and** its contract — you never require a contract by hand. Within a folder, files load in alphabetical order, so `create_post.cr` comes before `create_post_contract.cr`. That's fine: the contract is only used inside `call`, and Crystal checks method bodies after every file is loaded. Templates aren't required at all; `render` compiles them in.
 
 `main.cr` loads the app and starts the server:
 

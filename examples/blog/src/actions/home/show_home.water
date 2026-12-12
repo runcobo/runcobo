@@ -1,6 +1,6 @@
-h1 "Blog"
+h1 I18n.t("home.heading")
 if posts.empty?
-  para "No posts yet. Create one with POST /posts."
+  para I18n.t("home.empty")
 else
   ul {
     posts.each do |post|
@@ -8,7 +8,7 @@ else
         # Only the numeric id goes into the attribute; text content is escaped.
         a %|href="/posts/#{post.id}"|, post.title
         br
-        small "#{post.created_at.to_s("%Y-%m-%d")} · #{post.comments_count} #{post.comments_count == 1 ? "comment" : "comments"}"
+        small "#{I18n.l_date(post.created_at)} · #{I18n.t("home.comments", count: post.comments_count)}"
       }
     end
   }

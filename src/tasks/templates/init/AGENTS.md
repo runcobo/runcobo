@@ -51,6 +51,13 @@ end
 json.id post.id
 ```
 
+## Translations
+
+- Translate with full keys from `config/locales/app.<locale>.yml`: `I18n.t("posts.title")`, `I18n.t("posts.comments", count: n)` for plurals, named arguments for `%{name}`. Keys, locales and arguments are checked at compile time.
+- Format with `I18n.l_date(time, :short)`, `I18n.l_time`, `I18n.l_number`.
+- Locales are declared once with `Runcobo.i18n(...)` in `src/app.cr`. Every request starts in the default locale; to choose another, set it in a `before` filter: `I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)`.
+- Use only `I18n`: no relative keys, no Rosetta `r(...)` or `@[Rosetta::...]` annotations.
+
 ## Database
 
 - Migrations are new SQL files in `db/migrations/`; never edit a committed one.

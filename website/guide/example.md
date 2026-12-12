@@ -54,6 +54,8 @@ The finished application:
 
 ```tree
 examples/blog/
+  config/
+    locales/                    # English and Chinese text for the home page
   db/
     migrations/
       20261204000001_create_posts.sql
@@ -103,6 +105,9 @@ examples/blog/
 require "runcobo"
 require "pg"
 require "./persistence/generated/queries"
+
+Runcobo.i18n(default: :en, available: [:en, :"zh-CN"])
+
 require "./actions/base_action"
 require "./actions/admin_action"
 require "./web/handlers"
@@ -212,12 +217,22 @@ The generated methods are typed from the schema: `store.get_post?(id: Int64)` re
 
 ## 4. Listing posts
 
-The base action gives every action the store and a shared `404` helper:
+The base action gives every action the store, the reader's language and a shared `404` helper:
 
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
+  before set_locale
+
   protected def store : Blog::Store::Queries
     context.blog_store
+  end
+
+  # Every request starts in the default locale; pick the reader's from the
+  # Accept-Language header.
+  private def set_locale
+    I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)
+    context.response.headers["Content-Language"] = I18n.locale
+    context.response.headers.add("Vary", "Accept-Language")
   end
 
   private def not_found(resource : String)
@@ -450,9 +465,9 @@ end
 ```
 
 ```crystal [src/actions/home/show_home.water]
-h1 "Blog"
+h1 I18n.t("home.heading")
 if posts.empty?
-  para "No posts yet. Create one with POST /posts."
+  para I18n.t("home.empty")
 else
   ul {
     posts.each do |post|
@@ -460,7 +475,7 @@ else
         # Only the numeric id goes into the attribute; text content is escaped.
         a %|href="/posts/#{post.id}"|, post.title
         br
-        small "#{post.created_at.to_s("%Y-%m-%d")} · #{post.comments_count} #{post.comments_count == 1 ? "comment" : "comments"}"
+        small "#{I18n.l_date(post.created_at)} · #{I18n.t("home.comments", count: post.comments_count)}"
       }
     end
   }
@@ -470,11 +485,11 @@ end
 ```crystal [src/actions/layouts/application.water]
 Water.new do
   doctype
-  html %|lang="en"| {
+  html %|lang="#{I18n.locale}"| {
     head {
       meta %|charset="utf-8"|
       meta %|name="viewport" content="width=device-width, initial-scale=1"|
-      title "Blog"
+      title I18n.t("layouts.title")
       style %q{ /* ... */ }
     }
     body {
@@ -484,6 +499,7 @@ Water.new do
 end
 ```
 
+- The page speaks the reader's language: its text comes from `config/locales/app.en.yml` and `app.zh-CN.yml`, `I18n.t("home.comments", count: ...)` picks "1 comment" or "2 comments" (and "2 条评论" in Chinese), and the date is formatted for the language — see [Translations](/guide/i18n).
 - The comment counts come from one `LEFT JOIN ... GROUP BY` query, so the page costs one query however many posts it lists.
 - A post titled `<script>alert(1)</script>` is shown as text: Water escapes tag content. Attributes are written as you give them, so only the numeric `id` goes into `href` — see [Escaping HTML](/guide/security#escaping-html).
 

@@ -29,6 +29,7 @@ template beside it in the same folder.
 - **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and staging/production migration commands.
 - **Production server** — request IDs, structured logging, error handling, uploads, static files, trusted proxies, TLS and graceful shutdown.
 - **Real-time** — server-sent events and WebSockets, with filters and validation before the connection opens.
+- **Translations** — `I18n.t` with plurals, date and number formats, and each request's language from `Accept-Language`; keys are checked at compile time.
 - **One CLI** — `cobo` runs the dev server, console, scripts, tasks, tests and code generation.
 
 ## Installation
