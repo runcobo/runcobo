@@ -46,7 +46,7 @@ The **Kind** column says where the replacement comes from:
 | Rack middleware | [Handlers](/guide/server#handlers) (`HTTP::Handler`) | Built in |
 | `request.request_id`, `request.remote_ip` | Request IDs in logs; `request.remote_ip` with [trusted proxies](/guide/proxies) | Built in |
 | `force_ssl` | TLS at the proxy, or the server's [TLS options](/guide/server#tls) | Built in |
-| `rack-cors` | A handler that answers preflight requests ([CORS](/guide/security#cors)) | Yours |
+| `rack-cors` | [`Runcobo::CORSHandler`](/guide/security#cors) | Built in |
 | `rack-attack` | The proxy, or a `before` filter ([rate limiting](/guide/security#rate-limiting)) | Yours |
 | `public/` files | [`Runcobo::StaticFiles`](/guide/static-files) | Built in |
 
@@ -163,7 +163,8 @@ Shards were checked in December 2026; those not updated in over a year are marke
 | `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
 | `devise` | A `before` filter that checks a token, plus your own sign-in action | Yours |
 | `pundit`, `cancancan` | `before` filters, or checks in `call` | Yours |
-| `rack-cors`, `rack-attack` | A handler; rate limits at the proxy | Yours |
+| `rack-cors` | [`Runcobo::CORSHandler`](/guide/security#cors) | Built in |
+| `rack-attack` | Rate limits at the proxy, or a `before` filter | Yours |
 | `sidekiq` | [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) (both Redis) | Shard |
 | `whenever`, `sidekiq-cron` | A project task run by cron; in process, [`spider-gazelle/tasker`](https://github.com/spider-gazelle/tasker), or Mosquito's periodic jobs | Shard |
 | `redis` | [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |
@@ -191,7 +192,7 @@ Give the assistant this page, [Coming from Rails](/migrate/rails), the project's
 2. **Schema.** Turn `schema.rb` or the migrations into SQL migrations; check them with `bin/cobo db verify`.
 3. **Queries.** For each controller method, write the named queries it needs and run `bin/cobo generate`.
 4. **Endpoints.** One action, contract and template per route; strong parameters and model validations become the contract.
-5. **Cross-cutting code.** Filters for authentication and authorization, handlers for CORS, workers for jobs and mail.
+5. **Cross-cutting code.** Filters for authentication and authorization, `CORSHandler` for CORS, workers for jobs and mail.
 6. **Tests.** Port request specs to `dispatch`; with [OpenAPI](/guide/openapi) on, `bin/cobo test` also checks every response against its declaration.
 
 Rows marked **Yours** or **Shard** are where the assistant should stop and ask you: they're decisions about your infrastructure, not translations.

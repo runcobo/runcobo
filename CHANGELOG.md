@@ -11,6 +11,16 @@
   `runcobo.query`, and a query run 10 or more times in one request is logged
   as a `repeated_query` warning (`QueryLog.repeat_threshold`, `nil` to turn
   it off). SQL and arguments are never logged.
+- `Runcobo::CORSHandler` answers CORS requests from listed origins (exact
+  strings, regular expressions or `"*"`): it answers preflight requests itself,
+  adds `Vary: Origin`, and refuses credentials with `"*"` and origins with a
+  path or trailing slash.
+
+### Fixes
+
+- `ErrorHandler` keeps `Access-Control-*` and `Vary` headers when it replaces
+  a failed response with a `500`, so browsers report the error instead of a
+  CORS failure.
 
 ## 3.1.6 - 2026-12-12
 

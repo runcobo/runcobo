@@ -112,7 +112,32 @@ context.response.cookies << HTTP::Cookie.new("session", token,
 
 ## CORS
 
-Runcobo sends no CORS headers, so browsers block cross-origin calls to your API by default. If a front end on another origin needs access, allow exactly that origin — not `*` with credentials — in a [handler](/guide/server#custom-handlers) that also answers `OPTIONS` preflight requests.
+Runcobo sends no CORS (Cross-Origin Resource Sharing) headers by default, so browsers block cross-origin calls to your API. If a front end on another origin needs access, add `Runcobo::CORSHandler` with exactly the origins that need it, right after `LogHandler`:
+
+```crystal [src/main.cr]
+Runcobo.start(handlers: [
+  Runcobo::LogHandler.new,
+  Runcobo::CORSHandler.new(origins: ["https://app.example.com"]),
+  Runcobo::ErrorHandler.new,
+  Blog::RouteHandler.new(store),
+  Runcobo::RouteNotFoundHandler.new,
+] of HTTP::Handler)
+```
+
+- **Preflight** `OPTIONS` requests are answered by the handler (`204`, or `403` for another origin) and never reach your routes.
+- **Other requests** from an allowed origin get `Access-Control-Allow-Origin` with that origin and `Vary: Origin`. Requests from other origins still run — CORS only stops the browser from showing the response to the page — so authorization stays your filters' job.
+- **Errors** rendered by `ErrorHandler` keep the CORS headers, so the front end sees the `500` instead of a CORS failure.
+
+| Option | Default | |
+| --- | --- | --- |
+| `origins` | required | Exact origins (`"https://app.example.com"`, no trailing slash), regular expressions matched against the whole origin (`/https:\/\/[a-z0-9-]+\.preview\.example\.com/`), or `"*"` |
+| `methods` | `GET HEAD POST PUT PATCH DELETE` | Methods preflight allows |
+| `headers` | `Accept Authorization Content-Type` | Request headers preflight allows |
+| `expose_headers` | `X-Request-Id` | Response headers scripts may read |
+| `credentials` | `false` | Let browsers send cookies; not allowed with `"*"` |
+| `max_age` | `2.hours` | How long browsers cache a preflight answer; `nil` leaves it to the browser |
+
+Read the origins from the environment so each deployment lists its own: `origins: ENV["CORS_ORIGINS"].split(',')`.
 
 ## Behind a proxy
 
