@@ -72,7 +72,8 @@ module Runcobo
 
   # Signs strings so they can be handed to a client and trusted when they come
   # back: the client can read the value but not change it. Use it for
-  # password-reset links, signed download URLs and session cookies.
+  # password-reset links and signed download URLs. For cookies, use
+  # `EncryptedCookie`.
   #
   # ```
   # RESET_LINKS = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
@@ -126,10 +127,10 @@ module Runcobo
   # read nor change the value. Uses AES-256-GCM.
   #
   # ```
-  # SESSIONS = Runcobo::MessageEncryptor.new(ENV["SESSION_SECRET"])
+  # INVITES = Runcobo::MessageEncryptor.new(ENV["SESSION_SECRET"])
   #
-  # token = SESSIONS.encrypt({user_id: 42}.to_json, purpose: "session", expires_in: 14.days)
-  # SESSIONS.decrypt?(token, purpose: "session") # => %({"user_id":42}), or nil
+  # token = INVITES.encrypt({team_id: 7, email: "ada@example.com"}.to_json, purpose: "invite", expires_in: 7.days)
+  # INVITES.decrypt?(token, purpose: "invite") # => %({"team_id":7,"email":"ada@example.com"}), or nil
   # ```
   #
   # Every token is made for one `purpose`, and only decrypts for that purpose.

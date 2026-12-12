@@ -101,21 +101,46 @@ Runcobo has no built-in sessions, so there's nothing to forge by default. An API
 
 If you authenticate HTML forms with a cookie, protect state-changing requests yourself:
 
-- set the cookie with `http_only: true`, `secure: true` and `samesite: :lax` (or `:strict`),
+- keep the session in a [`Runcobo::EncryptedCookie`](#encrypted-cookies), which sets `HttpOnly`, `Secure` and `SameSite=Lax` for you,
 - accept changes only through `POST`, `PATCH`, `PUT` and `DELETE`, never `GET`,
 - and check a CSRF token, or the `Origin` header, in a `before` filter.
 
-```crystal
-token = SESSIONS.encrypt(user.id.to_s, purpose: "session", expires_in: 14.days)
-context.response.cookies << HTTP::Cookie.new("session", token,
-  http_only: true, secure: true, samesite: HTTP::Cookie::SameSite::Lax)
+### Encrypted cookies
+
+Declare each cookie once, with its name, secret and lifetime, and read, write and delete it by that name:
+
+```crystal [src/app.cr]
+module Blog
+  SESSION_COOKIE = Runcobo::EncryptedCookie.new("session", secret: ENV["SESSION_SECRET"], expires_in: 14.days)
+end
 ```
 
-`SESSIONS` is a [`MessageEncryptor`](#signed-and-encrypted-messages): the cookie can't be read or forged, and expires on its own.
+```crystal
+Blog::SESSION_COOKIE.write(context, user.id.to_s) # sign in
+Blog::SESSION_COOKIE.read?(context)               # in a before filter: "42", or nil
+Blog::SESSION_COOKIE.delete(context)              # sign out
+```
+
+- **The value is encrypted** with a [`MessageEncryptor`](#signed-and-encrypted-messages): clients can't read or change it. `read?` returns `nil` when there's no cookie, or it was changed, has expired, or came from another cookie — the cookie's name is the encryption purpose.
+- **`expires_in`** sets both the cookie's `Max-Age` and the value's expiry, so they always agree. Without it, the cookie lasts until the browser closes and its value never expires.
+- **Attributes:** always `HttpOnly`; `Secure` when the request came over HTTPS (behind a proxy, list it in [trusted proxies](/guide/proxies)); `SameSite=Lax` unless you pass `same_site: :strict` or `:none` (which always adds `Secure`); `Path=/` unless you pass `path:`, and `domain:` if you need one.
+- **`delete`** uses the same path and domain as `write`, so the browser really removes the cookie.
+- **Size:** `write` raises if the cookie would be over 4 KB, which browsers drop without an error. Keep an ID in the cookie, not a whole record.
+- **`old_secrets:`** rotates the secret, as for `MessageEncryptor`.
+
+Wrap it in your base action once, so actions read like the domain:
+
+```crystal
+abstract class Blog::BaseAction < ::BaseAction
+  private def current_user_id? : Int64?
+    Blog::SESSION_COOKIE.read?(context).try(&.to_i64?)
+  end
+end
+```
 
 ## Signed and encrypted messages
 
-To hand a value to a client and trust it when it comes back — a session cookie, a password-reset link, a signed download URL — sign or encrypt it with a secret:
+To hand a value to a client and trust it when it comes back — a password-reset link, a signed download URL, an invitation — sign or encrypt it with a secret. (For a cookie, use [`EncryptedCookie`](#encrypted-cookies), which is built on these.)
 
 | | Client can read it | Client can change it |
 | --- | --- | --- |
@@ -127,7 +152,7 @@ Create each one once, when the app starts — creating one derives its keys:
 ```crystal [src/app.cr]
 module Blog
   RESET_LINKS = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
-  SESSIONS    = Runcobo::MessageEncryptor.new(ENV["SESSION_SECRET"])
+  INVITES     = Runcobo::MessageEncryptor.new(ENV["SESSION_SECRET"])
 end
 ```
 
