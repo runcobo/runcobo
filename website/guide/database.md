@@ -188,7 +188,7 @@ require "./actions/**"
 ```crystal [src/main.cr]
 require "./app"
 
-Blog::Store.open(ENV["DATABASE_URL"]) do |store|
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
   Runcobo.start(handlers: [
     Runcobo::LogHandler.new,
     Runcobo::ErrorHandler.new,
@@ -197,6 +197,8 @@ Blog::Store.open(ENV["DATABASE_URL"]) do |store|
   ] of HTTP::Handler)
 end
 ```
+
+The `observer` adds each request's query count and database time to its [access log](/guide/logging#database-queries).
 
 Start the app with `bin/cobo dev`. It prepares the database and runs `src/main.cr` with `DATABASE_URL` pointing at `blog_development`.
 

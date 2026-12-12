@@ -217,7 +217,7 @@ module Runcobo::Tasks
       <<-CRYSTAL
         require "./app"
 
-        #{@module_name}::Store.open(ENV["DATABASE_URL"]) do |store|
+        #{@module_name}::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(#{@module_name}::Store)) do |store|
           Runcobo.start(handlers: [
             Runcobo::LogHandler.new,
             Runcobo::ErrorHandler.new,
