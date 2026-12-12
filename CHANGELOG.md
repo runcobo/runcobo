@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `Runcobo::QueryLog` logs database queries. Pass
+  `observer: Runcobo::QueryLog.observer(Blog::Store)` to `Store.open` (new
+  projects from `cobo init` do): each request's access log line gains
+  `queries=N db_ms=X`, each query is logged by name at `debug` level under
+  `runcobo.query`, and a query run 10 or more times in one request is logged
+  as a `repeated_query` warning (`QueryLog.repeat_threshold`, `nil` to turn
+  it off). SQL and arguments are never logged.
+
 ## 3.1.6 - 2026-12-12
 
 ### Upgrading from 3.1.5

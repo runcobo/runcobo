@@ -17,6 +17,50 @@ INFO - runcobo: request_completed request_id=7c1f... method=GET path=/notes/1 st
 - The **query string is not logged**, so tokens and personal data in URLs stay out of your logs.
 - Failures are logged at `error` level with the exception attached, as `request_failed` or `unhandled_exception`.
 
+## Database queries
+
+With the store's query observer set to `Runcobo::QueryLog` — `cobo init` writes this in `src/main.cr` — the access log line also shows how many queries the request ran and how long they took in total:
+
+```crystal [src/main.cr]
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
+  Runcobo.start(handlers: [...] of HTTP::Handler)
+end
+```
+
+```text
+INFO - runcobo: request_completed request_id=7c1f... method=GET path=/posts status=200 elapsed_ms=3.912 queries=2 db_ms=1.204
+```
+
+A request that ran no query has no `queries=` field.
+
+Each query is also logged at `debug` level under the `runcobo.query` source, by its name in `db/queries/` — never its SQL or arguments:
+
+```text
+DEBUG - runcobo.query: query name=GetPost elapsed_ms=0.402 -- request_id: "7c1f..."
+DEBUG - runcobo.query: query_failed name=CreatePost elapsed_ms=1.113 error=PQ::PQError -- request_id: "7c1f..."
+```
+
+To see them in development, call `Log.setup_from_env` in `src/main.cr` and add `LOG_LEVEL: DEBUG` to `development_environment` in [`runcobo.yml`](/cli/configuration), or bind only this source:
+
+```crystal
+Log.setup do |config|
+  config.bind "*", :info, Log::IOBackend.new
+  config.bind "runcobo.query", :debug, Log::IOBackend.new
+end
+```
+
+### Repeated queries
+
+When one request runs the same query 10 times or more, a warning names it — usually a lookup inside a loop. Replace it with one batch query ([Avoiding N+1 Queries](/guide/n-plus-one)):
+
+```text
+WARN - runcobo.query: repeated_query name=GetAuthor count=25 method=GET path=/posts
+```
+
+Change the threshold with `Runcobo::QueryLog.repeat_threshold = 20`, or turn the warning off with `nil`.
+
+Queries are counted for the fiber that handles the request. Queries run in a fiber you `spawn` are logged but not counted.
+
 ## Request IDs
 
 When `LogHandler` is installed (it is by default), every request gets an ID:

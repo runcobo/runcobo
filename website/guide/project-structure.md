@@ -123,7 +123,7 @@ require "./actions/**"
 ```crystal [src/main.cr]
 require "./app"
 
-Blog::Store.open(ENV["DATABASE_URL"]) do |store|
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
   Runcobo.start(handlers: [
     Runcobo::LogHandler.new,
     Runcobo::ErrorHandler.new,

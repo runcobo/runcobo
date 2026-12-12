@@ -125,6 +125,7 @@ The **Kind** column says where the replacement comes from:
 | `Rails.cache` | Not provided; a Redis shard | Shard |
 | I18n | Not provided; validation messages are customized in `render_validation_errors` | Shard |
 | `Rails.logger` | Crystal's `Log`; [access logs](/guide/logging) with request IDs | Stdlib |
+| SQL in the log, `ActiveRecord: 3.2ms` | [`Runcobo::QueryLog`](/guide/logging#database-queries): query names at `debug`, `queries=N db_ms=X` on each request, repeated-query warnings | Built in |
 | Active Support time helpers (`1.day.ago`) | `1.day.ago`, `Time.utc` | Stdlib |
 | `ActiveSupport::Notifications` | Not provided | — |
 | rswag, API docs | [`cobo openapi`](/guide/openapi), checked against the code and the tests | Built in |

@@ -67,6 +67,10 @@ Two queries, whatever the number of posts — what Active Record calls eager loa
 `ANY(array)` is PostgreSQL. On MySQL and SQLite, write `WHERE post_id IN (sqlc.slice('post_ids'))`. The generated method takes an array, but raises `ArgumentError` for an empty one, so skip the call when the page is empty. See the crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md).
 :::
 
+## Spot it in the log
+
+With the [query log](/guide/logging#database-queries) on, a query run 10 times or more in one request is logged as a `repeated_query` warning, and every access log line carries `queries=N`. A count that grows with the page size is an N+1.
+
 ## Prove it with a spec
 
 The generated store reports every query it runs to an observer. Attach one in a spec and assert the exact list, so an N+1 fails the build instead of slowing production:
