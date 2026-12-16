@@ -87,7 +87,7 @@ DROP TABLE authors;
 
 Rules `cobo` enforces:
 
-- Every migration starts with `-- migrate:up`; put its rollback under `-- migrate:down`.
+- Every migration marks its forward steps with `-- migrate:up`; put its rollback under `-- migrate:down`.
 - Version prefixes must be 14 digits and unique.
 - Migrations are applied in version order, and dbmate's strict mode refuses to apply a migration older than one already applied.
 - On PostgreSQL, an advisory lock stops two deploys from migrating at once.
@@ -136,6 +136,7 @@ Useful options:
 | `--wait-timeout TIME` | all | Max wait (default `60s`) |
 | `--wait-interval TIME` | all | Time between attempts (default `1s`) |
 | `--migration-lock-timeout TIME` | migrate, rollback | Max wait for the lock (default `5m`). PostgreSQL only. |
+| `--migration-application-name` | migrate, rollback | Include the migration version in the connection's application name. PostgreSQL only. |
 | `-v`, `--verbose` | migrate, rollback | Print each statement's result |
 | `--exit-code` | status | Exit `1` when migrations are pending |
 | `--quiet` | status | No output; implies `--exit-code` |

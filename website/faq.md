@@ -46,7 +46,7 @@ PostgreSQL, MySQL and SQLite, through [crsql](/guide/database). `sqlc.yaml` decl
 
 ### Is there an ORM with models and associations?
 
-No. You write SQL, and `bin/cobo generate` turns each named query into a typed Crystal method. Nothing is loaded lazily, so there are no hidden queries — see [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-one).
+Runcobo's ORM is [crsql](/guide/database), and it's SQL-first: there are no model classes or associations. You write SQL, and `bin/cobo generate` turns each named query into a typed Crystal method. Nothing is loaded lazily, so there are no hidden queries — see [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-one).
 
 ### Do I need sqlc or the `cobo` CLI in production?
 
@@ -64,7 +64,7 @@ Yes, and server-sent events too. Declare a route with `ws "/path"` and accept th
 
 ### Are there sessions or cookie authentication?
 
-There's no built-in session store. Read and write cookies through `context.response.cookies` ([Responses](/guide/responses#headers-cookies-and-status)) and authenticate in a `before` filter. If you use cookies for HTML forms, add CSRF protection — see [Security](/guide/security#csrf-and-cookies).
+There's no built-in session store. Keep a session in a [`Runcobo::EncryptedCookie`](/guide/security#encrypted-cookies), or read and write cookies through `context.response.cookies` ([Responses](/guide/responses#headers-cookies-and-status)), and authenticate in a `before` filter. If you use cookies for HTML forms, add CSRF protection — see [Security](/guide/security#csrf-and-cookies).
 
 ### Background jobs?
 

@@ -164,7 +164,7 @@ They can use the local variables of `call` (`post` above) — there are no `@ins
 
 - **No environments in the app.** Configuration comes from environment variables, which `cobo dev`, `cobo test` and your deploy set — see [`runcobo.yml`](/cli/configuration).
 - **No autoloading.** `src/app.cr` requires the app; `require "./actions/**"` picks up every action.
-- **No sessions or CSRF tokens built in.** Runcobo is API-first; see [Security](/guide/security#csrf-and-cookies) if you render forms.
+- **No session store or CSRF tokens built in.** Runcobo is API-first; keep a session in an [`EncryptedCookie`](/guide/security#encrypted-cookies), and see [Security](/guide/security#csrf-and-cookies) if you render forms.
 - **Exceptions aren't control flow.** Lookups return `nil`; render the `404` yourself.
 - **Compile, then run.** `cobo dev` rebuilds on every save and keeps the old version running if the new one doesn't compile.
 

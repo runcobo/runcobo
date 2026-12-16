@@ -72,4 +72,4 @@ bin/cobo crsql-build          # build bin/crsql without generating
 bin/cobo crsql --help         # pass arguments straight to crsql
 ```
 
-The generator is a development tool only. Your compiled application needs just the generated code and the `pg` driver.
+The generator is a development tool only. Your compiled application needs just the generated code and the database driver (`pg`, `mysql` or `sqlite3`).
