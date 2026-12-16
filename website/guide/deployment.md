@@ -147,7 +147,7 @@ Arguments passed to `Runcobo.start` in code take precedence over these variables
 
 ## 3. Migrate the database
 
-Run migrations from your deploy job, before starting the new version. The job needs the `cobo` binary, `runcobo.yml` and `db/migrations/` from the release being deployed:
+Run migrations from your deploy job, before starting the new version. The job needs the `cobo` binary, `runcobo.yml`, `sqlc.yaml` (the engine comes from it) and `db/migrations/` from the release being deployed:
 
 ```sh
 export PRODUCTION_DATABASE_URL="postgresql://app@db.internal:5432/blog"
@@ -155,7 +155,7 @@ bin/cobo db status production --exit-code    # optional: fail if anything is pen
 bin/cobo db migrate production --wait --migration-lock-timeout 2m
 ```
 
-- `cobo` connects with **`sslmode=verify-full`** unless the URL sets another `sslmode`.
+- PostgreSQL URLs get **`sslmode=verify-full`** unless they set another `sslmode`.
 - On PostgreSQL, an advisory lock stops two deploys from migrating at once. MySQL and SQLite have no migration lock, so run one deploy at a time; MySQL URLs get `tls=true` unless they set `tls`.
 - Production can't be rolled back with `cobo`; ship a corrective migration instead.
 

@@ -18,9 +18,9 @@ end
 
 ## HTTP methods
 
-Use the macro named after the method:
+Use the class method named after the HTTP method:
 
-| Macro | Method |
+| Declaration | Method |
 | --- | --- |
 | `get "/path"` | `GET` |
 | `post "/path"` | `POST` |

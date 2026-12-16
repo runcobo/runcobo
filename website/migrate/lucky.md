@@ -108,7 +108,7 @@ Lucky renders HTML with page classes. Runcobo uses Water templates that sit besi
 
 - **Input is a contract, not a method per param.** One `validate` call checks everything and returns a typed object.
 - **Responses are templates or `render_json`.** There are no serializer classes.
-- **No ORM.** SQL is the source of truth, through [crsql](/guide/database).
+- **A SQL-first ORM.** Runcobo's ORM is [crsql](/guide/database): SQL is the source of truth, with no model classes like Avram's.
 - **Smaller surface.** Runcobo has no asset pipeline, mailer or authentication generator. Bring the libraries you need.
 
 Next: [Installation](/guide/installation), then the [blog tutorial](/guide/example).

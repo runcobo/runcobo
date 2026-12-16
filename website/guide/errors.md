@@ -46,7 +46,7 @@ Any exception that escapes an action is caught by `Runcobo::ErrorHandler`, which
 
 1. logs it once at `error` level, with the request ID, method and path,
 2. **discards** everything the action had already set — headers, cookies and buffered output — so half-written responses never reach the client,
-3. responds `500 Internal Server Error`, keeping the `X-Request-Id` header so the client can quote it in a bug report.
+3. responds `500 Internal Server Error`, keeping the `X-Request-Id` header so the client can quote it in a bug report, and the CORS headers (`Access-Control-*`, `Vary`) so a browser can read the error.
 
 Exception messages are never sent to the client.
 
@@ -76,7 +76,7 @@ Once response headers have been sent (for example while streaming a large file),
 
 ## Not found
 
-Requests that match no route reach `Runcobo::RouteNotFoundHandler`, which responds `404` with the body `404`. Pass a block for a custom response:
+Requests that match no route reach `Runcobo::RouteNotFoundHandler`, which responds `404` with the body `404`. (Until an application declares a route of its own, a `GET /` gets the welcome page instead.) Pass a block for a custom response:
 
 ```crystal
 not_found = Runcobo::RouteNotFoundHandler.new do |context|

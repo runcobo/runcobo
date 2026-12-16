@@ -88,9 +88,9 @@ What a convention gives is never written; writing it anyway is an error.
 
 ## Declarations
 
-All three blocks share the options `desc:`, `eg:`, `enum:` (a literal hash of values and their meanings) and `ext:` (extensions, keys start with `x-`).
+All three blocks share the options `desc:`, `eg:` and `ext:` (extensions, keys start with `x-`); contract and template fields also take `enum:` (a literal hash of values and their meanings).
 
-**Contract** — `field :name` with `desc:`, `eg:`, `enum:`, `ext:` and `in: :query | :body | :path | :header`.
+**Contract** — `field :name` with `desc:`, `eg:`, `enum:`, `ext:` and `in: :query | :body | :path`. Request headers are declared in the action with `header`.
 
 **Template** — `field :name, Type`, with `optional: true` (may be missing) and `nullable: true` (may be `null`). Types are `String`, `Bool`, `Int32`, `Int64`, `Float64`, `Time`, `JSON::Any` and their arrays; `Object do ... end` and `Array do ... end` nest, and `partial "path"` inserts a partial's declared structure. One block per template, at the top level, at the end.
 
@@ -124,7 +124,7 @@ bin/cobo openapi --check                     # CI: fails on a failed check or an
 bin/cobo openapi --explain posts.createPost  # where each part of an operation comes from
 ```
 
-With OpenAPI on, `bin/cobo test` also checks every request the specs make: rendered templates must match their declarations, statuses must be declared, fields must be where the document puts them, and uploads must be declared. Mismatches are listed after the summary and fail the run.
+With OpenAPI on, `bin/cobo test` also checks every request the specs make: rendered templates must match their declarations, statuses must be declared, the validated contract must be the documented one, fields must be where the document puts them, and uploads must be declared. Mismatches are listed after the summary and fail the run.
 
 ## Configuration
 
@@ -132,6 +132,7 @@ With OpenAPI on, `bin/cobo test` also checks every request the specs make: rende
 # config/openapi/openapi.yml
 version: 3.1.0                    # or 3.0.3
 format: json                      # or yaml
+output: swagger/openapi.json      # the default; .yaml with format: yaml
 locales: [en]                     # the language in code, then translations
 info: {title: Blog API, version: 1.0.0}
 servers: [{url: https://api.example.com}]
@@ -179,4 +180,4 @@ Keys are `<Component>.<field path>`, `operations.<operationId>` (with `.desc`, `
 
 `bin/cobo dev` serves Swagger UI at `/docs` with every document and locale `cobo openapi` wrote. Only that development build contains it. It loads Swagger UI from jsDelivr; where the CDN is slow, `bin/cobo openapi --vendor-ui` saves the assets to `swagger/ui/`.
 
-`cobo add openapi` also appends these conventions to `AGENTS.md`, so AI assistants write `openapi` blocks the same way.
+`cobo add openapi` also appends these conventions to an existing `AGENTS.md`, so AI assistants write `openapi` blocks the same way.

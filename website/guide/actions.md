@@ -60,7 +60,7 @@ If a filter halts the request (see [Filters](/guide/filters)) or validation fail
 | `request` | The `HTTP::Request` |
 | `context` | The `HTTP::Server::Context` — the response, and dependencies set by your route handler |
 | `request.route_params` | Raw, percent-decoded path parameters as `Hash(String, String)` |
-| `raw_body` | The request body as a `String`, if it has been read |
+| `raw_body` | The request body as a `String`, read on first use (`nil` for multipart bodies — see [Uploads](/guide/uploads#reading-the-raw-body)) |
 | `upload(name)`, `uploads(name)` | Uploaded files (see [Uploads](/guide/uploads)) |
 | `request.remote_ip`, `request.base_url`, ... | Client and host information (see [Proxies](/guide/proxies)) |
 | `request.request_id` | The request ID, also sent as `X-Request-Id` |

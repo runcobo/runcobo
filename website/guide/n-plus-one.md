@@ -69,7 +69,7 @@ Two queries, whatever the number of posts — what Active Record calls eager loa
 
 ## Spot it in the log
 
-With the [query log](/guide/logging#database-queries) on, a query run 10 times or more in one request is logged as a `repeated_query` warning, and every access log line carries `queries=N`. A count that grows with the page size is an N+1.
+With the [query log](/guide/logging#database-queries) on, a query run 10 times or more in one request is logged as a `repeated_query` warning, and the access log line of every request that ran queries carries `queries=N`. A count that grows with the page size is an N+1.
 
 ## Prove it with a spec
 

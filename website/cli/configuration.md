@@ -75,7 +75,7 @@ If you change generator paths, keep `sqlc.yaml` consistent with them.
 
 | Variable | Used by | Description |
 | --- | --- | --- |
-| `DEVELOPMENT_DATABASE_URL` | local `db` commands, `dev` | Override the development database. Must still be `<prefix>_development` on `localhost`/`127.0.0.1`. |
+| `DEVELOPMENT_DATABASE_URL` | local `db` commands, `dev`, `console`, `runner`, `task` | Override the development database. Must still be `<prefix>_development` on `localhost`/`127.0.0.1`. |
 | `TEST_DATABASE_URL` | local `db` commands, `test` | Same, for `<prefix>_test` |
 | `STAGING_DATABASE_URL` | `db migrate/status/wait/rollback staging` | Staging connection |
 | `PRODUCTION_DATABASE_URL` | `db migrate/status/wait production` | Production connection |

@@ -95,6 +95,7 @@ end
 | `Bool` | Exactly `"true"` or `"false"` | Must be `true` or `false` |
 | `Array(T)` of the above | Repeated keys: `?tag=a&tag=b` | A JSON array |
 | Another contract | — | A nested JSON object |
+| `Array(T)` of a contract | — | A JSON array of objects |
 | `JSON::Any` | — | Any JSON value, unvalidated |
 
 JSON input is **never coerced**: `{"age": "42"}` fails with `invalid_type`. Query and form values are strings by nature, so they are converted — strictly.
@@ -176,14 +177,14 @@ class OrderContract < RequestValidation::Contract
 end
 ```
 
-`input.shipping` is an `AddressContract::Output`, not a hash. Errors inside nested values report their full path, including array indexes:
+`input.shipping` is an `AddressContract::Output`, not a hash. A field can also hold an array of objects — `Array(AddressContract)`. Errors inside nested values report their full path, including array indexes:
 
 ```json
 {"source": "request", "path": ["items", 1], "code": "invalid_type", "params": {"expected": "Int64"}}
 {"source": "request", "path": ["shipping", "city"], "code": "missing", "params": {}}
 ```
 
-Arrays of objects and multi-dimensional arrays are not supported. `JSON::Any` is the escape hatch for free-form data; validate its shape yourself.
+Multi-dimensional arrays are not supported. `JSON::Any` is the escape hatch for free-form data; validate its shape yourself.
 
 ## Rules
 

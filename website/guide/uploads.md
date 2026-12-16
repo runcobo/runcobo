@@ -165,4 +165,4 @@ Runcobo reads the body the first time something needs it — `validate`, `upload
 | Form | `application/x-www-form-urlencoded` |
 | Multipart | `multipart/form-data; boundary=...` |
 
-Parameters like `; charset=utf-8` are ignored, and matching is case-insensitive. A request whose body doesn't match the declared contract gets `415 unsupported_media_type`.
+Parameters like `; charset=utf-8` are ignored, and matching is case-insensitive. A request with a body of any other `Content-Type` gets `415 unsupported_media_type`.

@@ -23,7 +23,7 @@ You need Crystal, [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) 
 git clone https://github.com/runcobo/runcobo.git
 cd runcobo/examples/blog
 shards install
-bin/cobo test --prepare      # 15 examples, 0 failures
+bin/cobo test --prepare      # 17 examples, 0 failures
 BLOG_ADMIN_TOKEN=secret bin/cobo dev
 ```
 
