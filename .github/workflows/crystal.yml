@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [main, codex/development-foundation, codex/request-validation, codex/development-tasks]
   workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 1" # weekly, Monday 02:00 UTC
 
 permissions:
   contents: read
@@ -22,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crystal: ["1.22.0", "1.22.3"]
+        crystal: ["1.22.0", "1.22.3", "latest"]
 
     services:
       postgres:
