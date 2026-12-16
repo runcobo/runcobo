@@ -1,12 +1,12 @@
 ---
 layout: home
-title: Runcobo — The batteries-included web framework for Crystal
+title: Runcobo — Request to SQL. All typed.
 titleTemplate: false
 
 hero:
   name: Runcobo
-  text: The batteries-included web framework for Crystal
-  tagline: One class per endpoint. Typed input, compiled templates and SQL-first data access — all checked by the compiler.
+  text: Request to SQL. All typed.
+  tagline: A compiled web framework for Crystal. Typed request contracts, checked SQL and OpenAPI docs from the same types.
   image:
     src: /logo.svg
     alt: Runcobo

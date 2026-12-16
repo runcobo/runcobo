@@ -7,9 +7,9 @@ const version = '3.2.0'
 // Deployed to GitHub Pages at https://runcobo.github.io/runcobo/
 const base = '/runcobo/'
 const site = 'https://runcobo.github.io/runcobo/'
-const tagline = 'The batteries-included web framework for Crystal'
+const tagline = 'Request to SQL. All typed.'
 const summary =
-  'Runcobo is a batteries-included web framework for Crystal: one class per endpoint, typed request input, compiled templates and SQL-first data access, all checked by the compiler.'
+  'Runcobo is a compiled web framework for Crystal. Typed request contracts, checked SQL and OpenAPI docs from the same types.'
 
 export default defineConfig({
   title: 'Runcobo',

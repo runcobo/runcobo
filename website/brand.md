@@ -21,11 +21,11 @@ Use these when you write about Runcobo, give a talk or link to it from your proj
 
 ## One-line description
 
-> **The batteries-included web framework for Crystal.**
+> **Request to SQL. All typed.**
 
 When you have room for a second sentence:
 
-> One class per endpoint, typed request input, compiled templates and SQL-first data access — all checked by the compiler.
+> A compiled web framework for Crystal. Typed request contracts, checked SQL and OpenAPI docs from the same types.
 
 ## Logo
 
