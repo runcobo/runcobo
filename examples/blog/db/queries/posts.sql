@@ -1,7 +1,7 @@
 -- name: ListPosts :many
 SELECT id, title, body, created_at FROM posts
 ORDER BY id DESC
-LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
+LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: CountPosts :one
 SELECT count(*) AS total FROM posts;

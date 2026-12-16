@@ -35,6 +35,13 @@ describe "GET /posts" do
     json(response)["meta"]["page"].as_i.should eq(2)
   end
 
+  it "answers an empty page for a page number past the end" do
+    response = dispatch("GET", "/posts?page=2147483647&per_page=100")
+
+    response.status_code.should eq(200)
+    json(response)["posts"].as_a.should be_empty
+  end
+
   it "rejects a page size over 100" do
     dispatch("GET", "/posts?per_page=500").status_code.should eq(422)
   end

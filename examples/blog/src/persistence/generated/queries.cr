@@ -308,10 +308,10 @@ module Blog::Store
       end
     end
 
-    LIST_POSTS_SQL = "SELECT id, title, body, created_at FROM posts\nORDER BY id DESC\nLIMIT $2 OFFSET $1"
+    LIST_POSTS_SQL = "SELECT id, title, body, created_at FROM posts\nORDER BY id DESC\nLIMIT $2 OFFSET $1::bigint"
 
     # Source: "posts.sql"
-    def list_posts(*, row_offset : Int32, row_limit : Int32) : Array(ListPostsRow)
+    def list_posts(*, row_offset : Int64, row_limit : Int32) : Array(ListPostsRow)
       __crsql_observe("ListPosts") do
         __crsql_execute do |__crsql_executor|
           __crsql_executor.query_all(LIST_POSTS_SQL, row_offset, row_limit) do |__sqlc_rs|
@@ -322,7 +322,7 @@ module Blog::Store
     end
 
     # Source: "posts.sql"
-    def list_posts(*, row_offset : Int32, row_limit : Int32, &) : Nil
+    def list_posts(*, row_offset : Int64, row_limit : Int32, &) : Nil
       __crsql_observe("ListPosts") do
         __crsql_execute do |__crsql_executor|
           __crsql_executor.query_each(LIST_POSTS_SQL, row_offset, row_limit) do |__sqlc_rs|
