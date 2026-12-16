@@ -53,9 +53,28 @@ Run once, in a project created by `crystal init app` with Runcobo installed — 
 
 `--database` defaults to `postgresql`; `none` leaves out `sqlc.yaml`, `db/` and the store.
 
+It writes:
+
+| File | With `--database none` |
+| --- | --- |
+| `runcobo.yml` | ✓ |
+| `src/app.cr`, `src/main.cr` | ✓ |
+| `src/actions/base_action.cr` | ✓ |
+| `spec/spec_helper.cr` | ✓ |
+| `config/locales/app.en.yml`, `config/locales/rosetta.en.yml` | ✓ |
+| `public/.gitkeep` | ✓ |
+| `AGENTS.md` | ✓ |
+| `sqlc.yaml` | — |
+| `src/web/handlers.cr` | — |
+| `db/migrations/`, `db/queries/health.sql` | — |
+| `src/persistence/generated/queries.cr` (generated) | — |
+| `spec/store_spec.cr` | — |
+
+It also appends `/.local/` to `.gitignore`.
+
 It creates no endpoints. Until you add one, `bin/cobo dev` shows a welcome page at [http://localhost:3000](http://localhost:3000); it disappears as soon as the application declares a route. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
 
-It also writes an `AGENTS.md` that tells coding agents (Codex, Cursor, Claude Code and others that read [the format](https://agents.md)) how a Runcobo project works: the commands, how actions read input, filters, Jbuilder templates, translations and the database workflow. It's the same for every project. Edit it as the project grows. An existing `AGENTS.md` is kept. Claude Code reads it only when the project has no `CLAUDE.md` or `CLAUDE.local.md`; if you add one, import it there with a line reading `@AGENTS.md`.
+It also writes an [`AGENTS.md`](https://agents.md) that tells coding agents how a Runcobo project works; edit it as the project grows. An existing `AGENTS.md` is kept.
 
 ## `cobo add deploy`
 
@@ -63,7 +82,7 @@ It also writes an `AGENTS.md` that tells coding agents (Codex, Cursor, Claude Co
 bin/cobo add deploy [--docker]
 ```
 
-Writes the scripts in `deploy/` that put the application on a server: two web processes behind nginx, any background workers, migrations on each deploy and rollback to earlier releases. By default the server runs the binaries under systemd; `--docker` runs them in containers instead. See [Deployment](/guide/deployment#deploy-to-your-own-server).
+Writes the scripts in `deploy/` that put the application on a server: two web processes behind nginx, any background workers, migrations on each deploy and rollback to earlier releases. By default the server runs the binaries under systemd; `--docker` runs them in containers instead. See [Deployment](/guide/deployment#deploy-with-cobo-add-deploy).
 
 The scripts are plain shell and belong to your project once written; edit them as you need. Running the command again only adds missing files, so after switching `MODE` in `deploy/config.sh` you can run it with or without `--docker` to add the files the other mode uses.
 
@@ -86,7 +105,7 @@ bin/cobo openapi --vendor-ui                     # save the Swagger UI assets fo
 bin/cobo openapi --require src/route_loader.cr   # use another entry file
 ```
 
-Compiles your route-registration file, like `cobo routes`, and writes the document configured in `config/openapi/openapi.yml` (by default `swagger/openapi.json`). It doesn't run tests or connect to a database. It first checks the declarations against the code and writes nothing when a check fails.
+Compiles your [route-registration file](#how-routes-and-openapi-find-the-app), like `cobo routes`, and writes the document configured in `config/openapi/openapi.yml` (by default `swagger/openapi.json`). It doesn't run tests or connect to a database. It first checks the declarations against the code and writes nothing when a check fails.
 
 ## `cobo routes`
 
@@ -98,7 +117,17 @@ bin/cobo routes --require src/route_loader.cr   # use another entry file
 bin/cobo routes --no-color > routes.txt
 ```
 
-By default it loads `src/app.cr`. The file must register actions **without** starting the server — see [Project Structure](/guide/project-structure#app-cr-and-main-cr). It doesn't need `runcobo.yml` or a database.
+It doesn't need `runcobo.yml` or a database.
+
+### How `routes` and `openapi` find the app
+
+`cobo routes` and `cobo openapi` compile a small program that requires one file and then reads the registered routes:
+
+1. the file given with `--require FILE`;
+2. otherwise `src/app.cr`;
+3. otherwise `src/runcobo.cr`, plus every file under `src/actions/` when that directory exists.
+
+The file must register actions **without** starting the server — see [Project Structure](/guide/project-structure#app-cr-and-main-cr). These two commands don't read `application_entry` from `runcobo.yml`; that setting is for [`console`](#cobo-console) and [`runner`](#cobo-runner).
 
 Colors are on for terminals and off when output is redirected, when `NO_COLOR` is set, or for `TERM=dumb`. Force either way with `--color` / `--no-color`.
 
@@ -138,7 +167,7 @@ A project without a `sqlc.yaml` has no database: `cobo dev` skips step 1 and set
 bin/cobo console
 ```
 
-Opens the Crystal interpreter (`crystal i`) with your application entry loaded and the development environment set. Requires a Crystal build that includes the interpreter. The entry is `application_entry` from `runcobo.yml`, or `src/app.cr` if present.
+Opens the Crystal interpreter (`crystal i`) with your application entry loaded and the development environment set. Requires a Crystal build that includes the interpreter. The entry is [`application_entry`](/cli/configuration#development-server) from `runcobo.yml`, or `src/app.cr` if present; with neither, the console starts without the app.
 
 ## `cobo runner`
 
@@ -146,7 +175,7 @@ Opens the Crystal interpreter (`crystal i`) with your application entry loaded a
 bin/cobo runner scripts/backfill.cr -- --dry-run
 ```
 
-Compiles and runs a Crystal script after loading your application entry, with the development environment. Arguments after `--` are passed to the script. The database is not prepared or seeded.
+Compiles and runs a Crystal script after loading your application entry (found as for [`console`](#cobo-console)), with the development environment. Arguments after `--` are passed to the script. The database is not prepared or seeded.
 
 ## `cobo task`
 
@@ -164,7 +193,7 @@ bin/cobo task list
 bin/cobo task run rebuild-search -- books
 ```
 
-Tasks run from the project root with the development environment. Each element of `command` and each extra argument is passed as a separate argument — no shell is involved.
+Tasks run from the project root with the development environment: in a project with a database, `DATABASE_URL` is always the local development database, whatever your shell sets. They're for development chores; run production work as a [worker](/guide/deployment#workers) or a compiled program instead. Each element of `command` and each extra argument is passed as a separate argument — no shell is involved.
 
 ## `cobo test`
 

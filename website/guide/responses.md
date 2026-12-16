@@ -65,20 +65,22 @@ redirect "https://example.com", status_code: 301
 
 `render_empty` sends no body. Use it for `204 No Content`, `304 Not Modified` and `HEAD` responses:
 
-```crystal
-class Posts::DeletePost < Blog::BaseAction
+```crystal [src/actions/posts/delete_post.cr]
+class Posts::DeletePost < Blog::AdminAction
   delete "/posts/:id"
 
   call do
-    input = validate(PostPathContract)
-    if store.delete_post(id: input.id) > 0   # rows deleted
+    input = validate(DeletePostContract)
+    if store.delete_post(id: input.id) > 0
       render_empty status_code: 204
     else
-      render_json({error: "post_not_found"}, status_code: 404)
+      not_found "post"
     end
   end
 end
 ```
+
+`store.delete_post` returns the number of deleted rows.
 
 Runcobo never strips a body for you based on the method or status code — you decide. A route that answers both `GET` and `HEAD`:
 
@@ -90,7 +92,7 @@ class Posts::ExportPost < Blog::BaseAction
   head "/posts/:id/export"
 
   call do
-    input = validate(PostPathContract)
+    input = validate(ExportPostContract)
     if post = store.get_post?(id: input.id)
       body = "#{post.title}\n"
       etag = %("#{Digest::SHA1.hexdigest(body)}")

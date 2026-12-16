@@ -19,28 +19,31 @@ Each action's template sits beside the action in its [business area folder](/gui
 
 Call `render` with no arguments to render the template named after the action:
 
-```crystal
+```crystal [src/actions/posts/show_post.cr]
 class Posts::ShowPost < Blog::BaseAction
   get "/posts/:id"
 
   call do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
+      comments = store.list_comments_for_post(post_id: post.id)
       render   # → src/actions/posts/show_post.jbuilder
     else
-      render_json({error: "post_not_found"}, status_code: 404)
+      not_found "post"
     end
   end
 end
 ```
 
 ```crystal [src/actions/posts/show_post.jbuilder]
-json.id post.id
-json.title post.title
-json.status post.status
+json.partial! "posts/partials/post", post: post
+json.updated_at post.updated_at.to_rfc3339
+json.array!("comments", comments) do |json, comment|
+  json.partial! "comments/partials/comment", comment: comment
+end
 ```
 
-The template is compiled into the action's method, so it can use the **local variables** defined in `call` (`post` above), instance variables and the action's methods — including `store`.
+The template is compiled into the action's method, so it can use the **local variables** defined in `call` (`post` and `comments` above), instance variables and the action's methods — including `store`.
 
 ### How the template is found
 
@@ -112,7 +115,7 @@ Rendering `json.id 1` through this layout produces `{"data":{"id":1}}`.
 Override or disable the layout per action or per call:
 
 ```crystal
-class Feeds::Show < Blog::BaseAction
+class Feeds::ShowFeed < Blog::BaseAction
   layout nil              # no layout for this action and its subclasses
 
   call do
@@ -126,34 +129,39 @@ By default (on `BaseAction`) there is no layout.
 ## Jbuilder
 
 ```crystal [src/actions/posts/list_posts.jbuilder]
-json.count posts.size
 json.array!("posts", posts) do |json, post|
-  json.id post.id
-  json.title post.title
+  json.partial! "posts/partials/post", post: post
+  json.array!("comments", comments[post.id]? || [] of Blog::Store::ListCommentsForPostsRow) do |json, comment|
+    json.partial! "comments/partials/comment", comment: comment
+  end
 end
 json.meta do |json|
-  json.generated_at Time.utc.to_s
+  json.page pagination.page
+  json.per_page pagination.per_page
+  json.total total
 end
 ```
 
 ```json
-{"count":2,"posts":[{"id":1,"title":"A"},{"id":2,"title":"B"}],"meta":{"generated_at":"..."}}
+{"posts":[{"id":2,"title":"B","body":"...","created_at":"...","comments":[]},{"id":1,"title":"A","body":"...","created_at":"...","comments":[...]}],"meta":{"page":1,"per_page":20,"total":2}}
 ```
 
 ### Partials
 
 Extract repeated fragments into partials. A partial declares the locals it needs on its first line:
 
-```crystal [src/actions/posts/partials/summary.jbuilder]
+```crystal [src/actions/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
+json.body post.body
+json.created_at post.created_at.to_rfc3339
 ```
 
-```crystal [src/actions/posts/list_posts.jbuilder]
-json.array!("posts", posts) do |json, post|
-  json.partial! "posts/partials/summary", post: post
-end
+Render one with `json.partial!`, passing the locals — as `list_posts.jbuilder` above does:
+
+```crystal
+json.partial! "posts/partials/post", post: post
 ```
 
 Partial paths are relative to the view root. Missing partials and missing or extra locals are compile errors.
@@ -164,22 +172,42 @@ See the [Jbuilder README](https://github.com/shootingfly/jbuilder) for the full 
 
 ## Water
 
-```crystal [src/actions/pages/home.water]
-div %|class="hero"| {
-  h1 "Welcome, #{user_name}"
+The blog's home page lists recent posts in HTML:
+
+```crystal [src/actions/home/show_home.water]
+h1 I18n.t("home.heading")
+if posts.empty?
+  para I18n.t("home.empty")
+else
   ul {
-    items.each do |item|
-      li item
+    posts.each do |post|
+      li {
+        # Only the numeric id goes into the attribute; text content is escaped.
+        a %|href="/posts/#{post.id}"|, post.title
+        br
+        small "#{I18n.l_date(post.created_at)} · #{I18n.t("home.comments", count: post.comments_count)}"
+      }
     end
   }
-}
+end
 ```
+
+::: warning Attributes are not escaped
+Text passed to tags is **HTML-escaped**, so `a ..., post.title` is safe with untrusted input. Attribute strings such as `%|href="..."|` are output **as is**: interpolate only values you control, like the numeric id above, or escape them with `HTML.escape`. See [Escaping HTML](/guide/security#escaping-html).
+:::
+
+`Home::ShowHome` renders it with `render engine: :water, layout: "application"`, so this layout wraps the page:
 
 ```crystal [src/actions/layouts/application.water]
 Water.new do
   doctype
-  html {
-    head { title "My App" }
+  html %|lang="#{I18n.locale}"| {
+    head {
+      meta %|charset="utf-8"|
+      meta %|name="viewport" content="width=device-width, initial-scale=1"|
+      title I18n.t("layouts.title")
+      style %q{ /* ... */ }
+    }
     body {
       yield_content
     }
@@ -187,7 +215,7 @@ Water.new do
 end
 ```
 
-Text passed to tags is **HTML-escaped**, so `h1 user_name` is safe with untrusted input. See the [Water README](https://github.com/shootingfly/water) for the full DSL.
+See the [Water README](https://github.com/shootingfly/water) for the full DSL.
 
 ## Rendering to a string
 
@@ -202,7 +230,3 @@ end
 ```
 
 Outside an action, use `Runcobo.render_to_string "path/name"` with a path relative to the view root.
-
-## Shortcuts
-
-`render_jbuilder "posts/show_post"` and `render_water "pages/home"` pick the engine explicitly and always resolve the name from the view root.

@@ -60,7 +60,7 @@ Runcobo is built on Crystal's `HTTP::Server`. Each request passes through a chai
   <FlowStep title="Not found" code="RouteNotFoundHandler" note="404 for everything else." />
 </Flow>
 
-Pass your own list to change it. Order matters — a handler only sees requests the handlers before it pass on:
+Pass your own list to change it. Order matters — a handler only sees requests the handlers before it pass on. This list is for a project without a database; with one, your own route handler takes the store, as in the `main.cr` that [`cobo init`](/cli/#cobo-init) writes (see [below](#dependency-injection)):
 
 ```crystal
 Runcobo.start(handlers: [
@@ -78,22 +78,24 @@ Two handlers are always added in front of your list by the server: one that trac
 
 ### Custom handlers
 
-A handler is any class that includes `HTTP::Handler`:
+A handler is any class that includes `HTTP::Handler`. This one answers every request with `503` while a maintenance flag is set:
 
 ```crystal
-class CorsHandler
+class MaintenanceHandler
   include HTTP::Handler
 
   def call(context)
-    context.response.headers["Access-Control-Allow-Origin"] = "https://app.example.com"
-    if context.request.method == "OPTIONS"
-      context.response.status_code = 204
+    if ENV["MAINTENANCE"]? == "true"
+      context.response.status_code = 503
+      context.response.print "Down for maintenance"
       return
     end
     call_next(context)
   end
 end
 ```
+
+For CORS, use the built-in `Runcobo::CORSHandler` shown above rather than writing your own — see [Security](/guide/security#cors).
 
 Use handlers for cross-cutting concerns that apply to every request. Use [filters](/guide/filters) for concerns that belong to specific actions.
 
@@ -143,14 +145,14 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-Create them once in `main.cr`:
+Create them once in `main.cr` (the `observer:` logs each request's queries — see [Logging](/guide/logging#database-queries)):
 
 ```crystal [src/main.cr]
 require "./app"
 
 settings = Blog::Settings.new(public_base_url: ENV["PUBLIC_BASE_URL"])
 
-Blog::Store.open(ENV["DATABASE_URL"]) do |store|
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
   Runcobo.start(handlers: [
     Runcobo::LogHandler.new,
     Runcobo::ErrorHandler.new,
@@ -168,8 +170,8 @@ Why the context rather than the action? Everything that handles the request can 
 
 ```crystal
 server = Runcobo::Server.new(handlers: handlers, proxy_config: proxy_config)
-server.port = 4000
-server.listen   # blocks
+server.port = 0   # the system picks a free port
+server.listen     # blocks; server.port is then the port it chose
 ```
 
 Handlers can be replaced with `server.handlers = [...]` until the server binds its socket.

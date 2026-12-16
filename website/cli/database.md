@@ -2,7 +2,7 @@
 description: Create PostgreSQL, MySQL or SQLite databases for development and test, write and verify SQL migrations, and migrate staging and production.
 ---
 
-# Database & Migrations
+# Migrations
 
 The `cobo db` commands create your development and test databases and apply migrations everywhere. Migrations are run by [dbmate](https://github.com/amacneil/dbmate).
 
@@ -73,16 +73,20 @@ Run `bin/cobo db --help`, or `bin/cobo db migrate --help` for per-command option
 
 Migrations are SQL files in `db/migrations/`, named `YYYYMMDDHHMMSS_description.sql`. Put the forward and backward steps in one file:
 
-```sql [db/migrations/20261201093000_create_authors.sql]
+```sql [db/migrations/20261204000002_create_comments.sql]
 -- migrate:up
-CREATE TABLE authors (
+CREATE TABLE comments (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  name text NOT NULL,
-  bio text
+  post_id bigint NOT NULL REFERENCES posts (id) ON DELETE CASCADE,
+  author text NOT NULL,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE INDEX comments_post_id_index ON comments (post_id);
+
 -- migrate:down
-DROP TABLE authors;
+DROP TABLE comments;
 ```
 
 Rules `cobo` enforces:
@@ -94,7 +98,6 @@ Rules `cobo` enforces:
 - Applied migrations are recorded in `schema_migrations`.
 
 Treat published migration files as immutable. Fix mistakes with a new migration.
-
 
 ## Verifying migrations
 

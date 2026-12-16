@@ -4,11 +4,14 @@ description: Build a release binary, configure it with environment variables, mi
 
 # Deployment
 
-A Runcobo app compiles to a single executable. Templates are compiled in, and the `cobo` toolchain isn't needed at runtime. Deploying means building that executable, migrating the database, and running it with the right environment.
+A Runcobo app compiles to a single executable with its templates and generated queries inside. Deploying means building that executable, migrating the database, and running it with the right environment.
 
-`cobo add deploy` writes shell scripts that do all of this on a server you control. The [sections after it](#_1-build-a-release-binary) describe each step, for other platforms or your own tooling.
+There are two routes:
 
-## Deploy to your own server
+- **[Deploy with `cobo add deploy`](#deploy-with-cobo-add-deploy)** — shell scripts that do every step on a server you control.
+- **[Deploy another way](#deploy-another-way)** — the same steps one by one, for other platforms or your own tooling.
+
+## Deploy with `cobo add deploy`
 
 ```sh
 bin/cobo add deploy            # binaries under systemd
@@ -26,7 +29,7 @@ This writes plain shell scripts into `deploy/`. They're yours from then on: read
 | `server.sh` | Runs on the server; the other scripts call it, and you can too |
 | `nginx.conf` | The nginx site, balancing between the web processes |
 | `APP@.service`, `APP-worker@.service` | systemd services (binary mode) |
-| `Dockerfile` | The image (docker mode) |
+| `Dockerfile` | The image (docker mode) — see [In a container](#in-a-container) |
 
 ### How it runs
 
@@ -60,19 +63,19 @@ On the server, everything lives under `APP_DIR` (default `/opt/APP`), laid out a
 
 ### Workers
 
-Background processes, such as job workers, are separate entry files listed in `deploy/config.sh`:
+Background processes, such as a job worker or a scheduler, are separate entry files listed in `deploy/config.sh`:
 
 ```sh
 WORKERS=(worker:src/worker.cr)
 ```
 
-Each builds into `bin/NAME` and runs as `APP-worker@NAME` (or the container `APP-NAME`). They aren't exposed through nginx. On each deploy they get `SIGTERM` and up to 60 seconds (35 in docker) to finish what they're doing.
+Each builds into `bin/NAME` and runs as `APP-worker@NAME` (or the container `APP-NAME`), with the same `shared/production.env` as the web processes. They aren't exposed through nginx. On each deploy they get `SIGTERM` and up to 60 seconds (35 in docker) to finish what they're doing.
 
 ### First deploy
 
 1. Set `SERVER` in `deploy/config.sh` and your domain in `deploy/nginx.conf`.
 2. Run `deploy/setup.sh`. It asks for the sudo password on the server if needed, creates `APP_DIR`, installs the systemd services (letting the deploy user restart only those) or checks docker, and installs and reloads the nginx site.
-3. Fill in `shared/production.env` on the server, for example `DATABASE_URL=...`. Migrations use `PRODUCTION_DATABASE_URL` if you set it, and `DATABASE_URL` otherwise.
+3. Fill in `shared/production.env` on the server, for example `DATABASE_URL=...`. Every process reads it, and so do migrations: `cobo db migrate production` reads `PRODUCTION_DATABASE_URL`, and `server.sh` sets it to `DATABASE_URL` unless the file sets it.
 4. Run `deploy/deploy.sh`.
 
 nginx passes the client address in `X-Forwarded-For` and `X-Real-IP`; trust `127.0.0.1` as a proxy so `request.remote_ip` sees it — see [Behind a load balancer](#behind-a-load-balancer).
@@ -87,7 +90,9 @@ Run `server.sh` on the server to restart or inspect without deploying:
 /opt/blog/deploy/server.sh rollback
 ```
 
-## 1. Build a release binary
+## Deploy another way
+
+### 1. Build a release binary
 
 ```sh
 shards install --production
@@ -96,7 +101,7 @@ crystal build src/main.cr --release --no-debug -o bin/server
 
 `--release` turns on optimizations; build on the same OS and CPU architecture you deploy to. `shards install` also builds `bin/cobo`, which the [migration step](#_3-migrate-the-database) uses.
 
-What the server needs at runtime:
+What the application process needs at runtime:
 
 | Ship | Why |
 | --- | --- |
@@ -104,32 +109,19 @@ What the server needs at runtime:
 | `public/` | Only if you serve [static files](/guide/static-files) from it |
 | Any directory you read or write at runtime | e.g. the target of [`render_file`](/guide/responses#files) or saved [uploads](/guide/uploads) |
 
-What it does **not** need: `src/` (templates included), `lib/`, `db/queries/`, `sqlc.yaml`, `cobo` or sqlc.
+It doesn't need `src/` (templates included), `lib/`, `db/queries/`, sqlc or `cobo`. The [migration step](#_3-migrate-the-database) is different: it runs `cobo` and needs a few project files.
 
-### In a container
+#### In a container
 
-The Crystal team publishes Alpine-based images on Docker Hub (`crystallang/crystal:<version>-alpine`), which can link a fully static binary with `--static`. A two-stage build keeps the final image small:
+Run `bin/cobo add deploy --docker` and use the `deploy/Dockerfile` it writes, whether or not you use the other scripts. It:
 
-```dockerfile [Dockerfile]
-ARG CRYSTAL_VERSION=1.22.3
+- builds in the Alpine-based `crystallang/crystal` image and links every binary statically: the web process (the `WEB_MAIN` build argument, default `src/main.cr`), each worker in the `WORKERS` build argument and, when the project has `sqlc.yaml`, `cobo`;
+- adds a checksum-verified dbmate, `runcobo.yml`, `sqlc.yaml`, `db/migrations/` and `public/`, so the image can run its own migrations;
+- ends in plain `alpine` with CA certificates and `tzdata`, runs as an unprivileged user (UID 10001), and starts `/app/bin/web`.
 
-FROM crystallang/crystal:${CRYSTAL_VERSION}-alpine AS build
-WORKDIR /app
-COPY shard.yml shard.lock ./
-RUN shards install --production --skip-postinstall --skip-executables   # the image doesn't need cobo
-COPY src/ src/
-RUN crystal build src/main.cr --release --no-debug --static -o bin/server
+`deploy.sh` builds it from a clean copy of `shard.yml`, `shard.lock`, `src/`, `runcobo.yml`, `sqlc.yaml`, `db/migrations/` and `public/`. Give your own build the same files as its context, not the whole project directory, so a local `lib/` isn't copied over the one installed in the image.
 
-FROM alpine:3
-RUN apk add --no-cache ca-certificates
-WORKDIR /app
-COPY --from=build /app/bin/server ./server
-COPY public/ public/
-EXPOSE 3000
-CMD ["./server"]
-```
-
-## 2. Configure with environment variables
+### 2. Configure with environment variables
 
 Runcobo reads these at startup:
 
@@ -139,15 +131,15 @@ Runcobo reads these at startup:
 | `PORT` | `3000` | Port to listen on |
 | `REUSE_PORT` | `false` | `true` lets several processes share the port ([details](/guide/server#multiple-processes)). Any other value fails at startup. |
 | `CERT`, `KEY` | — | Certificate chain and private key files to serve HTTPS directly. Set both or neither. |
-| `SKIP_LOG` | — | `true` removes the access log and request IDs ([details](/guide/logging#turning-access-logs-off)) |
+| `SKIP_LOG` | — | `true` leaves the access log and request IDs out of the default handlers ([details](/guide/logging#turning-access-logs-off)). It does nothing when you pass your own `handlers:`, as the blog does. |
 
 Your own code reads the rest. In the blog app, `main.cr` reads `DATABASE_URL`. If you call [`Log.setup_from_env`](/guide/logging#configuring-output), `LOG_LEVEL` sets the log level.
 
 Arguments passed to `Runcobo.start` in code take precedence over these variables.
 
-## 3. Migrate the database
+### 3. Migrate the database
 
-Run migrations from your deploy job, before starting the new version. The job needs the `cobo` binary, `runcobo.yml`, `sqlc.yaml` (the engine comes from it) and `db/migrations/` from the release being deployed:
+Run migrations from your deploy job, before starting the new version. Unlike the application, this step needs the toolchain: the `cobo` binary, `runcobo.yml`, `sqlc.yaml` (the engine comes from it) and `db/migrations/` from the release being deployed, and dbmate, which `cobo` runs. `cobo` uses a dbmate on the `PATH`, or downloads a pinned copy into `.local/` the first time.
 
 ```sh
 export PRODUCTION_DATABASE_URL="postgresql://app@db.internal:5432/blog"
@@ -155,17 +147,23 @@ bin/cobo db status production --exit-code    # optional: fail if anything is pen
 bin/cobo db migrate production --wait --migration-lock-timeout 2m
 ```
 
+`cobo` ignores `DATABASE_URL`: production commands read only `PRODUCTION_DATABASE_URL`.
+
 - PostgreSQL URLs get **`sslmode=verify-full`** unless they set another `sslmode`.
 - On PostgreSQL, an advisory lock stops two deploys from migrating at once. MySQL and SQLite have no migration lock, so run one deploy at a time; MySQL URLs get `tls=true` unless they set `tls`.
 - Production can't be rolled back with `cobo`; ship a corrective migration instead.
 
-Write migrations that the **running** version can live with — add columns before code uses them, drop them after it stops. See [Database & Migrations](/cli/database#staging-and-production) for all options.
+Write migrations that the **running** version can live with — add columns before code uses them, drop them after it stops. See [Migrations](/cli/database#staging-and-production) for all options.
 
-## 4. Run the server
+### 4. Run the server
 
 ```sh
 DATABASE_URL="postgresql://app@db.internal:5432/blog" PORT=8080 ./bin/server
 ```
+
+## Running in production
+
+These apply whichever route you took.
 
 ### Health checks
 
@@ -196,7 +194,7 @@ Logs go to standard output, one line per request with its request ID ([details](
 
 - Built with `--release` for the target platform
 - `public/` and any runtime directories shipped
-- `DATABASE_URL` and other secrets set in the environment, not in files
+- `DATABASE_URL` and other secrets kept out of the repository: in the environment, or in a file only the server can read, such as `shared/production.env`
 - Migrations applied by the deploy job before the new version starts
 - Health check on `/healthcheck`
 - Shutdown grace period longer than `shutdown_timeout`

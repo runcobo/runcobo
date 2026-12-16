@@ -49,7 +49,7 @@ class CreateNoteContract < RequestValidation::Contract
 end
 
 # What identifies a note in the URL.
-class NotePathContract < RequestValidation::Contract
+class ShowNoteContract < RequestValidation::Contract
   schema do
     required :id, Int64
   end
@@ -78,7 +78,7 @@ class ShowNote < BaseAction
   get "/notes/:id"
 
   call do
-    input = validate(NotePathContract)
+    input = validate(ShowNoteContract)
     if note = NOTES.find { |candidate| candidate.id == input.id }
       render_json({id: note.id, title: note.title, body: note.body})
     else
@@ -158,7 +158,9 @@ The rest of `call` never ran: `validate` rejected the request, and Runcobo answe
 | `{"title": 42}` | 422 | `invalid_type` — a JSON number is not converted to a string |
 | `{}` | 422 | `missing` on `["title"]` |
 | body `{oops` | 400 | `invalid_json` |
-| no `Content-Type` header | 415 | `unsupported_media_type` |
+| a body sent as `text/plain` | 415 | `unsupported_media_type` |
+
+For the last row, change the header in the command above to `-H 'Content-Type: text/plain'`. Leaving the header out doesn't give a `415`: `curl -d` then sends `application/x-www-form-urlencoded`, which is read as a form.
 
 ## Auto-restart during development
 
@@ -170,4 +172,4 @@ Crystal compiles before it runs, so a change needs a rebuild. For this single fi
 - Store data in PostgreSQL, MySQL or SQLite: [Database Access](/guide/database)
 - Learn everything an action can do: [Actions](/guide/actions)
 - Go deeper on validation: [Request Contracts](/guide/contracts)
-- Read a complete application: [Tutorial: A Complete Blog](/guide/example)
+- Read a complete application: [Example: A Complete Blog](/guide/example)

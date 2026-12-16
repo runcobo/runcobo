@@ -8,10 +8,10 @@ Runcobo logs through Crystal's standard [`Log`](https://crystal-lang.org/api/Log
 
 ## Access logs
 
-`Runcobo::LogHandler` (part of the default handlers) logs one line per request:
+`Runcobo::LogHandler`, first in the handler list that `cobo init` writes in `src/main.cr`, logs one line per request:
 
 ```text
-INFO - runcobo: request_completed request_id=7c1f... method=GET path=/notes/1 status=200 elapsed_ms=0.412
+INFO - runcobo: request_completed request_id=7c1f... method=GET path=/posts/1 status=200 elapsed_ms=0.412
 ```
 
 - The **query string is not logged**, so tokens and personal data in URLs stay out of your logs.
@@ -54,7 +54,7 @@ end
 When one request runs the same query 10 times or more, a warning names it — usually a lookup inside a loop. Replace it with one batch query ([Avoiding N+1 Queries](/guide/n-plus-one)):
 
 ```text
-WARN - runcobo.query: repeated_query name=GetAuthor count=25 method=GET path=/posts
+WARN - runcobo.query: repeated_query name=ListCommentsForPost count=25 method=GET path=/posts
 ```
 
 Change the threshold with `Runcobo::QueryLog.repeat_threshold = 20`, or turn the warning off with `nil`.
@@ -63,7 +63,7 @@ Queries are counted for the fiber that handles the request. Queries run in a fib
 
 ## Request IDs
 
-When `LogHandler` is installed (it is by default), every request gets an ID:
+When `LogHandler` is installed, every request gets an ID:
 
 - If the client (or your load balancer) sends a non-empty `X-Request-Id` header, that value is used.
 - Otherwise a random UUID is generated.
@@ -75,12 +75,12 @@ module Posts
   Log = ::Log.for("posts")
 end
 
-class Posts::CreatePost < Blog::BaseAction
+class Posts::CreatePost < Blog::AdminAction
   post "/posts"
 
   call do
     input = validate(CreatePostContract)
-    post = store.create_post(author_id: input.author_id, title: input.title)
+    post = store.create_post(title: input.title, body: input.body)
     Posts::Log.info { "post_created id=#{post.id}" }   # carries request_id in its context
     render_json({id: post.id}, status_code: 201)
   end
@@ -89,19 +89,21 @@ end
 
 ## Configuring output
 
-Use the standard `Log.setup` in your entry point, before starting the server:
+Use the standard `Log.setup` in `src/main.cr`, before starting the server. Pick one of these — a later `Log.setup` replaces an earlier one:
 
-```crystal [src/main.cr]
-require "./app"
+```crystal
+Log.setup(:info)                              # info and above to STDOUT (the default)
+```
 
-Log.setup(:info)                              # default: info to STDOUT
+```crystal
 Log.setup(:debug, Log::IOBackend.new(STDERR)) # more detail, to STDERR
-Log.setup do |config|                         # per-source levels
+```
+
+```crystal
+Log.setup do |config|                         # a level per source
   config.bind "*", :warn, Log::IOBackend.new
   config.bind "runcobo", :info, Log::IOBackend.new
 end
-
-Runcobo.start
 ```
 
 `Runcobo.logger(io, level: :info)` is a shortcut for `Log.setup(level, Log::IOBackend.new(io))`.
@@ -110,12 +112,11 @@ To control the level with the `LOG_LEVEL` environment variable instead (`DEBUG`,
 
 ```crystal
 Log.setup_from_env   # LOG_LEVEL=WARN hides the access log
-Runcobo.start
 ```
 
 ## Turning access logs off
 
-Set `SKIP_LOG=true` to leave `LogHandler` out of the default handlers — handy in benchmarks and some test setups. Exceptions are still logged by `ErrorHandler`.
+Leave `Runcobo::LogHandler` out of the handler list in `src/main.cr`. `SKIP_LOG=true` does the same, but only for the default handlers — when `Runcobo.start` is called without `handlers:`, as in a project without a database. With a database, `main.cr` passes its own list and `SKIP_LOG` has no effect. Either way, exceptions are still logged by `ErrorHandler`.
 
 ::: warning No LogHandler, no request IDs
 `LogHandler` is also what assigns request IDs. Without it, `request.request_id` is `nil`, no `X-Request-Id` header is sent, and exception logs can't be correlated with requests. If you build your own handler list, keep `Runcobo::LogHandler` first.

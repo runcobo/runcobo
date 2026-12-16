@@ -17,26 +17,25 @@ A contract sits next to its action, named after it ([why](/guide/project-structu
 ```crystal [src/actions/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
-    required :author_id, Int64
     required :title, String, filled: true, strip: true, max_size: 200
-    optional :summary, String, nullable: true, max_size: 500
+    required :body, String, filled: true, max_size: 20_000
   end
 end
 ```
 
 ```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::BaseAction
+class Posts::CreatePost < Blog::AdminAction
   post "/posts"
 
   call do
     input = validate(CreatePostContract)
-    input.author_id   # => Int64
-    input.title       # => String
-    input.summary     # => String?
-    # ...
+    post = store.create_post(title: input.title.strip, body: input.body)
+    render status_code: 201
   end
 end
 ```
+
+After `validate`, `input.title` and `input.body` are `String`s. An optional field would be a `String?`.
 
 ## Reading input with `validate`
 
@@ -45,17 +44,18 @@ end
 | Part of the request | Example | Read when |
 | --- | --- | --- |
 | Path parameters | `/posts/:id` | Always |
-| Query string | `?page=2&status=draft` | Always |
+| Query string | `?page=2&per_page=20` | Always |
 | JSON body | `{"title": "Hello"}` | `Content-Type: application/json` (or `application/*+json`) |
 | Form body | `title=Hello` | `application/x-www-form-urlencoded` or `multipart/form-data` |
 
-So one contract describes everything an endpoint takes — an `UpdatePost` contract lists both the `id` from the path and the `title` from the body:
+So one contract describes everything an endpoint takes — the blog's `UpdatePost` contract lists both the `id` from the path and the fields from the body:
 
 ```crystal [src/actions/posts/update_post_contract.cr]
 class Posts::UpdatePostContract < RequestValidation::Contract
   schema do
-    required :id, Int64                          # from /posts/:id
-    required :title, String, filled: true        # from the JSON body
+    required :id, Int64                                               # from the path
+    optional :title, String, filled: true, strip: true, max_size: 200 # from the body
+    optional :body, String, filled: true, max_size: 20_000
   end
 end
 ```
@@ -118,7 +118,7 @@ A scalar field sent twice (`?id=1&id=2`) fails with `multiple_values` instead of
 Every field gets a `<name>_present?` method. It tells "the client didn't send it" apart from "the client sent `null`" — essential for `PATCH` endpoints:
 
 ```crystal
-class UpdateProfileContract < RequestValidation::Contract
+class Profiles::UpdateProfileContract < RequestValidation::Contract
   schema do
     optional :bio, String, nullable: true
   end
@@ -142,7 +142,7 @@ schema do
   required :quantity, Int64, gteq: 1, lteq: 100
   optional :ratio, Float64, gt: 0.0, lt: 1.0
   optional :tags, Array(String), max_size: 5
-  optional :status, String, allowed_values: ["draft", "published"]
+  optional :sort, String, allowed_values: ["newest", "oldest"]
 end
 ```
 
@@ -155,7 +155,7 @@ end
 | `strip: true` | strings | — ignores surrounding whitespace *while checking*; the value itself is unchanged |
 | `allow_blank: true` | strings, arrays | — skips the constraints for `""` or `[]` |
 
-Constraint errors carry their limit in `params`: `{"code": "gteq", "params": {"num": 1}}`, or for `allowed_values`, `{"code": "enum", "params": {"list": "draft, published"}}`.
+Constraint errors carry their limit in `params`: `{"code": "gteq", "params": {"num": 1}}`, or for `allowed_values`, `{"code": "enum", "params": {"list": "newest, oldest"}}`.
 
 Invalid declarations — an unknown option, `gt:` on a `String`, a negative size — are compile errors.
 
@@ -169,7 +169,7 @@ class AddressContract < RequestValidation::Contract
   end
 end
 
-class OrderContract < RequestValidation::Contract
+class Orders::CreateOrderContract < RequestValidation::Contract
   schema do
     required :items, Array(Int64), filled: true
     required :shipping, AddressContract
@@ -191,7 +191,7 @@ Multi-dimensional arrays are not supported. `JSON::Any` is the escape hatch for 
 Use `rule` for checks that involve several fields or business logic. List the fields it depends on; the block receives their converted values, then an `errors` object:
 
 ```crystal
-class SignupContract < RequestValidation::Contract
+class Users::CreateUserContract < RequestValidation::Contract
   schema do
     required :password, String, min_size: 12
     required :password_confirmation, String
@@ -281,7 +281,7 @@ Every failure is answered with a JSON body listing all problems:
 
 | Field | Meaning |
 | --- | --- |
-| `source` | `request` for contract errors; `json`, `form` or `body` when the body itself can't be read; `file` for [uploads](/guide/uploads) |
+| `source` | `request` for contract errors; `json`, `form` or `body` when the body itself can't be read or isn't a JSON object; `file` for [uploads](/guide/uploads) |
 | `path` | Field names and array indexes to the offending value; `[]` means the input as a whole |
 | `code` | A stable, machine-readable code — translate it on the client |
 | `params` | Extra details, such as the expected type or a limit |
@@ -290,12 +290,13 @@ Every failure is answered with a JSON body listing all problems:
 
 | Status | When | Codes |
 | --- | --- | --- |
-| `422` | The input doesn't satisfy the contract | `missing`, `invalid_type`, `null_not_allowed`, `multiple_values`, `unexpected_key`, `expected_object`, constraint and rule codes |
+| `422` | The input doesn't satisfy the contract | `missing`, `invalid_type`, `null_not_allowed`, `multiple_values`, `unexpected_key`, constraint and rule codes |
+| `422` | The JSON body isn't an object, e.g. an array | `expected_object` |
 | `400` | The body can't be parsed | `invalid_json`, `invalid_multipart` |
 | `413` | The body is too large | `body_too_large`, `too_many_files`, `too_many_fields` |
 | `415` | A body with an unsupported `Content-Type` | `unsupported_media_type` |
 
-If the body can't be read (`400`, `413`, `415`), that error is returned on its own; otherwise all contract errors are returned together.
+If the body can't be read (`400`, `413`, `415`) or isn't a JSON object (`expected_object`), that error is returned on its own; otherwise all contract errors are returned together.
 
 ### Customizing the response
 

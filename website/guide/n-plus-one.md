@@ -61,7 +61,11 @@ posts.each do |post|
 end
 ```
 
-Two queries, whatever the number of posts — what Active Record calls eager loading. For another level (each comment's author), repeat the pattern: collect the IDs from the comments and load the authors in one more query.
+Two queries, whatever the number of posts — what Active Record calls eager loading. `ANY(...)` also accepts an empty array, so an empty page needs no special case.
+
+`.as(Int64?)` is needed because crsql generates `post_ids : Array(Int64?)` for a `::bigint[]` parameter, and Crystal arrays are invariant: an `Array(Int64)` isn't an `Array(Int64?)`, so the map has to build the nilable type.
+
+For another level, repeat the pattern: collect the IDs from the rows you just loaded and load the next level in one more query.
 
 ::: tip MySQL and SQLite
 `ANY(array)` is PostgreSQL. On MySQL and SQLite, write `WHERE post_id IN (sqlc.slice('post_ids'))`. The generated method takes an array, but raises `ArgumentError` for an empty one, so skip the call when the page is empty. See the crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md).
@@ -101,4 +105,4 @@ The same observer can log slow queries in production — see the crsql [producti
 - Related rows are loaded with one `ANY(...)` query per level and grouped with `group_by`.
 - Each list endpoint has a spec that checks its queries.
 
-The [blog example](/guide/example#_4-listing-posts) uses both fixes.
+The [blog example](/guide/example#_5-listing-posts) uses both fixes.

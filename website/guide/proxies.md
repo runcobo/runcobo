@@ -8,13 +8,15 @@ Inside an action, `request` exposes the effective connection details:
 
 | Method | Example | Description |
 | --- | --- | --- |
-| `request.remote_ip` | `"203.0.113.7"` | The client's IP address |
+| `request.remote_ip` | `"203.0.113.7"` | The client's IP address, as a `String?` |
 | `request.scheme` | `"https"` | `http` or `https` |
 | `request.ssl?` | `true` | Whether the scheme is `https` |
 | `request.host` | `"api.example.com"` | Host name, without the port |
 | `request.port` | `443` | Port |
 | `request.protocol` | `"https://"` | Scheme with `://` |
 | `request.base_url` | `"https://api.example.com"` | Scheme, host and port — handy for building absolute URLs |
+
+`remote_ip` is `nil` when the connection has no peer address — over a Unix socket, or for a request built in a spec with [`dispatch`](/guide/testing#setup). Handle that case, for example with `request.remote_ip || "unknown"` as a rate-limit key.
 
 ## Behind a proxy
 

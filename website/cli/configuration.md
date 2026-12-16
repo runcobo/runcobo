@@ -51,7 +51,7 @@ For a password or anything else, set a full URL in `DEVELOPMENT_DATABASE_URL` an
 | `development_environment` | `{}` | Variables for `dev`, `console`, `runner` and `task`. Values already set in your shell win. |
 | `secret_environment` | none | Variable name to fill with a random secret. Generated once and stored in `.local/development-secret`, so sessions survive restarts. |
 | `public_base_environment` | none | Variable name to fill with `http://$HOST:$PORT`, unless already set |
-| `application_entry` | `src/app.cr` | File loaded by `console` and `runner` |
+| `application_entry` | `src/app.cr` | File loaded by `console` and `runner`. `routes` and `openapi` don't read it — see [how they find the app](/cli/#how-routes-and-openapi-find-the-app). |
 | `tasks` | `{}` | Named commands for `cobo task` — each with `command` (array) and optional `description` |
 
 Commands are arrays: each element is passed as one argument, with no shell expansion.
@@ -84,10 +84,10 @@ If you change generator paths, keep `sqlc.yaml` consistent with them.
 
 ## Ignore local files
 
+`cobo init` adds one line to `.gitignore`:
+
 ```text [.gitignore]
 /.local/
-/bin/
-/db/schema.snapshot.sql
 ```
 
-`.local/` holds SQLite databases, the `cobo dev` build, the development secret and cached tools.
+`.local/` holds SQLite databases, the `cobo dev` build, the development secret and cached tools. `crystal init app` already ignores `/bin/`, where `bin/cobo` is built. Whether to ignore [`db/schema.snapshot.sql`](/cli/database#schema-snapshot) or commit it is up to you.

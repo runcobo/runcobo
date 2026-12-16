@@ -55,7 +55,7 @@ bin/cobo init                       # PostgreSQL
 bin/cobo init --database sqlite     # or mysql, or none
 ```
 
-`cobo init` writes the [standard layout](/guide/project-structure) — `src/app.cr` and `src/main.cr`, a base action, `spec/spec_helper.cr`, `runcobo.yml`, translation files in `config/locales/`, an `AGENTS.md` for coding agents and, with a database, `sqlc.yaml`, `db/` and a spec that checks the connection — adds the database driver to `shard.yml`, installs it and generates the query code. It replaces the placeholder files `crystal init` wrote and refuses to overwrite anything else; an existing `AGENTS.md` is left as it is.
+`cobo init` writes the [standard layout](/guide/project-structure) and, with a database, adds the driver to `shard.yml`, installs it and generates the query code. It never overwrites your own files. See [`cobo init`](/cli/#cobo-init) for what it writes.
 
 Start it:
 
@@ -73,7 +73,7 @@ Open [http://localhost:3000](http://localhost:3000) — most terminals make the 
 
 With PostgreSQL or MySQL, `cobo` connects to the server on `127.0.0.1` as `postgres` or `root`; set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if yours differs. `bin/cobo test --prepare` creates the test database and checks the connection.
 
-Next, add an action — the [Quick Start](/guide/quick-start) shows how — or read the [blog tutorial](/guide/example) for a complete application.
+Next, add an action — the [Quick Start](/guide/quick-start) shows how — or read the [blog example](/guide/example) for a complete application.
 
 ## The `cobo` CLI
 

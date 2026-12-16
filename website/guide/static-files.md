@@ -9,14 +9,18 @@ Mount a directory with `Runcobo::StaticFiles`. It's an `HTTP::Handler`, so you a
 ```crystal [src/main.cr]
 require "./app"
 
-Runcobo.start(handlers: [
-  Runcobo::LogHandler.new,
-  Runcobo::ErrorHandler.new,
-  Runcobo::StaticFiles.new("/assets", directory: "public", cache_control: "public, max-age=31536000, immutable"),
-  Runcobo::RouteHandler.new,
-  Runcobo::RouteNotFoundHandler.new,
-] of HTTP::Handler)
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
+  Runcobo.start(handlers: [
+    Runcobo::LogHandler.new,
+    Runcobo::ErrorHandler.new,
+    Runcobo::StaticFiles.new("/assets", directory: "public", cache_control: "public, max-age=31536000, immutable"),
+    Blog::RouteHandler.new(store),
+    Runcobo::RouteNotFoundHandler.new,
+  ] of HTTP::Handler)
+end
 ```
+
+This is the `main.cr` that `cobo init` writes, with one handler added. In a project without a database, the router is `Runcobo::RouteHandler.new` and there's no store to open.
 
 Now `GET /assets/css/app.css` serves `public/css/app.css`.
 
