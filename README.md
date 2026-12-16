@@ -7,14 +7,14 @@
   </a>
 </p>
 
-<p align="center"><b>The batteries-included web framework for Crystal.</b></p>
+<p align="center"><b>Request to SQL. All typed.</b></p>
 
 [![Crystal CI](https://github.com/runcobo/runcobo/actions/workflows/crystal.yml/badge.svg)](https://github.com/runcobo/runcobo/actions/workflows/crystal.yml)
 [![Latest release](https://img.shields.io/github/release/runcobo/runcobo.svg?style=flat-square)](https://github.com/runcobo/runcobo/releases)
 [![Docs](https://img.shields.io/badge/docs-online-blue.svg?style=flat-square)](https://runcobo.github.io/runcobo/)
 [![API docs](https://img.shields.io/badge/api_docs-online-brightgreen.svg?style=flat-square)](https://runcobo.github.io/runcobo/api/)
 
-Runcobo is a batteries-included web framework for [Crystal](https://crystal-lang.org).
+Runcobo is a compiled web framework for [Crystal](https://crystal-lang.org), typed from the request to the SQL.
 Each endpoint is one action class that declares its route, validates its input
 against a typed contract and renders its response, with the contract and
 template beside it in the same folder.

@@ -1,10 +1,10 @@
 ---
-description: What Runcobo is — a batteries-included web framework for Crystal — and the ideas behind it.
+description: What Runcobo is — a compiled web framework for Crystal, typed from request to SQL — and the ideas behind it.
 ---
 
 # What is Runcobo?
 
-Runcobo is a **batteries-included web framework for [Crystal](https://crystal-lang.org)**. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
+Runcobo is a **compiled web framework for [Crystal](https://crystal-lang.org)**, typed from the request to the SQL. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
 
 It's built around one idea: **everything about an endpoint lives together** — its route, the input it accepts, its logic and its response, side by side in one folder.
 
