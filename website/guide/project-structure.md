@@ -6,15 +6,22 @@ description: How a Runcobo application is organized — business areas with acti
 
 A Runcobo application is organized **by business area**. Each area is one flat folder under `src/actions/`, and every endpoint in it is three files with the same name: the action, its contract and its template. Everything else in `src/` is grouped by responsibility.
 
-[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project — `app.cr`, `main.cr`, the base action, `config/locales/`, `public/`, `spec/`, the settings files and, with a database, `web/handlers.cr`, `persistence/generated/` and `db/`; business areas, `shared/` and `integrations/` are folders you add. The examples throughout this guide come from this blog application:
+[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project — `app.cr`, `main.cr`, the base action, `config/locales/`, `public/`, `spec/`, the settings files and, with a database, `web/handlers.cr`, `persistence/generated/` and `db/`; business areas are folders you add, and `support.cr`, `shared/` and `integrations/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
 
 ```tree
 blog/
   src/
     app.cr                       # Loads the application
     main.cr                      # Opens the store and starts the server
+    seed.cr                      # Sample data for cobo db seed
     actions/
       base_action.cr             # Blog::BaseAction, the base of every action
+      admin_action.cr            # Blog::AdminAction, for actions that need the admin token
+      layouts/
+        application.water        # The HTML layout
+      home/
+        show_home.cr             # Home::ShowHome
+        show_home.water          # Its page
       posts/                     # One business area
         create_post.cr           # Posts::CreatePost
         create_post_contract.cr  # Its input
@@ -22,28 +29,30 @@ blog/
         show_post.cr
         show_post_contract.cr
         show_post.jbuilder
-        support.cr               # Code shared by this area's actions
+        ...
         partials/
           post.jbuilder          # Templates shared by this area's actions
-      authors/
-        ...
+      comments/
+        create_comment.cr
+        create_comment_contract.cr
+        create_comment.jbuilder
+        partials/
+          comment.jbuilder
     web/                         # The request boundary
       handlers.cr                # Puts the store on each request
     persistence/
       generated/
         queries.cr               # Written by cobo generate
-    shared/                      # Helpers used across areas
-    integrations/                # Clients for outside services
   db/
     migrations/                  # SQL migrations
     queries/                     # Named SQL queries, one file per table
-      authors.sql
+      comments.sql
       posts.sql
   config/
     locales/                     # Translations: app.<language>.yml, rosetta.<language>.yml
   public/                        # Static files
   spec/
-  AGENTS.md                      # Instructions for coding agents
+  AGENTS.md                      # Instructions for coding agents, written by cobo init
   runcobo.yml                    # Settings for cobo
   sqlc.yaml                      # Settings for code generation
   shard.yml
@@ -68,9 +77,10 @@ class Posts::ShowPost < Blog::BaseAction
   call do
     input = validate(ShowPostContract)   # path, query and body, checked together
     if post = store.get_post?(id: input.id)
+      comments = store.list_comments_for_post(post_id: post.id)
       render   # → src/actions/posts/show_post.jbuilder
     else
-      render_json({error: "post_not_found"}, status_code: 404)
+      not_found "post"   # a helper in Blog::BaseAction, below
     end
   end
 end
@@ -78,13 +88,18 @@ end
 
 ```crystal [src/actions/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
+json.updated_at post.updated_at.to_rfc3339
+json.array!("comments", comments) do |json, comment|
+  json.partial! "comments/partials/comment", comment: comment
+end
 ```
 
 ```crystal [src/actions/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
-json.status post.status
+json.body post.body
+json.created_at post.created_at.to_rfc3339
 ```
 
 - **Names line up.** `Posts::ShowPost` lives in `posts/show_post.cr`, its contract is `Posts::ShowPostContract` in `show_post_contract.cr`, and `render` finds `show_post.jbuilder` beside it. Inside `Posts::ShowPost`, the contract can be written as just `ShowPostContract`.
@@ -114,9 +129,10 @@ require "runcobo"
 require "pg"
 require "./persistence/generated/queries"
 
-Runcobo.i18n(default: :en)
+Runcobo.i18n(default: :en, available: [:en, :"zh-CN"])
 
 require "./actions/base_action"
+require "./actions/admin_action"
 require "./web/handlers"
 require "./actions/**"
 ```
@@ -155,11 +171,27 @@ Every action inherits from one abstract base class, named after the application.
 
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
+  before set_locale
+
   protected def store : Blog::Store::Queries
     context.blog_store
   end
+
+  # Every request starts in the default locale; pick the reader's from the
+  # Accept-Language header.
+  private def set_locale
+    I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)
+    context.response.headers["Content-Language"] = I18n.locale
+    context.response.headers.add("Vary", "Accept-Language")
+  end
+
+  private def not_found(resource : String)
+    render_json({error: "#{resource}_not_found"}, status_code: 404)
+  end
 end
 ```
+
+`Blog::AdminAction` inherits from it and adds a `before` filter that checks the admin token, so the actions that change posts inherit from `Blog::AdminAction` instead — see [Filters](/guide/filters).
 
 `store` comes from the request context, where `Blog::RouteHandler` puts it for every request:
 
@@ -184,7 +216,7 @@ end
 [Database Access](/guide/database#_4-give-actions-a-store) explains `Blog::Store`, and [Dependency injection](/guide/server#dependency-injection) why dependencies travel on the context.
 
 ::: warning Require order
-Crystal needs a class defined before another class inherits from it. `require "./actions/**"` loads a folder's own files (alphabetically) before its subfolders, so `actions/base_action.cr` would come first anyway — `app.cr` requires it explicitly so the order is visible and doesn't depend on file names.
+Crystal needs a class defined before another class inherits from it. `require "./actions/**"` loads a folder's own files alphabetically, so `admin_action.cr` would load before `base_action.cr` — and `Blog::AdminAction` inherits from `Blog::BaseAction`. That's why `app.cr` requires the base actions explicitly, in order, before `actions/**`.
 :::
 
 ## Ignored files

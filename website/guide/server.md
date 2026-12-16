@@ -78,22 +78,24 @@ Two handlers are always added in front of your list by the server: one that trac
 
 ### Custom handlers
 
-A handler is any class that includes `HTTP::Handler`:
+A handler is any class that includes `HTTP::Handler`. This one answers every request with `503` while a maintenance flag is set:
 
 ```crystal
-class CorsHandler
+class MaintenanceHandler
   include HTTP::Handler
 
   def call(context)
-    context.response.headers["Access-Control-Allow-Origin"] = "https://app.example.com"
-    if context.request.method == "OPTIONS"
-      context.response.status_code = 204
+    if ENV["MAINTENANCE"]? == "true"
+      context.response.status_code = 503
+      context.response.print "Down for maintenance"
       return
     end
     call_next(context)
   end
 end
 ```
+
+For CORS, use the built-in `Runcobo::CORSHandler` shown above rather than writing your own — see [Security](/guide/security#cors).
 
 Use handlers for cross-cutting concerns that apply to every request. Use [filters](/guide/filters) for concerns that belong to specific actions.
 
