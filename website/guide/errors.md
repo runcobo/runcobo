@@ -18,6 +18,7 @@ Errors that are part of your API — "not found", "already taken", "not allowed"
 
 ```crystal
 call do
+  input = validate(ShowPostContract)
   if post = store.get_post?(id: input.id)
     render_json({id: post.id, title: post.title})
   else
@@ -26,15 +27,36 @@ call do
 end
 ```
 
-To turn a specific exception into a response, rescue it inside `call`. Here, a foreign key violation from PostgreSQL means the author doesn't exist:
+Where you can, let the query express the error. The blog's `CreateComment` inserts only when the post exists, so `store.create_comment?` returns `nil` for a missing post and the action answers `404` — no foreign key error to catch.
 
-```crystal
-call do
-  post = store.create_post(author_id: input.author_id, title: input.title)
-  render_json({id: post.id}, status_code: 201)
-rescue error : PQ::PQError
-  raise error unless error.field_message(:code) == "23503"   # foreign_key_violation
-  render_json({error: "author_not_found"}, status_code: 422)
+When a constraint can only be checked by the database, rescue the exception inside `call` and check the PostgreSQL error code. Here, a newsletter signup (not part of the blog) stores each address once, in a `subscribers` table whose `email` column is `UNIQUE`:
+
+```sql [db/queries/subscribers.sql]
+-- name: CreateSubscriber :one
+INSERT INTO subscribers (email) VALUES (sqlc.arg(email))
+RETURNING id, email;
+```
+
+```crystal [src/actions/subscribers/create_subscriber_contract.cr]
+class Subscribers::CreateSubscriberContract < RequestValidation::Contract
+  schema do
+    required :email, String, filled: true, strip: true, max_size: 254
+  end
+end
+```
+
+```crystal [src/actions/subscribers/create_subscriber.cr]
+class Subscribers::CreateSubscriber < Blog::BaseAction
+  post "/subscribers"
+
+  call do
+    input = validate(CreateSubscriberContract)
+    subscriber = store.create_subscriber(email: input.email)
+    render_json({id: subscriber.id}, status_code: 201)
+  rescue error : PQ::PQError
+    raise error unless error.field_message(:code) == "23505"   # unique_violation
+    render_json({error: "already_subscribed"}, status_code: 409)
+  end
 end
 ```
 
@@ -60,12 +82,14 @@ error_handler = Runcobo::ErrorHandler.new do |context, error|
   {error: "internal_error", request_id: context.request.request_id}.to_json(context.response)
 end
 
-Runcobo.start(handlers: [
-  Runcobo::LogHandler.new,
-  error_handler,
-  Runcobo::RouteHandler.new,
-  Runcobo::RouteNotFoundHandler.new,
-] of HTTP::Handler)
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
+  Runcobo.start(handlers: [
+    Runcobo::LogHandler.new,
+    error_handler,
+    Blog::RouteHandler.new(store),
+    Runcobo::RouteNotFoundHandler.new,
+  ] of HTTP::Handler)
+end
 ```
 
 You can also change the status — for example, to `503` for a known "maintenance" exception. If the block itself raises, Runcobo logs that too and falls back to the plain-text `500`.

@@ -6,7 +6,7 @@ titleTemplate: false
 hero:
   name: Runcobo
   text: The batteries-included web framework for Crystal
-  tagline: One class per endpoint. Typed input, compiled templates and a SQL-first ORM — all checked by the compiler.
+  tagline: One class per endpoint. Typed input, compiled templates and SQL-first data access — all checked by the compiler.
   image:
     src: /logo.svg
     alt: Runcobo
@@ -35,7 +35,7 @@ features:
     details: JSON and HTML templates are compiled into your binary. A missing template is a build error.
     link: /guide/views
   - icon: { src: /icons/database.svg, width: 24, height: 24, wrap: true }
-    title: SQL-first ORM
+    title: SQL-first data access
     details: crsql turns the SQL you write into typed Crystal methods — on PostgreSQL, MySQL or SQLite.
     link: /guide/database
   - icon: { src: /icons/server.svg, width: 24, height: 24, wrap: true }
@@ -65,6 +65,8 @@ src/actions/posts/
   show_post.cr
   show_post_contract.cr
   show_post.jbuilder
+  partials/
+    post.jbuilder
 ```
 
 </div>
@@ -73,12 +75,12 @@ src/actions/posts/
 ::: code-group
 
 ```crystal [create_post.cr]
-class Posts::CreatePost < Blog::BaseAction
+class Posts::CreatePost < Blog::AdminAction
   post "/posts"
 
   call do
     input = validate(CreatePostContract)
-    post = store.create_post(author_id: input.author_id, title: input.title)
+    post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
   end
 end
@@ -87,15 +89,22 @@ end
 ```crystal [create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
-    required :author_id, Int64
-    required :title, String, filled: true, max_size: 200
+    required :title, String, filled: true, strip: true, max_size: 200
+    required :body, String, filled: true, max_size: 20_000
   end
 end
 ```
 
 ```crystal [create_post.jbuilder]
+json.partial! "posts/partials/post", post: post
+```
+
+```crystal [partials/post.jbuilder]
+# locals: post
 json.id post.id
 json.title post.title
+json.body post.body
+json.created_at post.created_at.to_rfc3339
 ```
 
 :::
@@ -112,6 +121,7 @@ json.title post.title
 
 <Flow>
   <FlowStep title="Match the route" code='post "/posts"' />
+  <FlowStep title="Run before filters" code="before authenticate" note="No admin token? A 401 goes back and call never runs." />
   <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid? A 422 goes back and call stops." />
   <FlowStep title="Run your logic" code="store.create_post(...)" note="A typed method generated from SQL." />
   <FlowStep title="Render" code="create_post.jbuilder" note="Compiled into the binary." />
@@ -123,6 +133,11 @@ json.title post.title
 
 ## Start in a minute
 
+```sh
+crystal init app blog
+cd blog
+```
+
 ```yaml [shard.yml]
 dependencies:
   runcobo:
@@ -132,8 +147,10 @@ dependencies:
 
 ```sh
 shards install       # also builds bin/cobo
+bin/cobo init        # turns it into a Runcobo app
+bin/cobo dev         # http://localhost:3000
 ```
 
-[Build your first API →](/guide/quick-start){.home-cta}
+[Read the installation guide →](/guide/installation){.home-cta}
 
 </div>

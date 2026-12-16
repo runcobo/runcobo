@@ -4,7 +4,7 @@ description: Use PostgreSQL in a Runcobo app — migrations, SQL queries compile
 
 # Database Access
 
-Runcobo's ORM is **[crsql](https://github.com/shootingfly/sqlc-gen-crystal)**, built for Runcobo. It's SQL-first: you write each query as a named SQL statement, and `cobo generate` turns it into a typed Crystal method you call from actions. It works with **PostgreSQL, MySQL and SQLite**.
+Runcobo's data access is **[crsql](https://github.com/shootingfly/sqlc-gen-crystal)**, built for Runcobo. It's SQL-first, not an ORM: you write each query as a named SQL statement, and `cobo generate` turns it into a typed Crystal method you call from actions. It works with **PostgreSQL, MySQL and SQLite**.
 
 ## How it fits together
 
@@ -12,35 +12,29 @@ Runcobo's ORM is **[crsql](https://github.com/shootingfly/sqlc-gen-crystal)**, b
   <FlowStep title="Write migrations and queries" code="db/migrations/*.sql  ·  db/queries/*.sql" />
   <FlowStep title="Generate" code="bin/cobo generate" note="Checks each query against your migrations." />
   <FlowStep title="Get typed methods" code="src/persistence/generated/queries.cr" note="Blog::Store — one method per query." />
-  <FlowStep title="Call them from actions" code="store.list_posts" note="main.cr opens the store and hands it to actions." />
+  <FlowStep title="Call them from actions" code="store.get_post?(id: input.id)" note="main.cr opens the store and hands it to actions." />
 </Flow>
 
-The rest of this page builds that for a small blog with authors and posts, on PostgreSQL. You need a PostgreSQL server running locally and [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) `1.31.1` on your `PATH`. Using MySQL or SQLite? The steps are the same — see [what changes](#mysql-and-sqlite).
+The rest of this page builds the schema of the [blog example](/guide/example) — posts and their comments — on PostgreSQL. You need a PostgreSQL server running locally and [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) `1.31.1` on your `PATH`. Using MySQL or SQLite? The steps are the same — see [what changes](#mysql-and-sqlite).
 
-## 1. Configure the project
+## 1. What `cobo init` set up
 
-Add the PostgreSQL driver:
+`bin/cobo init` (PostgreSQL is the default) already wrote everything the database needs. There's nothing to add; here's what each file does:
 
-```yaml [shard.yml]
-dependencies:
-  runcobo:
-    github: runcobo/runcobo
-    version: ~> 3.1
-  pg:
-    github: will/crystal-pg
-    version: ~> 0.31.0
-```
+| File | What it does |
+| --- | --- |
+| `shard.yml` | Lists the `pg` driver next to `runcobo`. |
+| `runcobo.yml` | Names the local databases: `database_prefix: blog` gives `blog_development` and `blog_test`. |
+| `sqlc.yaml` | Tells sqlc where the SQL lives and where to write the Crystal code. |
+| `db/migrations/` | Your migrations. Empty for now. |
+| `db/queries/health.sql` | A `Ping` query, so there's generated code from the start. `spec/store_spec.cr` uses it to check the test database. |
+| `src/web/handlers.cr`, `src/actions/base_action.cr` | Put the store on each request and give actions a `store` method — see [step 4](#_4-give-actions-a-store). |
+| `src/app.cr` | Requires `pg` and the generated queries. |
+| `src/main.cr` | Opens the store and starts the server. |
 
-Tell `cobo` about your local database:
+`cobo` connects to the PostgreSQL server at `127.0.0.1:5432` as `postgres`; set `database_user` and `database_port` in `runcobo.yml` if yours differs.
 
-```yaml [runcobo.yml]
-name: blog
-database_prefix: blog      # databases: blog_development, blog_test
-```
-
-`cobo` connects to the PostgreSQL server at `127.0.0.1:5432` as `postgres`; set `database_user` and `database_port` here if yours differs.
-
-Tell sqlc where the SQL lives and where to write the Crystal code:
+`sqlc.yaml` is the one you'll read most:
 
 ```yaml [sqlc.yaml]
 version: "2"
@@ -60,55 +54,68 @@ sql:
           module: Blog::Store      # the generated module
 ```
 
-These are set up once per project. See [runcobo.yml](/cli/configuration) and [Code Generation](/cli/codegen) for every option.
+See [runcobo.yml](/cli/configuration) and [Code Generation](/cli/codegen) for every option.
 
 ## 2. Create the tables
 
-Write a migration:
+Write one migration per table:
 
-```sql [db/migrations/20261201000000_create_blog.sql]
+```sql [db/migrations/20261204000001_create_posts.sql]
 -- migrate:up
-CREATE TABLE authors (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  name text NOT NULL,
-  bio text
-);
-
 CREATE TABLE posts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  author_id bigint NOT NULL REFERENCES authors(id),
   title text NOT NULL,
-  status text NOT NULL DEFAULT 'draft'
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 -- migrate:down
 DROP TABLE posts;
-DROP TABLE authors;
 ```
 
-Create the development database and apply it:
+```sql [db/migrations/20261204000002_create_comments.sql]
+-- migrate:up
+CREATE TABLE comments (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  post_id bigint NOT NULL REFERENCES posts (id) ON DELETE CASCADE,
+  author text NOT NULL,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX comments_post_id_index ON comments (post_id);
+
+-- migrate:down
+DROP TABLE comments;
+```
+
+Create the development database and apply them:
 
 ```sh
 bin/cobo db prepare
 ```
 
-`cobo` creates `blog_development` on your PostgreSQL server and runs the migration. See [Database & Migrations](/cli/database) for the details.
+`cobo` creates `blog_development` on your PostgreSQL server and runs the migrations. See [Migrations](/cli/database) for the details.
 
 ## 3. Write queries and generate code
 
-Each query starts with a comment naming it and saying what it returns — `:one` row, `:many` rows, or `:exec` for nothing:
+Each query starts with a comment naming it and saying what it returns — `:one` row or `:many` rows here; [Code Generation](/cli/codegen#what-gets-generated) lists every kind:
 
 ```sql [db/queries/posts.sql]
--- name: CreatePost :one
-INSERT INTO posts (author_id, title)
-VALUES (sqlc.arg(author_id), sqlc.arg(title))
-RETURNING id, author_id, title, status;
-
 -- name: GetPost :one
-SELECT id, author_id, title, status FROM posts WHERE id = sqlc.arg(id);
+SELECT id, title, body, created_at, updated_at FROM posts WHERE id = sqlc.arg(id);
 
--- name: ListPosts :many
-SELECT id, author_id, title, status FROM posts ORDER BY id DESC;
+-- name: CreatePost :one
+INSERT INTO posts (title, body) VALUES (sqlc.arg(title), sqlc.arg(body))
+RETURNING id, title, body, created_at, updated_at;
+```
+
+```sql [db/queries/comments.sql]
+-- name: ListCommentsForPost :many
+SELECT id, post_id, author, body, created_at FROM comments
+WHERE post_id = sqlc.arg(post_id)
+ORDER BY id;
 ```
 
 `sqlc.arg(name)` declares a parameter. Generate:
@@ -124,16 +131,17 @@ This writes `src/persistence/generated/queries.cr`. For each query you get a met
 module Blog::Store
   struct GetPostRow
     getter id : Int64
-    getter author_id : Int64
     getter title : String
-    getter status : String
+    getter body : String
+    getter created_at : Time
+    getter updated_at : Time
   end
 
   class Queries
-    def create_post(*, author_id : Int64, title : String) : CreatePostRow
     def get_post(*, id : Int64) : GetPostRow           # raises if no row
     def get_post?(*, id : Int64) : GetPostRow?         # nil if no row
-    def list_posts : Array(ListPostsRow)
+    def create_post(*, title : String, body : String) : CreatePostRow
+    def list_comments_for_post(*, post_id : Int64) : Array(ListCommentsForPostRow)
   end
 end
 ```
@@ -142,51 +150,7 @@ The types come from your schema: `title` is `String` because the column is `NOT 
 
 ## 4. Give actions a store
 
-The generated `Blog::Store.open(url)` opens a connection pool and yields a `Blog::Store::Queries` — the object you call queries on. Open it once when the app starts, then make it available to every request.
-
-Dependencies travel on the request context. Declare a property for the store, and set it in a route handler — `Runcobo::RouteHandler` creates the action for each request, and `build_action` runs just before. Both belong to the request boundary, so they go in `web/`:
-
-```crystal [src/web/handlers.cr]
-class HTTP::Server::Context
-  property! blog_store : Blog::Store::Queries
-end
-
-module Blog
-  class RouteHandler < Runcobo::RouteHandler
-    def initialize(@store : Store::Queries)
-    end
-
-    protected def build_action(action_class : Runcobo::Action.class, context : HTTP::Server::Context) : Runcobo::Action
-      context.blog_store = @store
-      super
-    end
-  end
-end
-```
-
-Give every action a short way to reach it, in the application's base action:
-
-```crystal [src/actions/base_action.cr]
-abstract class Blog::BaseAction < ::BaseAction
-  protected def store : Blog::Store::Queries
-    context.blog_store
-  end
-end
-```
-
-Load everything in `app.cr`, and open the store in `main.cr`:
-
-```crystal [src/app.cr]
-require "runcobo"
-require "pg"
-require "./persistence/generated/queries"
-
-Runcobo.i18n(default: :en)
-
-require "./actions/base_action"
-require "./web/handlers"
-require "./actions/**"
-```
+The generated `Blog::Store.open(url)` opens a connection pool and yields a `Blog::Store::Queries` — the object you call queries on. `cobo init` wrote `src/main.cr` to open it once, when the app starts:
 
 ```crystal [src/main.cr]
 require "./app"
@@ -201,44 +165,15 @@ Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog:
 end
 ```
 
-The `observer` adds each request's query count and database time to its [access log](/guide/logging#database-queries).
+- `Blog::RouteHandler`, in `src/web/handlers.cr`, puts the store on each request's context, and `Blog::BaseAction#store` reads it back. [Dependency injection](/guide/server#dependency-injection) shows both and explains why nothing is global.
+- The `observer` adds each request's query count and database time to its [access log](/guide/logging#database-queries).
+- Specs build a `Blog::RouteHandler` with a store on the test database and [dispatch requests](/guide/testing#setup) through it.
 
 Start the app with `bin/cobo dev`. It prepares the database and runs `src/main.cr` with `DATABASE_URL` pointing at `blog_development`.
 
-::: tip Why not a global?
-Passing the store in keeps database access explicit and makes tests straightforward: specs build a `Blog::RouteHandler` with a store on the test database and [dispatch requests](/guide/testing#setup) through it.
-:::
-
 ## 5. Use it in actions
 
-Each endpoint is three files in `src/actions/posts/` — the action, its contract and its template ([why](/guide/project-structure#one-endpoint-three-files)). Creating a post:
-
-```crystal [src/actions/posts/create_post_contract.cr]
-class Posts::CreatePostContract < RequestValidation::Contract
-  schema do
-    required :author_id, Int64
-    required :title, String, filled: true, max_size: 200
-  end
-end
-```
-
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::BaseAction
-  post "/posts"
-
-  call do
-    input = validate(CreatePostContract)
-    post = store.create_post(author_id: input.author_id, title: input.title)
-    render status_code: 201
-  end
-end
-```
-
-```crystal [src/actions/posts/create_post.jbuilder]
-json.partial! "posts/partials/post", post: post
-```
-
-Showing one:
+Each endpoint is three files in `src/actions/posts/` — the action, its contract and its template ([why](/guide/project-structure#one-endpoint-three-files)). Showing a post with its comments:
 
 ```crystal [src/actions/posts/show_post_contract.cr]
 class Posts::ShowPostContract < RequestValidation::Contract
@@ -255,6 +190,7 @@ class Posts::ShowPost < Blog::BaseAction
   call do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
+      comments = store.list_comments_for_post(post_id: post.id)
       render
     else
       render_json({error: "post_not_found"}, status_code: 404)
@@ -265,24 +201,29 @@ end
 
 ```crystal [src/actions/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
+json.updated_at post.updated_at.to_rfc3339
+json.array!("comments", comments) do |json, comment|
+  json.partial! "comments/partials/comment", comment: comment
+end
 ```
-
-Both responses share one partial:
 
 ```crystal [src/actions/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
-json.status post.status
+json.body post.body
+json.created_at post.created_at.to_rfc3339
 ```
 
-The contract hands you an `Int64` and a `String`; the query method expects exactly those. The template lists the fields to return one by one — a row is a data-access result, not an API response, so adding a column never leaks it to clients.
+The contract hands you an `Int64`; the query method expects exactly that. The template lists the fields to return one by one — a row is a data-access result, not an API response, so adding a column never leaks it to clients.
 
-That's the whole workflow. For filters, joins, partial updates and transactions, see [Query Recipes](/guide/query-recipes). Coming from Rails or Lucky? The recipes page ends with [how Active Record concepts map to crsql](/guide/query-recipes#coming-from-active-record).
+Creating a post calls `store.create_post(title: input.title, body: input.body)` the same way; the [blog example](/guide/example#_8-creating-updating-and-deleting) has it, with the filter that protects it.
+
+That's the whole workflow. For filters, joins, partial updates and transactions, see [Query Recipes](/guide/query-recipes). Coming from Rails? The [Rails → Runcobo Map](/migrate/rails-map#data-active-record) shows where Active Record's pieces went.
 
 ## MySQL and SQLite
 
-crsql generates the same kind of typed methods for MySQL and SQLite, and actions use them exactly as above. Two things change:
+crsql generates the same kind of typed methods for MySQL and SQLite, and actions use them exactly as above. `bin/cobo init --database mysql` (or `sqlite`) writes the right files from the start. Two things differ:
 
 **The driver** in `shard.yml`, and `DATABASE_URL`:
 
@@ -315,6 +256,6 @@ Require the matching driver in `src/app.cr` (`require "mysql"` or `require "sqli
 
 **The engine** in `sqlc.yaml`: `engine: mysql` or `engine: sqlite`.
 
-**Nothing else.** `cobo db`, `cobo dev`, `cobo test` and `cobo generate` read the engine from `sqlc.yaml`. For MySQL, `cobo` uses a server you already run; for SQLite, database files live in `.local/sqlite/`. See [Database & Migrations](/cli/database) for the defaults and what each engine needs.
+**Nothing else.** `cobo db`, `cobo dev`, `cobo test` and `cobo generate` read the engine from `sqlc.yaml`. For MySQL, `cobo` uses a server you already run; for SQLite, database files live in `.local/sqlite/`. See [Migrations](/cli/database) for the defaults and what each engine needs.
 
 Write queries in your engine's SQL dialect: the examples in this guide use PostgreSQL features such as `RETURNING`, which MySQL doesn't have. crsql's [MySQL](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/mysql.md) and [SQLite](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/sqlite.md) guides cover types, connections and engine-specific details.

@@ -1,19 +1,20 @@
 ---
-description: Walk through a complete Runcobo application — a blog with posts, comments, authentication, JSON and HTML views, migrations and specs.
+description: A complete Runcobo application, file by file — a blog with posts, comments, authentication, JSON and HTML views, migrations and specs.
 ---
 
-# Tutorial: A Complete Blog
+# Example: A Complete Blog
 
-This tutorial walks through [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog), a small but complete application in the Runcobo repository. It has posts and comments, a token-protected admin API, a paginated JSON API, an HTML home page and specs for all of it. Every file is shown below, in the order you'd write them.
+This page walks through [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog), a small but complete application in the Runcobo repository. It has posts and comments, a token-protected admin API, a paginated JSON API, an HTML home page and specs for all of it. The key files are shown below, in the order you'd write them; the rest are [in the repository](https://github.com/runcobo/runcobo/tree/main/examples/blog).
 
 You'll see:
 
 - [migrations](#_2-the-tables) and [named SQL queries](#_3-the-queries) turned into typed Crystal methods,
-- [contracts](#_5-reading-a-post) that validate path, query and body input,
-- [a filter](#_6-protecting-writes) that protects the write endpoints,
-- [JSON templates and partials](#_4-listing-posts), and an [HTML page with a layout](#_8-the-html-home-page),
-- how to [avoid N+1 queries](#_4-listing-posts) and [escape HTML](#_8-the-html-home-page),
-- [specs](#_9-specs) that run against a real database.
+- a [base action](#_4-the-base-action) that gives every action the store,
+- [contracts](#_6-reading-a-post) that validate path, query and body input,
+- [a filter](#_7-protecting-writes) that protects the write endpoints,
+- [JSON templates and partials](#_5-listing-posts), and an [HTML page with a layout](#_9-the-html-home-page),
+- how to [avoid N+1 queries](#_5-listing-posts) and [escape HTML](#_9-the-html-home-page),
+- [specs](#_10-specs) that run against a real database.
 
 ## Run it first
 
@@ -158,11 +159,13 @@ Every database call is a named SQL query. `bin/cobo generate` reads them togethe
 -- name: ListPosts :many
 SELECT id, title, body, created_at FROM posts
 ORDER BY id DESC
-LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
+LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: CountPosts :one
 SELECT count(*) AS total FROM posts;
 
+-- The home page shows each post with its number of comments: one query,
+-- whatever the number of posts.
 -- name: ListRecentPostsWithCommentCounts :many
 SELECT posts.id, posts.title, posts.created_at, count(comments.id) AS comments_count
 FROM posts
@@ -178,6 +181,7 @@ SELECT id, title, body, created_at, updated_at FROM posts WHERE id = sqlc.arg(id
 INSERT INTO posts (title, body) VALUES (sqlc.arg(title), sqlc.arg(body))
 RETURNING id, title, body, created_at, updated_at;
 
+-- An omitted field keeps its value; see Posts::UpdatePostContract.
 -- name: UpdatePost :one
 UPDATE posts SET
   title = CASE WHEN sqlc.arg(title_present)::boolean THEN sqlc.narg(title)::text ELSE title END,
@@ -196,11 +200,15 @@ SELECT id, post_id, author, body, created_at FROM comments
 WHERE post_id = sqlc.arg(post_id)
 ORDER BY id;
 
+-- Loads the comments of a whole page of posts at once, instead of one query
+-- per post (the N+1 problem).
 -- name: ListCommentsForPosts :many
 SELECT id, post_id, author, body, created_at FROM comments
 WHERE post_id = ANY(sqlc.arg(post_ids)::bigint[])
 ORDER BY id;
 
+-- Inserts only when the post exists, so a missing post is a nil result
+-- rather than a foreign key error.
 -- name: CreateComment :one
 INSERT INTO comments (post_id, author, body)
 SELECT posts.id, sqlc.arg(author), sqlc.arg(body) FROM posts WHERE posts.id = sqlc.arg(post_id)
@@ -215,9 +223,9 @@ A few of these are worth a closer look:
 
 The generated methods are typed from the schema: `store.get_post?(id: Int64)` returns a `GetPostRow?` whose `title` is a `String` and whose `created_at` is a `Time`.
 
-## 4. Listing posts
+## 4. The base action
 
-The base action gives every action the store, the reader's language and a shared `404` helper:
+Every action inherits from `Blog::BaseAction`, which gives it the store, the reader's locale and a shared `404` helper:
 
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
@@ -241,6 +249,27 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
+`set_locale` is a `before` [filter](/guide/filters), so it runs for every request: it picks the reader's locale from the `Accept-Language` header and reports it in `Content-Language` — see [Translations](/guide/i18n).
+
+`store` returns the typed queries. `src/main.cr` opens the database once, at startup, and hands the store to the route handler:
+
+```crystal [src/main.cr]
+require "./app"
+
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
+  Runcobo.start(handlers: [
+    Runcobo::LogHandler.new,
+    Runcobo::ErrorHandler.new,
+    Blog::RouteHandler.new(store),
+    Runcobo::RouteNotFoundHandler.new,
+  ] of HTTP::Handler)
+end
+```
+
+[`src/web/handlers.cr`](https://github.com/runcobo/runcobo/blob/main/examples/blog/src/web/handlers.cr) defines `Blog::RouteHandler`, which puts the store on each request's context, where `store` reads it — see [Dependency injection](/guide/server#dependency-injection). `Runcobo::QueryLog.observer` adds each request's query count to the access log — see [Logging](/guide/logging#database-queries).
+
+## 5. Listing posts
+
 `GET /posts` returns one page of posts, each with its comments:
 
 ```crystal [src/actions/posts/list_posts_contract.cr]
@@ -259,7 +288,7 @@ class Posts::ListPosts < Blog::BaseAction
   call do
     input = validate(ListPostsContract)
     pagination = Runcobo::Pagination.new(input.page, input.per_page)
-    posts = store.list_posts(row_limit: pagination.per_page, row_offset: pagination.offset.to_i32)
+    posts = store.list_posts(row_limit: pagination.per_page, row_offset: pagination.offset)
     total = store.count_posts.total
     # One query for the comments of every post on the page, not one per post.
     comments = store.list_comments_for_posts(post_ids: posts.map(&.id.as(Int64?))).group_by(&.post_id)
@@ -290,11 +319,13 @@ json.body post.body
 json.created_at post.created_at.to_rfc3339
 ```
 
-Loading each post's comments inside the loop would run one query per post — the [N+1 problem](/guide/n-plus-one). Instead, `list_comments_for_posts` loads the comments of the whole page in **one** query, and `group_by` hands each post its own. However many posts the page shows, the action runs three queries. A spec [checks exactly that](#_9-specs).
+Loading each post's comments inside the loop would run one query per post — the [N+1 problem](/guide/n-plus-one). Instead, `list_comments_for_posts` loads the comments of the whole page in **one** query, and `group_by` hands each post its own. However many posts the page shows, the action runs three queries. A spec [checks exactly that](#_10-specs).
 
-`?per_page=500` is rejected with a `422`, because the contract allows at most `100`.
+crsql generates `post_ids : Array(Int64?)` for the `::bigint[]` parameter, and Crystal arrays are invariant — an `Array(Int64)` isn't an `Array(Int64?)` — so `.as(Int64?)` builds the array with the element type the method expects.
 
-## 5. Reading a post
+`?per_page=500` is rejected with a `422`, because the contract allows at most `100`. `pagination.offset` is an `Int64`, matching the `::bigint` cast in `ListPosts`, so a large `?page=` can't overflow it.
+
+## 6. Reading a post
 
 ```crystal [src/actions/posts/show_post_contract.cr]
 class Posts::ShowPostContract < RequestValidation::Contract
@@ -330,7 +361,7 @@ end
 
 `/posts/abc` never reaches the query: the contract rejects `abc` as an `Int64` with a `422`.
 
-## 6. Protecting writes
+## 7. Protecting writes
 
 Creating, changing and deleting posts needs an admin token. Those actions inherit from `Blog::AdminAction`, which adds a `before` [filter](/guide/filters):
 
@@ -361,7 +392,7 @@ end
 
 See [Security](/guide/security) for more.
 
-## 7. Creating, updating and deleting
+## 8. Creating, updating and deleting
 
 ```crystal [src/actions/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
@@ -433,6 +464,16 @@ end
 
 Comments are open to everyone, so `Comments::CreateComment` inherits from `Blog::BaseAction`. Its contract reads `post_id` from the path and the rest from the body:
 
+```crystal [src/actions/comments/create_comment_contract.cr]
+class Comments::CreateCommentContract < RequestValidation::Contract
+  schema do
+    required :post_id, Int64 # from the path
+    required :author, String, filled: true, strip: true, max_size: 100
+    required :body, String, filled: true, max_size: 2_000
+  end
+end
+```
+
 ```crystal [src/actions/comments/create_comment.cr]
 # Anyone can comment; only the admin token can change posts.
 class Comments::CreateComment < Blog::BaseAction
@@ -449,7 +490,7 @@ class Comments::CreateComment < Blog::BaseAction
 end
 ```
 
-## 8. The HTML home page
+## 9. The HTML home page
 
 `GET /` renders HTML with [Water](/guide/views#water) inside a layout:
 
@@ -503,9 +544,9 @@ end
 - The comment counts come from one `LEFT JOIN ... GROUP BY` query, so the page costs one query however many posts it lists.
 - A post titled `<script>alert(1)</script>` is shown as text: Water escapes tag content. Attributes are written as you give them, so only the numeric `id` goes into `href` — see [Escaping HTML](/guide/security#escaping-html).
 
-## 9. Specs
+## 10. Specs
 
-`spec/spec_helper.cr` opens the test database, empties the tables before each example and adds a few helpers:
+`spec/spec_helper.cr` opens the test database, empties the tables before each example and adds a few helpers. `dispatch` runs a request through the app in memory:
 
 ```crystal [spec/spec_helper.cr]
 require "spec"
@@ -523,20 +564,35 @@ end
 
 def dispatch(method : String, path : String, body : String? = nil, headers = HTTP::Headers.new,
              handler : HTTP::Handler = Blog::RouteHandler.new(TEST_STORE)) : HTTP::Client::Response
-  # ... runs the request through the app in memory
+  request = HTTP::Request.new(method, path, headers, body)
+  io = IO::Memory.new
+  response = HTTP::Server::Response.new(io)
+  handler.call(HTTP::Server::Context.new(request, response))
+  response.close
+  HTTP::Client::Response.from_io(io.rewind)
+end
+
+def json_headers
+  HTTP::Headers{"Content-Type" => "application/json"}
 end
 
 def admin_headers
   HTTP::Headers{"Content-Type" => "application/json", "Authorization" => "Bearer test-token"}
 end
+
+def json(response : HTTP::Client::Response) : JSON::Any
+  JSON.parse(response.body)
+end
 ```
 
-Specs exercise the app over HTTP, the way clients use it:
+Specs exercise the app over HTTP, the way clients use it. From `spec/posts_spec.cr`:
 
 ```crystal [spec/posts_spec.cr]
 describe "POST /posts" do
   it "requires the admin token" do
     dispatch("POST", "/posts", %({"title":"Hello","body":"World"}), json_headers).status_code.should eq(401)
+    wrong = HTTP::Headers{"Content-Type" => "application/json", "Authorization" => "Bearer nope"}
+    dispatch("POST", "/posts", %({"title":"Hello","body":"World"}), wrong).status_code.should eq(401)
     TEST_STORE.count_posts.total.should eq(0)
   end
 
@@ -570,7 +626,7 @@ bin/cobo test --prepare   # first time: create and migrate blog_test
 bin/cobo test
 ```
 
-## 10. Seed data
+## 11. Seed data
 
 `runcobo.yml` points `seed_command` at a script, which `cobo dev` runs after migrating:
 
@@ -588,7 +644,7 @@ Blog::Store.open(ENV["DATABASE_URL"]) do |store|
   if store.count_posts.total.zero?
     welcome = store.create_post(title: "Welcome to the blog", body: "This post was created by src/seed.cr.")
     store.create_comment?(post_id: welcome.id, author: "Ada", body: "First!")
-    store.create_post(title: "Second post", body: "Runcobo checks routes, input and templates at compile time.")
+    store.create_post(title: "Second post", body: "Runcobo checks input and templates at compile time.")
   end
 end
 ```

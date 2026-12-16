@@ -1,5 +1,5 @@
 ---
-description: Answers to common questions about Runcobo — GET request bodies, databases, the welcome page, deployment, ORMs, WebSockets and server-sent events, sessions and more.
+description: Answers to common questions about Runcobo — GET request bodies, databases, the welcome page, deployment, data access, WebSockets and server-sent events, sessions, API documents and more.
 ---
 
 # FAQ
@@ -46,15 +46,17 @@ PostgreSQL, MySQL and SQLite, through [crsql](/guide/database). `sqlc.yaml` decl
 
 ### Is there an ORM with models and associations?
 
-Runcobo's ORM is [crsql](/guide/database), and it's SQL-first: there are no model classes or associations. You write SQL, and `bin/cobo generate` turns each named query into a typed Crystal method. Nothing is loaded lazily, so there are no hidden queries — see [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-one).
+No. Runcobo uses [crsql](/guide/database) for SQL-first data access: there are no model classes or associations. You write SQL, and `bin/cobo generate` turns each named query into a typed Crystal method. Nothing is loaded lazily, so there are no hidden queries — see [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-one).
 
 ### Do I need sqlc or the `cobo` CLI in production?
 
-No. sqlc and crsql run only when you generate code, and the generated file is committed. The compiled server is a single binary. `cobo` is a development and deployment tool: your deploy job uses it to apply migrations — see [Deployment](/guide/deployment#_3-migrate-the-database).
+The running application doesn't: it's a single binary, with templates and the generated queries inside. sqlc and crsql run only when you generate code, and the generated file is committed.
+
+Migrations do. The deploy step that migrates the database runs `cobo`, with `runcobo.yml`, `sqlc.yaml`, `db/migrations/` and dbmate from the release being deployed — not sqlc. [`cobo add deploy`](/guide/deployment#deploy-with-cobo-add-deploy) ships all of these for you; otherwise see [Migrate the database](/guide/deployment#_3-migrate-the-database).
 
 ### Where does each file go?
 
-Each endpoint is an action, a contract and a template side by side in a business-area folder. See [Project Structure](/guide/project-structure), or the [blog tutorial](/guide/example) for a complete application.
+Each endpoint is an action, a contract and a template side by side in a business-area folder. See [Project Structure](/guide/project-structure), or the [complete blog example](/guide/example).
 
 ## Features
 
@@ -64,11 +66,13 @@ Yes, and server-sent events too. Declare a route with `ws "/path"` and accept th
 
 ### Are there sessions or cookie authentication?
 
-There's no built-in session store. Keep a session in a [`Runcobo::EncryptedCookie`](/guide/security#encrypted-cookies), or read and write cookies through `context.response.cookies` ([Responses](/guide/responses#headers-cookies-and-status)), and authenticate in a `before` filter. If you use cookies for HTML forms, add CSRF protection — see [Security](/guide/security#csrf-and-cookies).
+There's no built-in session store. Keep a session in a [`Runcobo::EncryptedCookie`](/guide/cookies#encrypted-cookies), or read and write cookies through `context.response.cookies` ([Responses](/guide/responses#headers-cookies-and-status)), and authenticate in a `before` filter. If you use cookies for HTML forms, add CSRF protection — see [Security](/guide/security#csrf-and-cookies).
 
 ### Background jobs?
 
-Runcobo doesn't include a job queue. Run recurring work as a [project task](/cli/#cobo-task) from your scheduler, or use a queue library in a separate process that shares your store.
+Runcobo doesn't include a job queue. Run background work in a separate process with its own entry file, such as `src/worker.cr`, which opens the store like `main.cr` does and uses a queue library or its own loop; [`cobo add deploy` runs these as workers](/guide/deployment#workers). For recurring work, use such a worker, or compile a program and run it from cron or a systemd timer with the production environment.
+
+[Project tasks](/cli/#cobo-task) are for development: `cobo task run` always uses the development environment and database.
 
 ### Can I render HTML, not only JSON?
 
@@ -86,13 +90,17 @@ Crystal compiles the whole program before running it. `cobo dev` rebuilds in dev
 bin/cobo routes
 ```
 
-### Where are the API docs?
+### Where is the framework's API reference?
 
-The generated API reference for every class and method is at [API Reference](https://runcobo.github.io/runcobo/api/).
+The generated reference for every Runcobo class and method is at [API Reference](https://runcobo.github.io/runcobo/api/).
+
+### How do I document my API?
+
+Write `openapi` blocks beside your actions, contracts and templates, and `bin/cobo openapi` writes an OpenAPI document checked against the code — see [OpenAPI Documents](/guide/openapi).
 
 ## Coming from another framework
 
-See the guides for [Rails](/migrate/rails), [Kemal](/migrate/kemal) and [Lucky](/migrate/lucky). Each maps the concepts you know to Runcobo's.
+See the guides for [Rails](/migrate/rails), [Kemal](/migrate/kemal) and [Lucky](/migrate/lucky). Each maps the concepts you know to Runcobo's. Migrating a Rails application? The [Rails → Runcobo Map](/migrate/rails-map) lists every Rails component and common gem with its replacement.
 
 ## Something else?
 

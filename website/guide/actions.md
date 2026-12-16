@@ -4,28 +4,33 @@ description: Anatomy of a Runcobo action, the request lifecycle, and what's avai
 
 # Actions
 
-An **action** handles one endpoint. It's a class that inherits from your application's [`Blog::BaseAction`](/guide/project-structure#blog-baseaction) (which itself inherits from Runcobo's `BaseAction`), declares its routes, and implements `call`.
+An **action** handles one endpoint. It's a class that inherits from your application's [`Blog::BaseAction`](/guide/project-structure#blog-baseaction) (which itself inherits from Runcobo's `BaseAction`), or from an abstract subclass of it, declares its routes, and implements `call`.
 
 ```crystal [src/actions/posts/update_post.cr]
-class Posts::UpdatePost < Blog::BaseAction
-  patch "/posts/:id"                       # 1. routes
+class Posts::UpdatePost < Blog::AdminAction
+  patch "/posts/:id"
 
-  before authenticate              # 2. filters
-
-  call do                                  # 3. the handler
-    input = validate(UpdatePostContract)   # 4. typed input
-    if post = store.update_post_title?(id: input.id, title: input.title)
-      render_json({id: post.id, title: post.title})  # 5. a response
+  call do
+    input = validate(UpdatePostContract)
+    post = store.update_post?(id: input.id,
+      title: input.title.try(&.strip), title_present: input.title_present?,
+      body: input.body, body_present: input.body_present?)
+    if post
+      render
     else
-      render_json({error: "post_not_found"}, status_code: 404)
+      not_found "post"
     end
-  end
-
-  private def authenticate
-    # ...
   end
 end
 ```
+
+Reading it top to bottom:
+
+1. `Blog::AdminAction` is the parent class. Its `before` [filter](/guide/filters) checks the admin token, so this action only runs for the admin.
+2. `patch "/posts/:id"` declares the [route](/guide/routing).
+3. `call do ... end` is the handler.
+4. `validate(UpdatePostContract)` reads the path and body into typed input — see [Request Contracts](/guide/contracts).
+5. `render` sends `update_post.jbuilder` — see [Views](/guide/views). `not_found` is a helper from `Blog::BaseAction`.
 
 A new action instance is created for every request, so instance variables are request-scoped and never shared between requests.
 
@@ -35,28 +40,19 @@ A new action instance is created for every request, so instance variables are re
 
 The block normally starts by reading its input with [`validate`](/guide/contracts) and ends by producing a response with one of the [render methods](/guide/responses). If it doesn't write anything, the client receives an empty `200 OK`.
 
+`before` filters run before the block and `after` filters after it. A failed `validate` or an early `return` ends the block and skips the `after` filters — see [The request lifecycle](/guide/filters#the-request-lifecycle).
+
 ::: warning A `call` block can't be empty
 A block containing only comments doesn't compile. Put at least one expression in it, even while sketching.
 :::
-
-## The request lifecycle
-
-For every matching request, Runcobo runs these steps in order:
-
-<Flow>
-  <FlowStep title="before" note="Authentication, rate limits. Can halt the request." />
-  <FlowStep title="call" code="validate(...)" note="Invalid input → errors are sent, the block stops." />
-  <FlowStep title="after" note="Auditing, metrics, headers." />
-</Flow>
-
-If a filter halts the request (see [Filters](/guide/filters)) or validation fails, the remaining steps — including `after` filters — are skipped. Uploaded temporary files are always cleaned up at the end, whatever happened.
 
 ## What's available inside an action
 
 | Method | Description |
 | --- | --- |
 | `validate(Contract)` | Check the request against a contract and return typed input (see [Request Contracts](/guide/contracts)) |
-| `store` | Your typed database queries (see [Database Access](/guide/database)) |
+| `render`, `render_json`, `redirect`, ... | Send the response (see [Responses](/guide/responses)) |
+| `byebye` | Halt the request from a filter (see [Filters](/guide/filters#halting-a-request)) |
 | `request` | The `HTTP::Request` |
 | `context` | The `HTTP::Server::Context` — the response, and dependencies set by your route handler |
 | `request.route_params` | Raw, percent-decoded path parameters as `Hash(String, String)` |
@@ -65,31 +61,15 @@ If a filter halts the request (see [Filters](/guide/filters)) or validation fail
 | `request.remote_ip`, `request.base_url`, ... | Client and host information (see [Proxies](/guide/proxies)) |
 | `request.request_id` | The request ID, also sent as `X-Request-Id` |
 
+Your base action adds its own methods. The blog's defines `store`, its typed database queries (see [Dependencies](#dependencies)).
+
 Prefer `validate` over reading `request.route_params` or `request.query_params` directly: the contract converts and checks the values.
 
 ## Organizing actions
 
-### Shared behavior in `Blog::BaseAction`
+### Shared behavior in base classes
 
-Put what every action needs into `Blog::BaseAction` — filters, helpers, access to dependencies:
-
-```crystal [src/actions/base_action.cr]
-abstract class Blog::BaseAction < ::BaseAction
-  before authenticate
-
-  protected def store : Blog::Store::Queries
-    context.blog_store
-  end
-
-  private def authenticate
-    # ...
-  end
-
-  private def not_found
-    render_json({error: "not_found"}, status_code: 404)
-  end
-end
-```
+Put what every action needs into `Blog::BaseAction` — filters, helpers, access to dependencies. The blog's sets the reader's locale and gives every action `store` and a `not_found` helper ([see it](/guide/project-structure#blog-baseaction)). Actions call those helpers directly:
 
 ```crystal [src/actions/posts/show_post.cr]
 class Posts::ShowPost < Blog::BaseAction
@@ -98,20 +78,21 @@ class Posts::ShowPost < Blog::BaseAction
   call do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
-      render_json({id: post.id, title: post.title})
+      comments = store.list_comments_for_post(post_id: post.id)
+      render
     else
-      not_found
+      not_found "post"
     end
   end
 end
 ```
 
-Filters and [layouts](/guide/views#layouts) are inherited by subclasses. For a group of actions with extra needs — an admin area, say — add another abstract class that inherits from `Blog::BaseAction`. Helpers used by only one business area belong in that area's `support.cr` instead.
+For a group of actions with extra needs, add an abstract class that inherits from `Blog::BaseAction`. The blog's write endpoints, such as `Posts::UpdatePost` above, inherit from `Blog::AdminAction`, which requires the admin token — see [Protecting a group of actions](/guide/filters#protecting-a-group-of-actions). Filters and [layouts](/guide/views#layouts) are inherited by subclasses.
 
 ### One endpoint per class
 
-Keep each action focused on one endpoint. Shared logic belongs in plain Crystal objects (services, presenters) that actions call — not in deep action inheritance chains.
+Keep each action focused on one endpoint, and share code through plain methods rather than deep action inheritance chains. Functions several actions in an area need go in that area's `support.cr`; helpers used across areas go in `shared/`, and adapters for outside services in `integrations/` — see [Where everything else goes](/guide/project-structure#where-everything-else-goes).
 
 ## Dependencies
 
-Dependencies travel on the request context. The application's `Blog::RouteHandler` puts the store on each request's context, and `Blog::BaseAction#store` reads it back — see [Database Access](/guide/database#_4-give-actions-a-store). Other dependencies, such as an HTTP client or settings, are passed the same way — see [Dependency injection](/guide/server#dependency-injection).
+Dependencies travel on the request context. The application's route handler puts them on each request's context, and the base action reads them back — the blog's `store` method returns `context.blog_store`. See [Dependency injection](/guide/server#dependency-injection) for the wiring.

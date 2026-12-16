@@ -15,60 +15,66 @@ The `openapi` blocks never run while serving requests, and templates render exac
 
 ## Example
 
-```crystal
-# src/actions/posts/create_post_contract.cr
+The blog's `POST /posts`, with an `openapi` block added to each of its files:
+
+```crystal [src/actions/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
-    required :title, String, filled: true, max_size: 100
-    optional :status, String, allowed_values: ["draft", "published"]
-    optional :dry_run, Bool
+    required :title, String, filled: true, strip: true, max_size: 200
+    required :body, String, filled: true, max_size: 20_000
   end
 
   openapi do # no types: they come from schema
-    field :title, desc: "Title, unique per author", eg: "First post"
-    field :status, desc: "Post status", eg: "published", enum: {draft: "Draft", published: "Published"}
-    field :dry_run, in: :query, desc: "Validate without saving", eg: false
+    field :title, desc: "Title", eg: "First post"
+    field :body, desc: "Text of the post", eg: "Hello, Crystal."
   end
 end
 ```
 
-```crystal
-# src/actions/posts/create_post.cr
-class Posts::CreatePost < BaseAction
+```crystal [src/actions/posts/create_post.cr]
+class Posts::CreatePost < Blog::AdminAction
   post "/posts"
 
   call do
     input = validate(CreatePostContract)
-    post = store.create_post(title: input.title, cover: uploads("cover").first?)
+    post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
   end
 
   openapi do
     summary "Create a post"
-    file :cover, optional: true, desc: "Cover image", content_types: ["image/png"]
     response 201, :create_post
-    response 409, desc: "The author already has a post with this title"
+    response 401, desc: "Missing or wrong admin token"
   end
 end
 ```
 
-```crystal
-# src/actions/posts/create_post.jbuilder
-json.id post.id
-json.title post.title
-json.review_score post.review_score # not declared below, so not documented
-json.author do |json|
-  json.partial! "users/partials/user", user: post.author
-end
+```crystal [src/actions/posts/create_post.jbuilder]
+json.partial! "posts/partials/post", post: post
+json.updated_at post.updated_at.to_rfc3339
 
 openapi do # templates declare types
-  field :id, Int64
-  field :title, String, desc: "Title", eg: "First post"
-  field :author, Object, desc: "Author" do
-    partial "users/partials/user" # described by the partial's own openapi block
-  end
+  partial "posts/partials/post" # described by the partial's own openapi block
+  field :updated_at, Time
 end
 ```
+
+```crystal [src/actions/posts/partials/post.jbuilder]
+# locals: post
+json.id post.id
+json.title post.title
+json.body post.body
+json.created_at post.created_at.to_rfc3339
+
+openapi do
+  field :id, Int64
+  field :title, String, desc: "Title", eg: "First post"
+  field :body, String, desc: "Text of the post", eg: "Hello, Crystal."
+  field :created_at, Time
+end
+```
+
+The route, the request body's types and constraints, the `422` for invalid input, the tag `Posts` and the operation ID `posts.createPost` all come from the code. A field a template writes but its block doesn't declare is left out of the document; `cobo openapi` counts such templates, and `--explain` names the fields.
 
 ## Conventions
 
@@ -88,13 +94,48 @@ What a convention gives is never written; writing it anyway is an error.
 
 ## Declarations
 
-All three blocks share the options `desc:`, `eg:` and `ext:` (extensions, keys start with `x-`); contract and template fields also take `enum:` (a literal hash of values and their meanings).
+Each `openapi` block goes after the code it describes: after `schema` in a contract, after `call` in an action, and at the end of a template, at the top level. The options `desc:` (a description), `eg:` (an example) and `ext:` (extensions, a hash whose keys start with `x-`) mean the same in all three.
 
-**Contract** — `field :name` with `desc:`, `eg:`, `enum:`, `ext:` and `in: :query | :body | :path`. Request headers are declared in the action with `header`.
+### Contract
 
-**Template** — `field :name, Type`, with `optional: true` (may be missing) and `nullable: true` (may be `null`). Types are `String`, `Bool`, `Int32`, `Int64`, `Float64`, `Time`, `JSON::Any` and their arrays; `Object do ... end` and `Array do ... end` nest, and `partial "path"` inserts a partial's declared structure. One block per template, at the top level, at the end.
+Types and constraints come from `schema`, so a contract's block only documents its fields:
 
-**Action**
+```crystal
+# for a schema with optional :status, String, allowed_values: ["draft", "published"]
+#              and optional :dry_run, Bool
+openapi do
+  field :status, desc: "Post status", eg: "published", enum: {draft: "Draft", published: "Published"}
+  field :dry_run, in: :query, desc: "Validate without saving", eg: false
+end
+```
+
+| Option | Meaning |
+| --- | --- |
+| `desc:`, `eg:` | Description and example |
+| `enum:` | A literal hash of the `allowed_values` and what each means; its keys must match `allowed_values` |
+| `in: :query`, `:body`, `:path` | Where the document places the field, instead of the conventional location |
+| `ext:` | Extensions |
+
+Request headers aren't contract fields; declare them in the action with `header`.
+
+### Template
+
+A template's block declares the type of each field it writes:
+
+| Declaration | Meaning |
+| --- | --- |
+| `field :name, Type` | `String`, `Bool`, `Int32`, `Int64`, `Float64`, `Time`, `JSON::Any`, or an array of one, such as `Array(String)` |
+| `field :name, Object do ... end` | A nested object, declared inside the block |
+| `field :name, Array do ... end` | An array of objects, each declared inside the block |
+| `partial "path"` | Inserts a partial's declared fields, at the top level or inside `Object` and `Array` |
+| `optional: true` | The field may be missing |
+| `nullable: true` | The field may be `null` |
+| `desc:`, `eg:`, `ext:` | Description, example, extensions |
+| `enum:` | A literal hash of the field's values and what each means |
+
+One block per template.
+
+### Action
 
 | Declaration | Meaning |
 | --- | --- |
@@ -110,7 +151,9 @@ All three blocks share the options `desc:`, `eg:` and `ext:` (extensions, keys s
 | `operation_id "..."`, `deprecated`, `hidden`, `document :admin` | Rename, deprecate, leave out, or place in another document |
 | `ext({"x-apifox-status" => "integrating"})` | Extensions |
 
-Examples in the document are built from `eg:`, with placeholders such as `"string"` for the rest. Apifox extensions (`x-apifox-orders`, `x-apifox-enum`, `x-apifox-folder`) are added unless `apifox: false`.
+Examples in the document are built from `eg:`, with placeholders such as `"string"` for the rest.
+
+The document also carries extensions for [Apifox](https://apifox.com), an API design and testing tool, so it keeps field order, enum meanings and folders on import: `x-apifox-orders`, `x-apifox-enum` and `x-apifox-folder`. Set `apifox: false` in the configuration to leave them out.
 
 ## Checks
 
@@ -143,10 +186,16 @@ error_response: errors/show       # the template describing every error body
 default_responses:                # statuses every action may return
   401: {desc: Not signed in, when: authenticated}
 headers: [{name: X-Client-Version, desc: Client version, eg: "1.2.0"}]
+tags:                             # descriptions for the tags
+  - {name: Posts, description: Writing and reading posts}
 strict: false
 ```
 
-Without `error_response`, 422 uses the built-in `ValidationErrors` structure and other errors have no body. Components are named after their source: `users/partials/user` → `User`, `posts/create_post.jbuilder` → `CreatePostResponse`, `Posts::CreatePostContract` → `CreatePost`, the error template → `Error`; colliding names get their area, such as `Admin.User`.
+- **`default_responses`** adds each status to every operation that doesn't declare it. `when: authenticated` — the only value `when:` accepts — limits it to operations that require security: through `security` here, or `security :scheme` in the action. An action with `security nil`, or every action when `security` isn't set, doesn't get it.
+- **`tags`** only describes tags; it doesn't assign them. Each operation's tag always comes from its parent modules (see [Conventions](#conventions)), so use the same names, such as `Posts`. The list is written as the document's `tags`, in this order, and each `description` can be [translated](#translations) under `tags.<name>`.
+- **`apifox: false`** leaves out the Apifox extensions.
+
+Without `error_response`, 422 uses the built-in `ValidationErrors` structure and other errors have no body. Components are named after their source: `posts/partials/post` → `Post`, `posts/create_post.jbuilder` → `CreatePostResponse`, `Posts::CreatePostContract` → `CreatePost`, the error template → `Error`; colliding names get their area, such as `Admin.Post`.
 
 ## Several documents and versions
 
@@ -169,12 +218,14 @@ An operation goes to the document with the longest matching `prefix`, or the one
 Each locale after the first gets its own document, such as `swagger/openapi.ja.json`, from `config/openapi/locales/ja.yml`:
 
 ```yaml
-CreatePost.title: {source: "Title, unique per author", text: タイトル}
-CreatePost.status: {source: Post status, text: ステータス, enum: {draft: 下書き, published: 公開済み}}
+CreatePost.title: {source: Title, text: タイトル}
+CreatePost.body: {source: Text of the post, text: 本文}
 operations.posts.createPost: {source: Create a post, text: 記事作成}
 ```
 
-Keys are `<Component>.<field path>`, `operations.<operationId>` (with `.desc`, `.responses.<status>`), `headers.<name>`, `responses.<status>`, `info.title` and `tags.<name>`; in a document under `documents` they start with its name, such as `v2.User.name`. When the code's text changes, the entry no longer matches its `source` and is listed; until it's updated, the code's text is used. `bin/cobo openapi --extract ja` appends the missing entries, filling in any source already translated elsewhere.
+A field with `enum:` takes an `enum:` hash too, translating each value's meaning.
+
+Keys are `<Component>.<field path>`, `operations.<operationId>` (with `.desc`, `.responses.<status>`), `headers.<name>`, `responses.<status>`, `info.title` and `tags.<name>`; in a document under `documents` they start with its name, such as `v2.Post.title`. When the code's text changes, the entry no longer matches its `source` and is listed; until it's updated, the code's text is used. `bin/cobo openapi --extract ja` appends the missing entries, filling in any source already translated elsewhere.
 
 ## Swagger UI
 

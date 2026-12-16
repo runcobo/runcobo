@@ -8,7 +8,7 @@ Runcobo apps are tested with Crystal's built-in [`spec`](https://crystal-lang.or
 
 ## Setup
 
-`spec/spec_helper.cr` loads the app, opens a store on the test database, and defines a `dispatch` helper:
+`cobo init` writes `spec/spec_helper.cr`. It loads the app, opens a store on the test database, and defines a `dispatch` helper:
 
 ```crystal [spec/spec_helper.cr]
 require "spec"
@@ -16,11 +16,6 @@ require "../src/app"
 
 TEST_DB    = DB.open(ENV["DATABASE_URL"])
 TEST_STORE = Blog::Store::Queries.new(TEST_DB)
-
-# Start every example from empty tables.
-Spec.before_each do
-  TEST_DB.exec "TRUNCATE posts, authors RESTART IDENTITY CASCADE"
-end
 
 def dispatch(method : String, path : String, body : String? = nil, headers = HTTP::Headers.new,
              handler : HTTP::Handler = Blog::RouteHandler.new(TEST_STORE)) : HTTP::Client::Response
@@ -37,32 +32,44 @@ def json_headers
 end
 ```
 
-`dispatch` runs a request through the same `Blog::RouteHandler` the app uses in `main.cr`, so actions get a real `store`. This works because `src/app.cr` [loads the app without starting it](/guide/project-structure#app-cr-and-main-cr).
+`dispatch` runs a request through the same `Blog::RouteHandler` the app uses in `main.cr`, so actions get a real `store`. This works because `src/app.cr` [loads the app without starting it](/guide/project-structure#app-cr-and-main-cr). In a project without a database, there's no `TEST_DB` or `TEST_STORE`, and `dispatch` sends requests to `Runcobo::RouteHandler.new`.
+
+Once you have tables, add a hook that starts every example from empty tables — list each of your tables:
+
+```crystal [spec/spec_helper.cr]
+Spec.before_each do
+  TEST_DB.exec "TRUNCATE posts, comments RESTART IDENTITY CASCADE"
+end
+```
+
+Add your own helpers here too, such as headers that carry a token.
 
 ## Writing specs
 
 Test behavior through HTTP, the way clients use your API. Use `TEST_STORE` to set up data:
 
-```crystal [spec/posts_spec.cr]
+```crystal [spec/comments_spec.cr]
 require "./spec_helper"
 
-describe "POST /posts" do
-  it "creates a post" do
-    author = TEST_STORE.create_author(name: "Ada")
+describe "POST /posts/:post_id/comments" do
+  it "adds a comment" do
+    post = TEST_STORE.create_post(title: "Hello", body: "World")
 
-    response = dispatch("POST", "/posts", %({"author_id":#{author.id},"title":"Hello"}), json_headers)
+    response = dispatch("POST", "/posts/#{post.id}/comments", %({"author":"Ada","body":"Nice"}), json_headers)
 
     response.status_code.should eq(201)
-    JSON.parse(response.body)["title"].as_s.should eq("Hello")
-    TEST_STORE.list_posts.size.should eq(1)
+    JSON.parse(response.body)["author"].as_s.should eq("Ada")
+    TEST_STORE.list_comments_for_post(post_id: post.id).size.should eq(1)
   end
 
-  it "rejects an empty title" do
-    response = dispatch("POST", "/posts", %({"author_id":1,"title":""}), json_headers)
+  it "rejects an empty body" do
+    post = TEST_STORE.create_post(title: "Hello", body: "World")
+
+    response = dispatch("POST", "/posts/#{post.id}/comments", %({"author":"Ada","body":""}), json_headers)
 
     response.status_code.should eq(422)
     error = JSON.parse(response.body)["errors"][0]
-    error["path"].as_a.map(&.as_s).should eq(["title"])
+    error["path"].as_a.map(&.as_s).should eq(["body"])
     error["code"].as_s.should eq("filled")
   end
 end
@@ -80,7 +87,9 @@ bin/cobo test --prepare
 bin/cobo test spec/posts_spec.cr -- --verbose
 ```
 
-See [Database & Migrations](/cli/database) for the test database.
+See [Migrations](/cli/database) for the test database.
+
+With [OpenAPI](/guide/openapi) on, `cobo test` also compiles with `-Druncobo_test`, which checks every request the specs make against the declarations: a response with a status the action doesn't declare, for example, fails the run. See [Checks](/guide/openapi#checks).
 
 ## Testing the full handler chain
 
@@ -100,13 +109,11 @@ response.status_code.should eq(404)
 
 ## Against a real server
 
-For end-to-end tests — real sockets, keep-alive, [event streams and WebSockets](/guide/realtime#testing) — run the app on a free port with `Runcobo::Testing.serve`:
+For end-to-end tests — real sockets, keep-alive, [event streams and WebSockets](/guide/realtime#testing) — run the app on a free port with `Runcobo::Testing.serve`. Add `require "runcobo/testing"` to `spec/spec_helper.cr`, then:
 
 ```crystal
-require "runcobo/testing"
-
 Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler) do |url|
-  response = HTTP::Client.get(url.resolve("/healthcheck"))
+  response = HTTP::Client.get(url.resolve("/posts"))
   response.status_code.should eq(200)
 end
 ```

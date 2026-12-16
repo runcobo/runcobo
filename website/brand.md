@@ -2,6 +2,10 @@
 description: The Runcobo name, logo, colors and one-line description, with files to download for articles, talks and badges.
 ---
 
+<script setup>
+import { withBase } from 'vitepress'
+</script>
+
 # Brand
 
 Use these when you write about Runcobo, give a talk or link to it from your project.
@@ -30,19 +34,19 @@ The mark is a cobalt cube. Keep clear space around it of at least a quarter of i
 <div class="brand-grid">
   <figure class="brand-tile">
     <img src="/logo.svg" alt="Runcobo mark" width="96" height="96">
-    <figcaption><a href="/runcobo/logo.svg" download>logo.svg</a> — the mark</figcaption>
+    <figcaption><a :href="withBase('/logo.svg')" download>logo.svg</a> — the mark</figcaption>
   </figure>
   <figure class="brand-tile">
     <img src="/logo-wordmark.svg" alt="Runcobo logo" height="48">
-    <figcaption><a href="/runcobo/logo-wordmark.svg" download>logo-wordmark.svg</a> — on light backgrounds</figcaption>
+    <figcaption><a :href="withBase('/logo-wordmark.svg')" download>logo-wordmark.svg</a> — on light backgrounds</figcaption>
   </figure>
   <figure class="brand-tile brand-dark">
     <img src="/logo-wordmark-dark.svg" alt="Runcobo logo, light text" height="48">
-    <figcaption><a href="/runcobo/logo-wordmark-dark.svg" download>logo-wordmark-dark.svg</a> — on dark backgrounds</figcaption>
+    <figcaption><a :href="withBase('/logo-wordmark-dark.svg')" download>logo-wordmark-dark.svg</a> — on dark backgrounds</figcaption>
   </figure>
   <figure class="brand-tile">
     <img src="/og-image.png" alt="Runcobo social card" width="300">
-    <figcaption><a href="/runcobo/og-image.png" download>og-image.png</a> — 1200 × 630 social card</figcaption>
+    <figcaption><a :href="withBase('/og-image.png')" download>og-image.png</a> — 1200 × 630 social card</figcaption>
   </figure>
 </div>
 
@@ -69,7 +73,7 @@ Built something with Runcobo? Add a badge to your README:
 
 ## Links
 
-- Documentation: `https://runcobo.github.io/runcobo/`
-- Source: `https://github.com/runcobo/runcobo`
+- Documentation: <https://runcobo.github.io/runcobo/>
+- Source: <https://github.com/runcobo/runcobo>
 
 The logo and these files are released with the framework under the [MIT License](https://github.com/runcobo/runcobo/blob/main/LICENSE).

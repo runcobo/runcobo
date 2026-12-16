@@ -9,23 +9,25 @@ Runcobo is a **batteries-included web framework for [Crystal](https://crystal-la
 It's built around one idea: **everything about an endpoint lives together** — its route, the input it accepts, its logic and its response, side by side in one folder.
 
 ```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::BaseAction
-  post "/posts"                              # where it lives
+class Posts::CreatePost < Blog::AdminAction
+  post "/posts"
 
   call do
-    input = validate(CreatePostContract)     # what it accepts
-    post = store.create_post(author_id: input.author_id, title: input.title)
-    render status_code: 201                  # what it returns
+    input = validate(CreatePostContract)
+    post = store.create_post(title: input.title.strip, body: input.body)
+    render status_code: 201
   end
 end
 ```
 
-The route, the accepted input and the logic sit in one class. Its contract and its response template sit right beside it, in the same folder:
+`post "/posts"` says where the endpoint lives, `validate` what it accepts, and `render` what it returns. Its contract and its response template sit right beside it, in the same folder:
 
 - `CreatePostContract` (in `create_post_contract.cr`) declares the fields the endpoint accepts and their types — [Request Contracts](/guide/contracts).
 - `render` sends `create_post.jbuilder`, which lists the response fields — [Views](/guide/views).
 - `store.create_post` is a typed method generated from a SQL query — [Database Access](/guide/database).
-- `Blog::BaseAction` is your application's base class for every action — [Project Structure](/guide/project-structure#blog-baseaction).
+- `Blog::AdminAction` is the base class for the blog's write endpoints: its `before` [filter](/guide/filters) checks the admin token before `call` runs. It inherits from `Blog::BaseAction`, the application's base class for every action — [Project Structure](/guide/project-structure#blog-baseaction).
+
+This example comes from [`examples/blog`](/guide/example), a complete application in the Runcobo repository.
 
 ## Core ideas
 
@@ -48,12 +50,12 @@ The first line of `call` [validates](/guide/contracts) the request. After it, `i
 
 **Checked by the compiler**
 
-Routes, contracts, templates and layouts compile into your binary. A missing template is a build error, not an incident.
+Contracts, templates and layouts compile into your binary. A missing template is a build error, not an incident.
 
 </div>
 <div class="card">
 
-**A SQL-first ORM**
+**SQL-first data access**
 
 [crsql](/guide/database) turns the SQL you write into typed methods for PostgreSQL, MySQL or SQLite.
 
@@ -78,17 +80,17 @@ Middleware is a plain array you can read and reorder. Dependencies reach actions
 
 | Area | What you get |
 | --- | --- |
-| Routing | Routes declared on actions, typed path parameters, custom HTTP methods, route listing |
+| [Routing](/guide/routing) | Routes declared on actions, typed path parameters, custom HTTP methods, route listing |
 | Input | [Request contracts](/guide/contracts) for path, query, form and JSON input — types, constraints, nested objects, cross-field rules |
 | Uploads | [Multipart uploads](/guide/uploads) with size, file and field limits, atomic saving and automatic cleanup |
 | Output | [JSON, text, files, redirects, empty responses](/guide/responses) |
 | Real-time | [Server-sent events and WebSockets](/guide/realtime), with filters and validation before the connection opens, and clean shutdown |
 | Views | Compile-time [Jbuilder](https://github.com/shootingfly/jbuilder) (JSON) and [Water](https://github.com/shootingfly/water) (HTML) templates, with layouts and partials |
-| Server | Request IDs, structured logging, error handling, static files, graceful shutdown, TLS, trusted proxies |
+| [Server](/guide/server) | Request IDs, structured logging, error handling, static files, graceful shutdown, TLS, trusted proxies |
 | Database tooling | Local databases for PostgreSQL, MySQL and SQLite, SQL migrations with [verified rollbacks](/cli/database#verifying-migrations), staging/production migration commands |
-| ORM | [crsql](/guide/database): typed query methods [generated](/cli/codegen) from SQL for PostgreSQL, MySQL and SQLite, with a CI check |
-| Tooling | One CLI, `cobo`: dev server, console, script runner, project tasks, test runner |
-| Testing | In-memory request specs, and [`runcobo/testing`](/guide/realtime#testing) for real servers, event streams and WebSockets |
+| Data access | [crsql](/guide/database): typed query methods [generated](/cli/codegen) from SQL for PostgreSQL, MySQL and SQLite, with a CI check |
+| [Tooling](/cli/) | One CLI, `cobo`: dev server, console, script runner, project tasks, test runner |
+| [Testing](/guide/testing) | In-memory request specs, and `runcobo/testing` for real servers, event streams and WebSockets |
 
 ## Next steps
 
@@ -116,9 +118,9 @@ See how a full application is laid out.
 </a>
 <a class="card link" href="./example">
 
-**Tutorial** →
+**Example** →
 
-Read a complete blog, file by file.
+Read a complete blog application.
 
 </a>
 <a class="card link" href="../migrate/rails">

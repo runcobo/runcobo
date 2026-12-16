@@ -20,7 +20,20 @@ Both run **inside an action**: `before` filters and `validate` run first, as for
 
 ## Server-sent events
 
-Call `stream` in `call`. It responds with `text/event-stream` and yields an event stream; the response ends when the block returns.
+Call `stream` in `call`. It responds with `text/event-stream` and yields an event stream; the response ends when the block returns. Sending a post's comment count every 5 seconds:
+
+```sql [db/queries/comments.sql]
+-- name: CountCommentsForPost :one
+SELECT count(*) AS total FROM comments WHERE post_id = sqlc.arg(post_id);
+```
+
+```crystal [src/actions/posts/watch_post_contract.cr]
+class Posts::WatchPostContract < RequestValidation::Contract
+  schema do
+    required :id, Int64
+  end
+end
+```
 
 ```crystal [src/actions/posts/watch_post.cr]
 class Posts::WatchPost < Blog::BaseAction
@@ -31,7 +44,7 @@ class Posts::WatchPost < Blog::BaseAction
     stream do |events|
       events.send "watching", event: "hello"
       while events.wait(5.seconds)
-        events.send store.count_comments(post_id: input.id).total.to_s, event: "comments"
+        events.send store.count_comments_for_post(post_id: input.id).total.to_s, event: "comments"
       end
     end
   end
@@ -59,13 +72,21 @@ A stream holds one connection and one fiber per client. Fibers are cheap, but do
 
 Declare the route with `ws` and accept the connection with `websocket`:
 
-```crystal [src/actions/chat/connect.cr]
-class Chat::Connect < Blog::BaseAction
+```crystal [src/actions/chat/join_room_contract.cr]
+class Chat::JoinRoomContract < RequestValidation::Contract
+  schema do
+    required :room, String, filled: true, max_size: 50
+  end
+end
+```
+
+```crystal [src/actions/chat/join_room.cr]
+class Chat::JoinRoom < Blog::BaseAction
   ws "/chat/:room"
-  before authenticate
+  before authenticate # see Authentication below
 
   call do
-    input = validate(ConnectContract)
+    input = validate(JoinRoomContract)
     websocket do |socket|
       socket.send "joined #{input.room}"
       socket.on_message do |message|
@@ -140,17 +161,68 @@ class Blog::Hub
     end
   end
 end
-
-BLOG_HUB = Blog::Hub.new
 ```
+
+Like the store, the hub is created once in `main.cr` and reaches actions on the request context ([Dependency injection](/guide/server#dependency-injection)). Require `./web/hub` in `src/app.cr` before `./web/handlers`, then add it next to the store:
+
+```crystal [src/web/handlers.cr]
+class HTTP::Server::Context
+  property! blog_store : Blog::Store::Queries
+  property! blog_hub : Blog::Hub
+end
+
+module Blog
+  class RouteHandler < Runcobo::RouteHandler
+    def initialize(@store : Store::Queries, @hub : Hub)
+    end
+
+    protected def build_action(action_class : Runcobo::Action.class, context : HTTP::Server::Context) : Runcobo::Action
+      context.blog_store = @store
+      context.blog_hub = @hub
+      super
+    end
+  end
+end
+```
+
+```crystal [src/actions/base_action.cr]
+abstract class Blog::BaseAction < ::BaseAction
+  protected def store : Blog::Store::Queries
+    context.blog_store
+  end
+
+  protected def hub : Blog::Hub
+    context.blog_hub
+  end
+end
+```
+
+```crystal [src/main.cr]
+require "./app"
+
+hub = Blog::Hub.new
+
+Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
+  Runcobo.start(handlers: [
+    Runcobo::LogHandler.new,
+    Runcobo::ErrorHandler.new,
+    Blog::RouteHandler.new(store, hub),
+    Runcobo::RouteNotFoundHandler.new,
+  ] of HTTP::Handler)
+end
+```
+
+Pass a hub in `spec/spec_helper.cr` too: `Blog::RouteHandler.new(TEST_STORE, Blog::Hub.new)`.
+
+Subscribe in the stream, and publish where the data changes:
 
 ```crystal [src/actions/posts/watch_post.cr]
 call do
   input = validate(WatchPostContract)
   topic = "post:#{input.id}"
   stream do |events|
-    updates = BLOG_HUB.subscribe(topic)
-    events.on_close { BLOG_HUB.unsubscribe(topic, updates) }
+    updates = hub.subscribe(topic)
+    events.on_close { hub.unsubscribe(topic, updates) }
     while message = updates.receive?
       events.send message, event: "comment"
     end
@@ -160,7 +232,7 @@ end
 
 ```crystal [src/actions/comments/create_comment.cr]
 if comment = store.create_comment?(post_id: input.post_id, author: input.author, body: input.body)
-  BLOG_HUB.publish("post:#{input.post_id}", {author: comment.author, body: comment.body}.to_json)
+  hub.publish("post:#{input.post_id}", {author: comment.author, body: comment.body}.to_json)
   render status_code: 201
 end
 ```
@@ -169,12 +241,12 @@ When the client disconnects or the server stops, the stream closes, `on_close` u
 
 ### Across processes
 
-With several processes or servers, a message published in one must reach subscribers in all of them. PostgreSQL's `LISTEN`/`NOTIFY` does this without extra infrastructure. Each process listens and feeds its hub:
+With several processes or servers, a message published in one must reach subscribers in all of them. PostgreSQL's `LISTEN`/`NOTIFY` does this without extra infrastructure. Each process listens and feeds its hub, in `main.cr` after creating it:
 
 ```crystal [src/main.cr]
 PG.connect_listen(ENV["DATABASE_URL"], "blog_events") do |notification|
   topic, _, message = notification.payload.partition('\t')
-  BLOG_HUB.publish(topic, message)
+  hub.publish(topic, message)
 end
 ```
 
@@ -222,16 +294,19 @@ map $http_upgrade $connection_upgrade {
 
 ## Testing
 
-`require "runcobo/testing"` in `spec/spec_helper.cr` adds helpers that run your app on a random port and read streams and sockets:
+`Runcobo::Testing` runs your app on a random port and reads streams and sockets. Add its require to `spec/spec_helper.cr`, after `require "spec"`:
+
+```crystal [spec/spec_helper.cr]
+require "runcobo/testing"
+```
 
 ```crystal [spec/watch_post_spec.cr]
 require "./spec_helper"
-require "runcobo/testing"
 
 describe "GET /posts/:id/events" do
   it "sends new comments" do
     post = TEST_STORE.create_post(title: "Hello", body: "World")
-    Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler) do |url|
+    Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE, Blog::Hub.new)] of HTTP::Handler) do |url|
       events = Runcobo::Testing::EventSource.open(url.resolve("/posts/#{post.id}/events"))
       events.status_code.should eq(200)
 
@@ -249,7 +324,7 @@ end
 
 describe "WS /chat/:room" do
   it "echoes messages" do
-    Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler) do |url|
+    Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE, Blog::Hub.new)] of HTTP::Handler) do |url|
       socket = Runcobo::Testing::WebSocketClient.open(url.resolve("/chat/lobby"), HTTP::Headers{"Authorization" => "Bearer test-token"})
       socket.receive.should eq("joined lobby")
       socket.send "hi"

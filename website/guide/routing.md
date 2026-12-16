@@ -6,12 +6,18 @@ description: Declare routes on actions, capture typed path parameters, and inspe
 
 Routes are declared inside the action that handles them. There is no central routes file.
 
-```crystal
-class Posts::ListPosts < Blog::BaseAction
-  get "/posts"
+```crystal [src/actions/posts/show_post.cr]
+class Posts::ShowPost < Blog::BaseAction
+  get "/posts/:id"
 
   call do
-    render_json(store.list_posts.map { |post| {id: post.id, title: post.title} })
+    input = validate(ShowPostContract)
+    if post = store.get_post?(id: input.id)
+      comments = store.list_comments_for_post(post_id: post.id)
+      render
+    else
+      not_found "post"
+    end
   end
 end
 ```
@@ -34,7 +40,7 @@ Use the class method named after the HTTP method:
 For anything else — `LINK`, `PURGE`, WebDAV methods — use `route`:
 
 ```crystal
-class Cache::Purge < Blog::BaseAction
+class Cache::PurgeCache < Blog::BaseAction
   route "PURGE", "/cache/:key"
 
   call do
@@ -54,7 +60,7 @@ A `get` route does not answer `HEAD` requests. If you need `HEAD`, declare it ex
 An action can register any number of routes. This is handy for aliases or for serving the same handler on two methods:
 
 ```crystal
-class Search < Blog::BaseAction
+class Posts::SearchPosts < Blog::BaseAction
   get "/search"
   post "/search"   # for long queries sent as a form body
 

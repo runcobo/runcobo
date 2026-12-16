@@ -6,7 +6,7 @@ description: How a Runcobo application is organized — business areas with acti
 
 A Runcobo application is organized **by business area**. Each area is one flat folder under `src/actions/`, and every endpoint in it is three files with the same name: the action, its contract and its template. Everything else in `src/` is grouped by responsibility.
 
-[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project — `app.cr`, `main.cr`, the base action, `config/locales/`, `public/`, `spec/`, the settings files and, with a database, `web/handlers.cr`, `persistence/generated/` and `db/`; business areas are folders you add, and `support.cr`, `shared/` and `integrations/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
+[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project; business areas are folders you add, and `support.cr`, `shared/` and `integrations/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
 
 ```tree
 blog/
@@ -193,27 +193,7 @@ end
 
 `Blog::AdminAction` inherits from it and adds a `before` filter that checks the admin token, so the actions that change posts inherit from `Blog::AdminAction` instead — see [Filters](/guide/filters).
 
-`store` comes from the request context, where `Blog::RouteHandler` puts it for every request:
-
-```crystal [src/web/handlers.cr]
-class HTTP::Server::Context
-  property! blog_store : Blog::Store::Queries
-end
-
-module Blog
-  class RouteHandler < Runcobo::RouteHandler
-    def initialize(@store : Store::Queries)
-    end
-
-    protected def build_action(action_class : Runcobo::Action.class, context : HTTP::Server::Context) : Runcobo::Action
-      context.blog_store = @store
-      super
-    end
-  end
-end
-```
-
-[Database Access](/guide/database#_4-give-actions-a-store) explains `Blog::Store`, and [Dependency injection](/guide/server#dependency-injection) why dependencies travel on the context.
+`store` reads the store from the request context, where `Blog::RouteHandler` in `src/web/handlers.cr` puts it for every request. [Dependency injection](/guide/server#dependency-injection) shows that wiring and why dependencies travel on the context; [Database Access](/guide/database#_4-give-actions-a-store) explains `Blog::Store`.
 
 ::: warning Require order
 Crystal needs a class defined before another class inherits from it. `require "./actions/**"` loads a folder's own files alphabetically, so `admin_action.cr` would load before `base_action.cr` — and `Blog::AdminAction` inherits from `Blog::BaseAction`. That's why `app.cr` requires the base actions explicitly, in order, before `actions/**`.

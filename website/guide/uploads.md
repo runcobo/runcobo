@@ -10,8 +10,8 @@ Runcobo reads at most **1 MiB** of a request body by default. Larger bodies are 
 
 Change the limit per action (or in a base class) by overriding `max_request_body_size`:
 
-```crystal
-class Imports::Create < Blog::BaseAction
+```crystal [src/actions/imports/create_import.cr]
+class Imports::CreateImport < Blog::AdminAction
   post "/imports"
 
   def max_request_body_size : Int64
@@ -19,20 +19,20 @@ class Imports::Create < Blog::BaseAction
   end
 
   call do
-    input = validate(AttachmentContract)
+    file = upload("file")
     # ...
   end
 end
 ```
 
-Bodies are read lazily: an action that never touches the body never pays for it. Contracts, `validate`, `raw_body` and `upload` all share one cached read.
+The limit is checked when the body is read — see [When the body is read](#when-the-body-is-read).
 
 ## Uploading files
 
 Send files as `multipart/form-data`. In the action, fetch them by field name:
 
-```crystal
-class Avatars::Create < Blog::BaseAction
+```crystal [src/actions/avatars/create_avatar.cr]
+class Avatars::CreateAvatar < Blog::AdminAction
   post "/avatar"
 
   call do
@@ -48,8 +48,10 @@ end
 ```
 
 ```sh
-curl -F "avatar=@me.png" localhost:3000/avatar
+curl -H "Authorization: Bearer $BLOG_ADMIN_TOKEN" -F "avatar=@me.png" localhost:3000/avatar
 ```
+
+The upload actions on this page inherit the blog's `Blog::AdminAction`, so only a client with the admin token gets as far as reading the body.
 
 | Method | Returns | Fails when |
 | --- | --- | --- |
@@ -64,19 +66,22 @@ A file input the user left empty — browsers send it with an empty filename and
 
 Validate the text fields of a multipart form with a contract, and fetch the files with `upload`:
 
-```crystal
-class AttachmentContract < RequestValidation::Contract
+```crystal [src/actions/attachments/create_attachment_contract.cr]
+class Attachments::CreateAttachmentContract < RequestValidation::Contract
   schema do
+    required :post_id, Int64 # from the path
     required :title, String, filled: true
     optional :tags, Array(String)
   end
 end
+```
 
-class Posts::AttachFile < Blog::BaseAction
-  post "/posts/:id/attachments"
+```crystal [src/actions/attachments/create_attachment.cr]
+class Attachments::CreateAttachment < Blog::AdminAction
+  post "/posts/:post_id/attachments"
 
   call do
-    input = validate(AttachmentContract)
+    input = validate(CreateAttachmentContract)
     file = upload("file")
     path = "storage/attachments/#{UUID.random}#{File.extname(file.filename)}"
     file.save(path)
@@ -86,7 +91,7 @@ end
 ```
 
 ```sh
-curl -F title="Q3 report" -F tags=finance -F tags=q3 -F file=@report.pdf localhost:3000/posts/1/attachments
+curl -H "Authorization: Bearer $BLOG_ADMIN_TOKEN" -F title="Q3 report" -F tags=finance -F tags=q3 -F file=@report.pdf localhost:3000/posts/1/attachments
 ```
 
 ### `UploadFile`
@@ -107,27 +112,24 @@ Uploads are stored in temporary files that Runcobo deletes when the request ends
 
 Besides the byte limit, a single request may contain at most **100 files** and **1,000 form fields**. Exceeding either returns `413` with `too_many_files` or `too_many_fields`. A malformed multipart body returns `400` with `invalid_multipart`.
 
-### Authenticate first
-
-Use a `before` filter for authentication on upload endpoints. It runs before the multipart body is parsed, so unauthenticated clients can't make your server write temporary files:
-
-```crystal
-class Avatars::Create < Blog::BaseAction
-  post "/avatar"
-  before authenticate
-  # ...
-end
-```
-
 ## Reading the raw body
 
 `raw_body` returns the body as a `String`, reading it on first use within the [size limit](#body-size-limit). It works in a `before` filter too, so a filter can check a webhook signature before `call` runs:
 
-```crystal
+```crystal [src/actions/webhooks/receive_payment_contract.cr]
+class Webhooks::ReceivePaymentContract < RequestValidation::Contract
+  schema do
+    required :id, String, filled: true
+    required :type, String, filled: true
+  end
+end
+```
+
+```crystal [src/actions/webhooks/receive_payment.cr]
 require "openssl/hmac"
 require "crypto/subtle"
 
-class Webhooks::Payments < Blog::BaseAction
+class Webhooks::ReceivePayment < Blog::BaseAction
   post "/webhooks/payments"
   before verify_signature
 
@@ -141,7 +143,7 @@ class Webhooks::Payments < Blog::BaseAction
   end
 
   call do
-    input = validate(PaymentEventContract)
+    input = validate(ReceivePaymentContract)
     # ...
   end
 end
@@ -153,9 +155,9 @@ Multipart bodies are streamed to temporary files and are never cached as a strin
 
 Runcobo reads the body the first time something needs it — `validate`, `upload`, `uploads` or `raw_body` — and checks the size limit, media type and JSON then. Until then, nothing is read:
 
-- Filters declared before that point run first, so an unauthenticated client can't make the server read a large body.
+- **Authenticate first.** `before` filters run before `call`, so a filter that rejects the request — like the `authenticate` filter that the upload actions inherit from `Blog::AdminAction` — stops an unauthenticated client before the server reads a large body or writes a temporary file.
 - An action that never reads its input ignores the body. The server discards it when the response is sent.
-- The body is read once, however many times `validate` and `raw_body` are called.
+- The body is read once, however many times `validate`, `raw_body` and `upload` are called.
 
 ## Media types
 

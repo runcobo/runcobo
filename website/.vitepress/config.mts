@@ -91,8 +91,6 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
       { text: 'CLI', link: '/cli/', activeMatch: '/cli/' },
-      { text: 'Example', link: '/guide/example' },
-      { text: 'FAQ', link: '/faq' },
       { text: 'API Reference', link: 'https://runcobo.github.io/runcobo/api/' },
       {
         text: `v${version}`,
@@ -111,7 +109,7 @@ export default defineConfig({
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Quick Start', link: '/guide/quick-start' },
           { text: 'Project Structure', link: '/guide/project-structure' },
-          { text: 'Tutorial: A Complete Blog', link: '/guide/example' },
+          { text: 'Example: A Complete Blog', link: '/guide/example' },
         ],
       },
       {
@@ -120,20 +118,21 @@ export default defineConfig({
           { text: 'Actions', link: '/guide/actions' },
           { text: 'Routing', link: '/guide/routing' },
           { text: 'Request Contracts', link: '/guide/contracts' },
+          { text: 'Request Bodies & Uploads', link: '/guide/uploads' },
           { text: 'Filters', link: '/guide/filters' },
           { text: 'Responses', link: '/guide/responses' },
           { text: 'Views', link: '/guide/views' },
           { text: 'Translations (I18n)', link: '/guide/i18n' },
-          { text: 'Request Bodies & Uploads', link: '/guide/uploads' },
+          { text: 'OpenAPI Documents', link: '/guide/openapi' },
         ],
       },
       {
         text: 'Database',
         items: [
           { text: 'Database Access', link: '/guide/database' },
-          { text: 'Query Recipes', link: '/guide/query-recipes' },
           { text: 'Migrations', link: '/cli/database' },
           { text: 'Code Generation', link: '/cli/codegen' },
+          { text: 'Query Recipes', link: '/guide/query-recipes' },
           { text: 'Pagination', link: '/guide/pagination' },
           { text: 'Avoiding N+1 Queries', link: '/guide/n-plus-one' },
         ],
@@ -147,14 +146,14 @@ export default defineConfig({
           { text: 'Logging', link: '/guide/logging' },
           { text: 'Proxies & Client Info', link: '/guide/proxies' },
           { text: 'Real-time: Events & WebSockets', link: '/guide/realtime' },
+          { text: 'Security', link: '/guide/security' },
+          { text: 'Cookies & Signed Messages', link: '/guide/cookies' },
         ],
       },
       {
         text: 'Testing & Deployment',
         items: [
           { text: 'Testing', link: '/guide/testing' },
-          { text: 'OpenAPI Documents', link: '/guide/openapi' },
-          { text: 'Security', link: '/guide/security' },
           { text: 'Deployment', link: '/guide/deployment' },
         ],
       },
@@ -178,7 +177,6 @@ export default defineConfig({
         text: 'Help',
         items: [
           { text: 'FAQ', link: '/faq' },
-          { text: 'Brand', link: '/brand' },
         ],
       },
     ],
