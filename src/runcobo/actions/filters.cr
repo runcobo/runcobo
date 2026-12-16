@@ -10,13 +10,6 @@ module Runcobo
   # A filter that returns `byebye` halts the request: the remaining filters, the
   # `call` block and, for before filters, the after filters are skipped.
   module Filters
-    class Continue
-    end
-
-    def continue
-      Runcobo::Filters::Continue.new
-    end
-
     class Byebye
     end
 

@@ -28,19 +28,6 @@ module Runcobo
         dir: {{dir}}, layout_dir: {{layout_dir}}, engine: {{engine}}
     end
 
-    # Explicit engine entries retain paths relative to the template root.
-    macro render_jbuilder(filename, *, layout = :inherit, status_code = 200, dir = nil, layout_dir = nil)
-      ::Runcobo::Views.render {{filename}}, action_type: {{@type}}, relative_to_action: false,
-        layout: {{layout}}, dir: {{dir}}, layout_dir: {{layout_dir}}, engine: :jbuilder,
-        context: @context, status_code: {{status_code}}
-    end
-
-    macro render_water(filename, *, layout = :inherit, status_code = 200, dir = nil, layout_dir = nil)
-      ::Runcobo::Views.render {{filename}}, action_type: {{@type}}, relative_to_action: false,
-        layout: {{layout}}, dir: {{dir}}, layout_dir: {{layout_dir}}, engine: :water,
-        context: @context, status_code: {{status_code}}
-    end
-
     # Renders a value directly without a template.
     def render_json(value, *, status_code : Int32 = 200) : HTTP::Server::Context
       @context.response.content_type = "application/json"

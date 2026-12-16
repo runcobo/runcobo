@@ -12,6 +12,14 @@
   `src/app.cr` and translation files to `config/locales/`; every request runs
   in `en` meanwhile.
 
+### Removed
+
+- `continue` in filters: a filter that doesn't return `byebye` already lets the
+  request go on.
+- `render_jbuilder` and `render_water`: use `render "path/name", engine:
+  :jbuilder` (or `:water`), which resolves a name containing `/` from the view
+  root the same way.
+
 ### Features
 
 - Translations are built in: `Runcobo.i18n(default:, available:, fallbacks:,

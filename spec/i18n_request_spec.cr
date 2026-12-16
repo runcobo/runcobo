@@ -27,7 +27,7 @@ class I18nJbuilderSpec < BaseAction
     I18n.locale = "zh-CN"
     comments = 3
     published = Time.utc(2026, 12, 13)
-    render_jbuilder "spec/fixtures/i18n/templates/post", dir: ""
+    render "spec/fixtures/i18n/templates/post", engine: :jbuilder, dir: ""
   end
 end
 
