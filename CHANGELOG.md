@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.0 - 2026-12-16
 
 ### Upgrading from 3.1.6
 
@@ -11,6 +11,10 @@
 - Nothing else changes until you add `Runcobo.i18n(default: :en)` to
   `src/app.cr` and translation files to `config/locales/`; every request runs
   in `en` meanwhile.
+- **`continue`, `render_jbuilder` and `render_water` are removed.** Delete
+  `continue` at the end of filters, and replace `render_jbuilder "posts/show"`
+  with `render "posts/show", engine: :jbuilder` (`engine: :water` for
+  `render_water`). Code that still uses them fails to compile.
 
 ### Removed
 
