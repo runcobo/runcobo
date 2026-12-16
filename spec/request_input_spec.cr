@@ -50,8 +50,6 @@ abstract class CheckedInputAction < BaseAction
     if request.headers["Deny"]?
       render_plain "denied", status_code: 401
       byebye
-    else
-      continue
     end
   end
 end

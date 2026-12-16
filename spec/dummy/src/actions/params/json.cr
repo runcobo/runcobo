@@ -15,6 +15,6 @@ class Actions::Params::Json < BaseAction
   call do
     input = validate(UserContract)
     users << User.new(code: input.code, name: input.name)
-    render_jbuilder "users/index", layout: "runcobo"
+    render "users/index", engine: :jbuilder, layout: "runcobo"
   end
 end

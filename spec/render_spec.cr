@@ -10,28 +10,28 @@ end
 class RenderJbuilderSpec < BaseAction
   get "/render_jbuilder"
   call do
-    render_jbuilder "spec/fixtures/example", status_code: 201, dir: ""
+    render "spec/fixtures/example", engine: :jbuilder, status_code: 201, dir: ""
   end
 end
 
 class RenderJbuilderWithLayoutSpec < BaseAction
   get "/render_jbuilder_with_layout"
   call do
-    render_jbuilder "spec/fixtures/example", layout: "spec/fixtures/layouts/application", dir: "", layout_dir: ""
+    render "spec/fixtures/example", engine: :jbuilder, layout: "spec/fixtures/layouts/application", dir: "", layout_dir: ""
   end
 end
 
 class RenderWaterSpec < BaseAction
   get "/render_water"
   call do
-    render_water "spec/fixtures/example", status_code: 201, dir: ""
+    render "spec/fixtures/example", engine: :water, status_code: 201, dir: ""
   end
 end
 
 class RenderWaterWithLayoutSpec < BaseAction
   get "/render_water_with_layout"
   call do
-    render_water "spec/fixtures/example", layout: "spec/fixtures/layouts/application", dir: "", layout_dir: ""
+    render "spec/fixtures/example", engine: :water, layout: "spec/fixtures/layouts/application", dir: "", layout_dir: ""
   end
 end
 
