@@ -1,0 +1,515 @@
+---
+description: Runcobo on one page — the commands, the files of an endpoint, contracts, responses, filters, SQL queries and templates.
+outline: [2, 2]
+---
+
+# Cheat Sheet
+
+Everything you use day to day, on one page. Each section links to its full guide.
+
+## New project
+
+```sh
+crystal init app blog && cd blog
+```
+
+```yaml [shard.yml]
+dependencies:
+  runcobo:
+    github: runcobo/runcobo
+    version: ~> 3.1
+```
+
+```sh
+shards install                       # also builds bin/cobo
+bin/cobo init                        # PostgreSQL; or --database mysql / sqlite / none
+bin/cobo dev                         # prepare the database, serve, rebuild on save
+```
+
+See [Installation](/guide/installation).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `bin/cobo dev` | Prepare the database, run the server, restart on changes |
+| `bin/cobo routes` | Print the route table |
+| `bin/cobo generate` | Turn `db/queries/*.sql` into typed methods |
+| `bin/cobo db prepare` / `prepare test` | Create the database if missing, then migrate |
+| `bin/cobo db migrate` | Apply pending migrations |
+| `bin/cobo db status` | Applied, pending and missing migrations |
+| `bin/cobo db rollback` | Undo the latest migration (not in production) |
+| `bin/cobo db seed` | Load sample data |
+| `bin/cobo db console` | Open `psql`, `mysql` or `sqlite3` |
+| `bin/cobo db verify` | Check every migration rolls back and replays cleanly |
+| `bin/cobo test` | Run specs against the test database (`--prepare` to migrate first) |
+| `bin/cobo console` | Crystal console with the app loaded |
+| `bin/cobo runner FILE` | Run a script with the app loaded |
+| `bin/cobo add openapi` / `bin/cobo openapi` | Turn on, then write, the OpenAPI document |
+| `bin/cobo add queue` | Add the background job queue |
+| `bin/cobo task list` / `task run NAME` | Project tasks from `runcobo.yml` |
+| `bin/cobo db snapshot` | Write `db/schema.snapshot.sql`, for reading only |
+| `bin/cobo add deploy` | Write deploy scripts for your own server |
+
+See the [CLI reference](/cli/).
+
+## One endpoint, three files
+
+```tree
+src/actions/posts/
+  create_post.cr            # Posts::CreatePost, the action
+  create_post_contract.cr   # Posts::CreatePostContract, its input
+  create_post.jbuilder      # its JSON
+  partials/post.jbuilder    # shared by the area's templates
+```
+
+See [Project Structure](/guide/project-structure).
+
+## Action
+
+```crystal [src/actions/posts/create_post.cr]
+class Posts::CreatePost < Blog::AdminAction
+  post "/posts"
+
+  call do
+    input = validate(CreatePostContract)   # invalid → 422, call stops
+    post = store.create_post(title: input.title.strip, body: input.body)
+    render status_code: 201                # → create_post.jbuilder
+  end
+end
+```
+
+| Inside an action | Gives you |
+| --- | --- |
+| `validate(Contract)` | Typed input from path, query and body |
+| `validate(Contract, strict: true)` | Same, but unknown fields fail with `unexpected_key` |
+| `request`, `context` | `HTTP::Request`, `HTTP::Server::Context` |
+| `request.headers["X"]?` | A header, or `nil` |
+| `raw_body` | The body as a `String` |
+| `upload(name)` / `uploads(name)` | One uploaded file / all of them |
+| `request.request_id` | The request ID, also sent as `X-Request-Id` |
+| `store` | Your typed queries, from the base action |
+
+See [Actions](/guide/actions).
+
+## Routes
+
+```crystal
+get "/posts/:id"            # also post, put, patch, delete, options, head
+ws "/live"                  # WebSocket
+route "PURGE", "/cache/:key"
+```
+
+- No routes file: each action declares its own, and one action may declare several.
+- `:id` arrives typed when the contract lists it: `required :id, Int64`.
+- A `get` route doesn't answer `HEAD`; declare `head` if you need it.
+- `GET /healthcheck` is built in.
+
+See [Routing](/guide/routing).
+
+## Contract
+
+```crystal [src/actions/posts/update_post_contract.cr]
+class Posts::UpdatePostContract < RequestValidation::Contract
+  schema do
+    required :id, Int64, gt: 0                                    # path
+    optional :title, String, filled: true, strip: true, max_size: 200
+    optional :bio, String, nullable: true                         # null clears it
+    optional :tags, Array(String), max_size: 5
+    optional :sort, String, allowed_values: ["newest", "oldest"]
+  end
+
+  rule :title, :tags do |title, tags, errors|
+    errors.add(:tags, :needs_title) if tags && !title
+  end
+end
+```
+
+| Declaration | Missing | `null` | Type |
+| --- | --- | --- | --- |
+| `required :age, Int32` | `missing` | `null_not_allowed` | `Int32` |
+| `required :age, Int32, nullable: true` | `missing` | allowed | `Int32?` |
+| `optional :age, Int32` | allowed | `null_not_allowed` | `Int32?` |
+| `optional :age, Int32, nullable: true` | allowed | allowed | `Int32?` |
+
+| Option | For |
+| --- | --- |
+| `filled: true` | Strings and arrays that can't be empty |
+| `min_size:` `max_size:` `size:` | String length, array size |
+| `gt:` `gteq:` `lt:` `lteq:` | Numbers |
+| `allowed_values: [...]` | A fixed set of strings |
+| `strip: true` | Ignore surrounding spaces while checking (the value is unchanged) |
+| `allow_blank: true` | Skip the checks for `""` or `[]` |
+
+- Types: `String`, `Int32`, `Int64`, `Float64`, `Bool`, `Array(T)`, another contract, `JSON::Any`.
+- JSON is never coerced: `{"age": "42"}` fails with `invalid_type`. Query and form strings are converted, strictly.
+- A field sent twice fails with `multiple_values`.
+- `input.bio_present?` tells "not sent" from `null`.
+- Nested: `required :shipping, AddressContract`, `required :items, Array(ItemContract)`.
+- A rule runs only when its fields passed their checks. `errors.add(field, code, params)` for one field, `errors.base(code)` for the whole input.
+- A contract that needs data takes it in `initialize`; pass `validate` an instance: `validate(CreateTransferContract.new(max_amount: limit))`.
+- To change the error body, override `render_validation_errors(issues, *, status_code)` in your base action (see [I18n](#i18n) below).
+
+Status codes: `422` invalid input, `400` unreadable body, `413` too large, `415` unsupported `Content-Type`. Each error has `source`, `path`, `code` and `params`. See [Request Contracts](/guide/contracts).
+
+## Responses
+
+| Call | Sends | Default status |
+| --- | --- | --- |
+| `render` | The action's template | 200 |
+| `render :summary, layout: nil` | Another template, no layout | 200 |
+| `render_json(value)` | JSON | 200 |
+| `render_plain(text)` | Text | 200 |
+| `render_body(body, content_type:)` | Any body | 200 |
+| `render_file(path, content_type:)` | A file | 200 |
+| `render_empty` | No body | 200 |
+| `redirect(url)` | A redirect | 302 |
+
+Each of them takes `status_code:`. Set headers with `context.response.headers` before rendering. See [Responses](/guide/responses).
+
+## Filters
+
+```crystal
+abstract class Blog::AdminAction < Blog::BaseAction
+  before authenticate
+
+  private def authenticate
+    unless valid_token?(request.headers["Authorization"]?)
+      render_json({error: "unauthorized"}, status_code: 401)
+      return byebye                 # stops filters, call and after filters
+    end
+  end
+end
+```
+
+- `before name` runs before `call`; `after name` runs when `call` finishes.
+- Base class filters run first. `skip name` drops an inherited one.
+- Protect a group of actions by their parent class, not by adding filters one by one.
+- Compare secrets in constant time, as the blog's `authenticate` does; see [Filters](/guide/filters#halting-a-request).
+
+## SQL queries
+
+```sql [db/queries/posts.sql]
+-- name: GetPost :one
+SELECT id, title, body, created_at, updated_at FROM posts WHERE id = sqlc.arg(id);
+
+-- name: ListPosts :many
+SELECT id, title, body, created_at FROM posts ORDER BY id DESC
+LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset)::bigint;
+
+-- name: DeletePost :execrows
+DELETE FROM posts WHERE id = sqlc.arg(id);
+```
+
+| Annotation | Methods after `bin/cobo generate` |
+| --- | --- |
+| `:one` | `get_post(id:)` raises if no row; `get_post?(id:)` returns `nil` |
+| `:many` | `list_posts(...)` returns an `Array`; with a block, yields row by row |
+| `:execrows` | `delete_post(id:)` returns the affected row count |
+| `:exec` | Runs the statement |
+
+```crystal
+if post = store.get_post?(id: input.id)
+  render
+else
+  not_found "post"   # a helper the blog defines in its BaseAction
+end
+
+store.transaction do |tx|   # commits at the end, rolls back on raise
+  tx.create_post(title: "A", body: "B")
+end
+```
+
+- `sqlc.narg(name)` for a parameter that may be `NULL`.
+- Never edit `src/persistence/generated/`; change the SQL and regenerate.
+- Load related rows for a whole page in one query (`WHERE post_id = ANY(...)`), then `group_by`; see [Avoiding N+1 Queries](/guide/n-plus-one).
+
+See [Database Access](/guide/database) and [Query Recipes](/guide/query-recipes).
+
+## Migrations
+
+```sql [db/migrations/20261204000002_create_comments.sql]
+-- migrate:up
+CREATE TABLE comments (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  post_id bigint NOT NULL REFERENCES posts (id) ON DELETE CASCADE,
+  body text NOT NULL
+);
+
+-- migrate:down
+DROP TABLE comments;
+```
+
+Name files `YYYYMMDDHHMMSS_description.sql`, and never change one that's been applied. See [Migrations](/cli/database).
+
+## Templates
+
+```crystal [src/actions/posts/show_post.jbuilder]
+json.partial! "posts/partials/post", post: post
+json.array!("comments", comments) do |json, comment|
+  json.partial! "comments/partials/comment", comment: comment
+end
+```
+
+```crystal [src/actions/posts/partials/post.jbuilder]
+# locals: post
+json.id post.id
+json.title post.title
+```
+
+- Templates see the local variables of `call`, and are compiled into the binary.
+- `.jbuilder` renders JSON; `.water` renders HTML.
+- A missing template, partial or local is a compile error.
+
+```crystal [src/actions/home/show_home.water]
+h1 I18n.t("home.heading")
+ul {
+  posts.each do |post|
+    li { a %|href="/posts/#{post.id}"|, post.title }   # text is escaped, attributes are not
+  }
+end
+```
+
+```crystal
+layout "api"                                     # on a base action: src/actions/layouts/api.jbuilder
+layout nil                                       # none for this action and its subclasses
+render engine: :water, layout: "application"     # per call
+```
+
+A layout calls `yield_content` where the page goes. See [Views](/guide/views).
+
+## I18n
+
+```crystal [src/app.cr]
+Runcobo.i18n(default: :en, available: [:en, :"zh-CN"], fallbacks: {"zh-CN": "en"})
+```
+
+```yaml [config/locales/app.en.yml]
+en:
+  posts:
+    comments:
+      zero: "No comments yet"
+      one: "%{count} comment"
+      other: "%{count} comments"
+  comments:
+    by: "By %{author}"
+```
+
+```crystal
+I18n.t("comments.by", author: comment.author)   # full keys, named arguments
+I18n.t("posts.comments", count: 3)              # picks the plural form
+I18n.l_date(post.created_at, :short)            # also l_time, l_number, time_ago_in_words
+I18n.with_locale("zh-CN") { ... }               # for workers, mailers, spawned fibers
+
+# in a before filter on the base action
+I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)
+context.response.headers["Content-Language"] = I18n.locale
+context.response.headers.add("Vary", "Accept-Language")
+```
+
+- A missing key, a key missing from one locale, a missing plural form or a wrong argument is a compile error.
+- Keys are full string literals. Map a value known only at run time to a key with `case`.
+- Every request starts in the default locale; the locale belongs to the request's fiber.
+- Date and number formats live in `config/locales/rosetta.<locale>.yml`.
+- Use `I18n` and `Runcobo.i18n` only; the crystal-i18n shard can't be used alongside.
+
+See [Translations (I18n)](/guide/i18n).
+
+## Background jobs
+
+```sh
+bin/cobo add queue && bin/cobo db migrate && bin/cobo generate
+```
+
+```crystal [src/app.cr]
+require "runcobo/queue"   # after the database driver and the generated queries
+```
+
+```crystal [src/jobs/notify_author_job.cr]
+class Posts::NotifyAuthorJob < Runcobo::Job
+  queue :mail                 # default: default
+  priority 0                  # lower runs first
+  retry 5                     # default 3, backoff from 15 s doubling to 1 h
+  discard_on ArgumentError     # drop without retrying
+
+  def perform(post_id : Int64, comment_id : Int64, digest : Bool = false)
+    # ... retry_job(30.seconds, "reason") reruns it later; check `attempt` to stop
+  end
+end
+```
+
+```crystal
+Posts::NotifyAuthorJob.enqueue(store, post_id: post.id, comment_id: comment.id)
+Posts::NotifyAuthorJob.set(wait: 10.minutes, queue: :digests).enqueue(store, post_id: 1, comment_id: 2)
+Posts::NotifyAuthorJob.enqueue_all(store) { |bulk| comments.each { |c| bulk.add(post_id: 1, comment_id: c.id) } }
+
+store.transaction do |tx|                      # stored only if the transaction commits
+  comment = tx.create_comment(post_id: post.id, body: input.body)
+  Posts::NotifyAuthorJob.enqueue(tx, post_id: post.id, comment_id: comment.id)
+end
+```
+
+```crystal [src/worker.cr]
+Blog::Store.open(ENV["DATABASE_URL"]) do |store|
+  Runcobo::Queue.run(store, worker: Blog::Worker.new, concurrency: 10,
+    queues: [:critical, :default, :*], listen_url: ENV["DATABASE_URL"]) do |setup|
+    setup.group "reports", concurrency: 1, queues: [:reports]
+  end
+end
+```
+
+| Topic | Detail |
+| --- | --- |
+| Storage | Tables in your own database: PostgreSQL, MySQL 8 or SQLite. No Redis |
+| Arguments | The `perform` parameters, typed and checked at compile time |
+| Other settings | `retry_on Error, attempts:, wait:`, `job_name "Old::Name"` for renamed classes |
+| Inside `perform` | `attempt`, `job_id`, `queue_name`, `enqueued_at` |
+| Queue order | A list is strict, `:*` means every other queue; a hash like `{critical: 6, default: 1}` is weighted |
+| Dependencies | A `Runcobo::Queue::Worker` with `build_job`, `around_perform`, `on_failed`, `on_shutdown` |
+| Overrides | `RUNCOBO_QUEUE_CONCURRENCY`, `RUNCOBO_QUEUES`, `RUNCOBO_QUEUE_POLL_INTERVAL` |
+| Run | `bin/cobo runner src/worker.cr` locally; `WORKERS` in `deploy/config.sh` on a server |
+| In the web process | `Runcobo::Queue.runner(store, concurrency: 3, trap_signals: false)`, then `start` and `shutdown` |
+| Specs | `require "runcobo/queue/testing"`, then `Runcobo::Queue::Testing.capture` and `perform_enqueued` |
+
+- Jobs run at least once: after a crash a running job runs again, so make a second run harmless.
+- A job that computes for long without IO should call `Fiber.yield` now and then. There's no per-job timeout; put timeouts on the job's IO.
+- Job classes can't be `private`.
+
+## Pagination
+
+```crystal
+pagination = Runcobo::Pagination.new(input.page, input.per_page)   # defaults: page 1, 20 per page
+posts = store.list_posts(row_limit: pagination.per_page, row_offset: pagination.offset)
+```
+
+See [Pagination](/guide/pagination).
+
+## OpenAPI
+
+```crystal
+openapi do                          # in an action
+  summary "Create a post"
+  response 201, :create_post
+  response 401, desc: "Missing or wrong admin token"
+end
+
+openapi do                          # in a contract: no types, they come from schema
+  field :title, desc: "Title", eg: "First post"
+end
+
+openapi do                          # in a template: declare the types
+  partial "posts/partials/post"
+  field :updated_at, Time
+end
+```
+
+`bin/cobo openapi` writes the document; Swagger UI is at `/docs` under `bin/cobo dev`. See [OpenAPI Documents](/guide/openapi).
+
+## Cookies and signed tokens
+
+```crystal [src/app.cr]
+module Blog
+  SESSION_COOKIE = Runcobo::EncryptedCookie.new("session", secret: ENV["SESSION_SECRET"], expires_in: 14.days)
+  RESET_LINKS    = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
+end
+```
+
+```crystal
+Blog::SESSION_COOKIE.write(context, user.id.to_s)   # sign in
+Blog::SESSION_COOKIE.read?(context)                 # "42", or nil
+Blog::SESSION_COOKIE.delete(context)                # sign out
+
+token = Blog::RESET_LINKS.generate(user.id.to_s, purpose: "password_reset", expires_in: 30.minutes)
+Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")   # the value, or nil
+```
+
+`Runcobo::MessageEncryptor` also hides the value. Make a secret with `crystal eval 'puts Random::Secure.urlsafe_base64(48)'`. See [Cookies & Sessions](/guide/cookies).
+
+## Security
+
+| Concern | What to write |
+| --- | --- |
+| CORS (Cross-Origin Resource Sharing) | `Runcobo::CORSHandler.new(origins: ["https://app.example.com"])` in the handlers |
+| CSRF (Cross-Site Request Forgery) | With cookie sessions, check a token or the `Origin` header in a `before` filter |
+| Behind a proxy | `Runcobo.start(proxy_config: Runcobo::ProxyConfig.new(trusted_proxies: ["10.0.0.0/8"]))`, then `request.remote_ip` |
+| Headers | Set `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` in a `before` filter |
+| HTML | Text in Water is escaped; escape attribute values yourself with `HTML.escape` |
+| SQL | Parameters only, through `sqlc.arg` |
+| Secrets | `Crypto::Subtle.constant_time_compare` to compare them |
+
+See [Security](/guide/security) and [Proxies](/guide/proxies).
+
+## Server
+
+```crystal [src/main.cr]
+Blog::Store.open(ENV["DATABASE_URL"]) do |store|
+  Runcobo.start(handlers: [
+    Runcobo::LogHandler.new,
+    Runcobo::ErrorHandler.new,      # unhandled exception → 500
+    Blog::RouteHandler.new(store),  # puts the store on each request
+    Runcobo::RouteNotFoundHandler.new,
+  ] of HTTP::Handler)
+end
+```
+
+Add to the list as needed: `Runcobo::CORSHandler`, `Runcobo::StaticFiles.new("/assets", directory: "public")`, Crystal's `HTTP::CompressHandler`, or your own `HTTP::Handler` that calls `call_next(context)`.
+
+| Need | How |
+| --- | --- |
+| Host and port | `Runcobo.start(host: "127.0.0.1", port: 8080)`, or `HOST` and `PORT` |
+| A dependency on every request | A `property!` on `HTTP::Server::Context`, set in your `RouteHandler#build_action`, read through a method on the base action |
+| A custom `500` body | `Runcobo::ErrorHandler.new { \|context, error\| ... }` |
+| A custom `404` body | `Runcobo::RouteNotFoundHandler.new { \|context\| ... }` |
+| Query logs | `Blog::Store.open(url, observer: Runcobo::QueryLog.observer(Blog::Store))` |
+| Log levels | `Log.setup_from_env`, then `LOG_LEVEL=WARN` |
+
+Respond to expected errors yourself, such as a `409` for a unique violation, and re-raise the rest. See [Server & Middleware](/guide/server), [Error Handling](/guide/errors) and [Logging](/guide/logging).
+
+## Real-time and uploads
+
+```crystal
+stream do |events|                   # server-sent events from a get route
+  events.send "hello", event: "greeting"
+end
+
+websocket do |socket|                # from a ws route
+  # ...
+end
+
+file = upload("avatar")              # exactly one file, or a 422
+```
+
+See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
+
+## Configuration and deployment
+
+```yaml [runcobo.yml]
+name: blog
+database_prefix: blog
+seed_command: [crystal, run, src/seed.cr]
+development_environment:
+  PORT: "3000"
+secret_environment: SESSION_SECRET
+tasks:
+  reindex:
+    description: Rebuild the search index
+    command: [crystal, run, src/jobs/reindex.cr, --]
+```
+
+```sh
+bin/cobo add deploy             # systemd; --docker for containers
+crystal build src/main.cr --release --no-debug -o bin/server
+bin/cobo db migrate production --wait --migration-lock-timeout 2m   # uses PRODUCTION_DATABASE_URL
+DATABASE_URL=... PORT=8080 ./bin/server
+```
+
+Templates and queries are compiled in, so the running server is one file and needs neither `cobo` nor sqlc; only the migrate step runs `cobo`. See [Configuration](/cli/configuration) and [Deployment](/guide/deployment).
+
+## Testing
+
+```crystal [spec/posts_spec.cr]
+response = dispatch("POST", "/posts", %({"title":"Hi","body":"Yo"}), json_headers)
+response.status_code.should eq 201
+```
+
+`dispatch` comes from the `spec/spec_helper.cr` that `cobo init` writes. Run `bin/cobo test`. See [Testing](/guide/testing).
