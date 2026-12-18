@@ -100,7 +100,7 @@ Write `openapi` blocks beside your actions, contracts and templates, and `bin/co
 
 ## Coming from another framework
 
-See the guides for [Rails](/migrate/rails), [Kemal](/migrate/kemal) and [Lucky](/migrate/lucky). Each maps the concepts you know to Runcobo's. Migrating a Rails application? The [Rails → Runcobo Map](/migrate/rails-map) lists every Rails component and common gem with its replacement.
+See the guides for [Rails](/migrate/rails), [Kemal](/migrate/kemal) and [Lucky](/migrate/lucky). Each maps the concepts you know to Runcobo's. Migrating a Rails application? The [Rails → Runcobo Map](/migrate/rails-map) lists every Rails component and common gem with its replacement. Coming from Spring Boot, FastAPI, Ruby on Rails, Gin, Laravel or Axum? Each [compare cheat sheet](/compare/spring-boot) puts your framework's way and Runcobo's side by side, section by section, following the [Runcobo Cheat Sheet](/guide/cheatsheet).
 
 ## Something else?
 

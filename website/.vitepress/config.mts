@@ -108,6 +108,7 @@ export default defineConfig({
           { text: 'What is Runcobo?', link: '/guide/introduction' },
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Quick Start', link: '/guide/quick-start' },
+          { text: 'Cheat Sheet', link: '/guide/cheatsheet' },
           { text: 'Project Structure', link: '/guide/project-structure' },
           { text: 'Example: A Complete Blog', link: '/guide/example' },
         ],
@@ -162,6 +163,17 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/cli/' },
           { text: 'runcobo.yml', link: '/cli/configuration' },
+        ],
+      },
+      {
+        text: 'Compare',
+        items: [
+          { text: 'Spring Boot', link: '/compare/spring-boot' },
+          { text: 'FastAPI', link: '/compare/fastapi' },
+          { text: 'Ruby on Rails', link: '/compare/rails' },
+          { text: 'Gin', link: '/compare/gin' },
+          { text: 'Laravel', link: '/compare/laravel' },
+          { text: 'Axum', link: '/compare/axum' },
         ],
       },
       {
