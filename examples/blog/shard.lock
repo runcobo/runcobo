@@ -26,7 +26,7 @@ shards:
 
   runcobo:
     path: ../..
-    version: 3.3.0
+    version: 3.4.0
 
   teeplate:
     git: https://github.com/luckyframework/teeplate.git
