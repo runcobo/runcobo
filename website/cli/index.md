@@ -30,6 +30,7 @@ Or install it globally from a framework checkout with `make install INSTALL_DIR=
 | [`init`](#cobo-init) | Set up a project created by `crystal init app` | |
 | [`add deploy`](#cobo-add-deploy) | Write shell scripts that deploy to your own server | |
 | [`add openapi`](#cobo-add-openapi) | Turn on OpenAPI documents | |
+| [`add queue`](#cobo-add-queue) | Add the background job tables and worker | |
 | [`routes`](#cobo-routes) | Print the application's route table | |
 | [`openapi`](#cobo-openapi) | Write the OpenAPI document | |
 | `version` | Print the framework version | |
@@ -93,6 +94,14 @@ bin/cobo add openapi
 ```
 
 Writes `config/openapi/openapi.yml` and the `swagger/` directory, and appends an OpenAPI section to `AGENTS.md` when the project has one. OpenAPI is on while that file exists. Existing files are kept. See [OpenAPI Documents](/guide/openapi).
+
+## `cobo add queue`
+
+```sh
+bin/cobo add queue
+```
+
+Copies the migrations of the installed [Slate](https://github.com/runcobo/slate) shard for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, and writes `src/worker.cr`. Add the shard to `shard.yml` and run `shards install` first. Run it again after updating the shard to add its newer migrations; existing files are kept. See [Background Jobs](/guide/jobs).
 
 ## `cobo openapi`
 

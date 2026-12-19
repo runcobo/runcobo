@@ -317,16 +317,23 @@ See [Translations (I18n)](/guide/i18n).
 
 ## Background jobs
 
+```yaml [shard.yml]
+dependencies:
+  slate:
+    github: runcobo/slate
+    version: ~> 0.1.0
+```
+
 ```sh
-bin/cobo add queue && bin/cobo db migrate && bin/cobo generate
+shards install && bin/cobo add queue && bin/cobo db migrate
 ```
 
 ```crystal [src/app.cr]
-require "runcobo/queue"   # after the database driver and the generated queries
+require "slate"   # after the database driver
 ```
 
 ```crystal [src/jobs/notify_author_job.cr]
-class Posts::NotifyAuthorJob < Runcobo::Job
+class Posts::NotifyAuthorJob < Slate::Job
   queue :mail                 # default: default
   priority 0                  # lower runs first
   retry 5                     # default 3, backoff from 15 s doubling to 1 h
@@ -351,7 +358,7 @@ end
 
 ```crystal [src/worker.cr]
 Blog::Store.open(ENV["DATABASE_URL"]) do |store|
-  Runcobo::Queue.run(store, worker: Blog::Worker.new, concurrency: 10,
+  Slate.run(store, worker: Blog::Worker.new, concurrency: 10,
     queues: [:critical, :default, :*], listen_url: ENV["DATABASE_URL"]) do |setup|
     setup.group "reports", concurrency: 1, queues: [:reports]
   end
@@ -365,15 +372,18 @@ end
 | Other settings | `retry_on Error, attempts:, wait:`, `job_name "Old::Name"` for renamed classes |
 | Inside `perform` | `attempt`, `job_id`, `queue_name`, `enqueued_at` |
 | Queue order | A list is strict, `:*` means every other queue; a hash like `{critical: 6, default: 1}` is weighted |
-| Dependencies | A `Runcobo::Queue::Worker` with `build_job`, `around_perform`, `on_failed`, `on_shutdown` |
-| Overrides | `RUNCOBO_QUEUE_CONCURRENCY`, `RUNCOBO_QUEUES`, `RUNCOBO_QUEUE_POLL_INTERVAL` |
+| Dependencies | A `Slate::Worker` with `build_job`, `around_perform`, `on_failed`, `on_shutdown` |
+| Overrides | `SLATE_CONCURRENCY`, `SLATE_QUEUES`, `SLATE_POLL_INTERVAL` |
 | Run | `bin/cobo runner src/worker.cr` locally; `WORKERS` in `deploy/config.sh` on a server |
-| In the web process | `Runcobo::Queue.runner(store, concurrency: 3, trap_signals: false)`, then `start` and `shutdown` |
-| Specs | `require "runcobo/queue/testing"`, then `Runcobo::Queue::Testing.capture` and `perform_enqueued` |
+| Inspect | `bin/worker status`, `failed`, `retry ID...`, `discard ID...`, `prune --older-than 7d`, `batches` |
+| In the web process | `Slate.runner(store, concurrency: 3, trap_signals: false)`, then `start` and `shutdown` |
+| Specs | `require "slate/testing"`, then `Slate::Testing.capture` and `perform_enqueued` |
 
 - Jobs run at least once: after a crash a running job runs again, so make a second run harmless.
 - A job that computes for long without IO should call `Fiber.yield` now and then. There's no per-job timeout; put timeouts on the job's IO.
 - Job classes can't be `private`.
+
+See [Background Jobs](/guide/jobs) and the [Slate README](https://github.com/runcobo/slate#readme).
 
 ## Pagination
 
