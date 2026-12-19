@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # FastAPI → Runcobo Cheat Sheet
 
-Every row is one job, the FastAPI way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: FastAPI 0.16x with Pydantic 2, SQLAlchemy 2 and Alembic, Runcobo 3.2.
+Every row is one job, the FastAPI way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: FastAPI 0.16x with Pydantic 2, SQLAlchemy 2 and Alembic, Runcobo 3.5.
 
 ## New project
 
@@ -204,6 +204,7 @@ See [Translations (I18n)](/guide/i18n).
 | Retries | `autoretry_for`, `max_retries` | `retry 5`, `retry_on`, `discard_on` |
 | Recurring | Celery beat | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | `celery -A app worker` | `bin/cobo runner src/worker.cr`, or inside the web process |
+| Dashboard | Flower, for Celery | `/jobs`, mounted by `bin/cobo add queue` |
 
 See [Background Jobs](/guide/jobs).
 
@@ -261,6 +262,7 @@ See [Security](/guide/security).
 | Port | `fastapi run --port 8080` | `PORT=8080`, or `Runcobo.start(port: 8080)` |
 | Middleware | `@app.middleware("http")` or `app.add_middleware` | `HTTP::Handler` in the `handlers:` list |
 | Dependency injection | `Depends(...)` | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
+| Map an exception to a status | `@app.exception_handler(NotFoundError)` | `rescue_from` in a base action |
 | Unhandled error | `@app.exception_handler(Exception)` | `Runcobo::ErrorHandler`, optionally with a block |
 | Static files | `app.mount("/static", StaticFiles(directory="static"))` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `--log-level` on the server, or `logging` | `Log.setup_from_env` + `LOG_LEVEL` |

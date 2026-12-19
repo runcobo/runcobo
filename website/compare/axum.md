@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Axum → Runcobo Cheat Sheet
 
-Every row is one job, the Axum way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Axum 0.8 with Tokio, tower-http and sqlx, Runcobo 3.2.
+Every row is one job, the Axum way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Axum 0.8 with Tokio, tower-http and sqlx, Runcobo 3.5.
 
 ## New project
 
@@ -208,6 +208,7 @@ See [Translations (I18n)](/guide/i18n).
 | Retries | The crate's retry layer | `retry 5`, `retry_on`, `discard_on` |
 | Recurring | A cron crate, or system cron | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | A second binary, or a Tokio task | `bin/cobo runner src/worker.cr`, or inside the web process |
+| Dashboard | Your own | `/jobs`, mounted by `bin/cobo add queue` |
 
 See [Background Jobs](/guide/jobs).
 
@@ -265,6 +266,7 @@ See [Security](/guide/security).
 | Port | `TcpListener::bind("0.0.0.0:8080")` | `PORT=8080`, or `Runcobo.start(port: 8080)` |
 | Middleware | Tower layers, `.layer(...)` | `HTTP::Handler` in the `handlers:` list |
 | Dependency injection | `.with_state(state)` + `State<T>` | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
+| Map an exception to a status | An error enum with `impl IntoResponse`, returned with `?` | `rescue_from` in a base action |
 | Unhandled error | An `IntoResponse` error type; tower-http `CatchPanicLayer` | `Runcobo::ErrorHandler`, optionally with a block |
 | Static files | tower-http `ServeDir` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `tracing-subscriber` + `RUST_LOG` | `Log.setup_from_env` + `LOG_LEVEL` |

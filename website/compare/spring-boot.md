@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Spring Boot → Runcobo Cheat Sheet
 
-Every row is one job, the Spring Boot way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Spring Boot 4 with Spring MVC, Runcobo 3.2.
+Every row is one job, the Spring Boot way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Spring Boot 4 with Spring MVC, Runcobo 3.5.
 
 ## New project
 
@@ -203,6 +203,7 @@ See [Translations (I18n)](/guide/i18n).
 | Retries | Spring Retry or your own | `retry 5`, `retry_on`, `discard_on` |
 | Recurring | `@Scheduled(cron = ...)` with `@EnableScheduling` | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | Same JVM | `bin/cobo runner src/worker.cr`, or inside the web process |
+| Dashboard | Your own | `/jobs`, mounted by `bin/cobo add queue` |
 
 See [Background Jobs](/guide/jobs).
 

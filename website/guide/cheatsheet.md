@@ -358,7 +358,7 @@ end
 
 ```crystal [src/worker.cr]
 Blog::Store.open(ENV["DATABASE_URL"]) do |store|
-  Slate.run(store, worker: Blog::Worker.new, concurrency: 10,
+  Slate.run(store, worker: Blog::Worker.new(store), concurrency: 10,
     queues: [:critical, :default, :*], listen_url: ENV["DATABASE_URL"]) do |setup|
     setup.group "reports", concurrency: 1, queues: [:reports]
   end
@@ -379,6 +379,7 @@ end
 | Overrides | `SLATE_CONCURRENCY`, `SLATE_QUEUES`, `SLATE_POLL_INTERVAL` |
 | Run | `bin/cobo runner src/worker.cr` locally; `WORKERS` in `deploy/config.sh` on a server |
 | Inspect | `bin/worker status`, `failed`, `retry ID...`, `discard ID...`, `prune --older-than 7d`, `batches` |
+| Dashboard | `/jobs`, mounted in `src/main.cr` by `bin/cobo add queue`; set `SLATE_WEB_USER` and `SLATE_WEB_PASSWORD` |
 | In the web process | `Slate.runner(store, concurrency: 3, trap_signals: false)`, then `start` and `shutdown` |
 | Specs | `require "slate/testing"`, then `Slate::Testing.capture` and `perform_enqueued` |
 

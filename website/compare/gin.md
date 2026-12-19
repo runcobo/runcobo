@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Gin → Runcobo Cheat Sheet
 
-Every row is one job, the Gin way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Gin 1.12 on Go, Runcobo 3.2.
+Every row is one job, the Gin way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Gin 1.12 on Go, Runcobo 3.5.
 
 ## New project
 
@@ -211,6 +211,7 @@ See [Translations (I18n)](/guide/i18n).
 | Retries | The library's max attempts | `retry 5`, `retry_on`, `discard_on` |
 | Recurring | The library's periodic jobs, or cron | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | A second binary, or the same process | `bin/cobo runner src/worker.cr`, or inside the web process |
+| Dashboard | River UI, or Asynqmon for Asynq | `/jobs`, mounted by `bin/cobo add queue` |
 
 See [Background Jobs](/guide/jobs).
 
@@ -268,6 +269,7 @@ See [Security](/guide/security).
 | Port | `r.Run(":8080")` | `PORT=8080`, or `Runcobo.start(port: 8080)` |
 | Middleware | `r.Use(...)` | `HTTP::Handler` in the `handlers:` list |
 | Dependency injection | Pass structs by hand, or `c.Set` / `c.Get` | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
+| Map an exception to a status | `c.Error(err)`, mapped by a middleware that reads `c.Errors` | `rescue_from` in a base action |
 | Unhandled error | `gin.Recovery()`, or `gin.CustomRecovery` | `Runcobo::ErrorHandler`, optionally with a block |
 | Static files | `r.Static("/assets", "./public")` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `gin.SetMode(gin.ReleaseMode)` + your logger | `Log.setup_from_env` + `LOG_LEVEL` |
