@@ -63,7 +63,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `before_action` / `after_action` / `skip_before_action` | [`before` / `after` / `skip`](/guide/filters) | Built in |
 | `only:` / `except:` on filters | A base class with the filter for the actions that need it | Built in |
 | `around_action` | A `before` and an `after` filter, or a handler | Built in |
-| `rescue_from` | Rescue inside `call`; unhandled errors go to the [error handler](/guide/errors) | Built in |
+| `rescue_from` | [`rescue_from Error, with: handler`](/guide/errors#known-exceptions-rescue-from) in a base action, inherited by subclasses; errors without a handler go to the error handler | Built in |
 | `render json:` | `render_json(...)`, or a Jbuilder template with `render` | Built in |
 | `head :no_content` | `render_empty status_code: 204` | Built in |
 | `redirect_to` | `redirect(url)` | Built in |

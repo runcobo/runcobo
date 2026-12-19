@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `rescue_from Error, with: handler` maps exceptions raised in an action's
+  filters or `call` to a response, through a method of the action. Handlers
+  are inherited; the subclass's and the most recently declared come first.
+  Exceptions without a handler still reach `Runcobo::ErrorHandler`, and
+  `rescue_from Exception` doesn't compile. See Error Handling.
+
+### Changed
+
+- `Runcobo::ErrorHandler` logs the status its block responded with instead of
+  always `status=500`.
+
 ## 3.3.0 - 2026-12-19
 
 ### Added

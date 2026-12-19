@@ -14,9 +14,11 @@ describe "compile-time checks" do
   end
 
   {
-    "wrong_output_type.cr"      => "not Int64",
-    "optional_output_type.cr"   => "not (String | Nil)",
-    "unknown_skipped_filter.cr" => "skip authenticate: no such filter is declared on FixtureAction",
+    "wrong_output_type.cr"           => "not Int64",
+    "optional_output_type.cr"        => "not (String | Nil)",
+    "unknown_skipped_filter.cr"      => "skip authenticate: no such filter is declared on FixtureAction",
+    "rescue_from_exception.cr"       => "rescue_from Exception would hide every error from Runcobo::ErrorHandler",
+    "rescue_from_without_handler.cr" => "rescue_from needs a handler",
   }.each do |fixture, message|
     it "rejects #{fixture}" do
       status, diagnostics = compile_validation_fixture(fixture)
