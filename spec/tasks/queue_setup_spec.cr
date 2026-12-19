@@ -24,13 +24,21 @@ describe Runcobo::Tasks::QueueSetup do
         File.read(root / "db/migrations/20261218093006_add_b.sql").should eq("-- 2_add_b.sql\n")
         File.read(root / "db/migrations/20261218093007_add_c.sql").should eq("-- 10_add_c.sql\n")
         worker = File.read(root / "src/worker.cr")
-        worker.should contain("Slate::Admin.new(db).run(ARGV)")
+        worker.should contain("Shop::Store.open(ENV[\"DATABASE_URL\"]) do |store|")
+        worker.should contain("Slate::Admin.new(store).run(ARGV)")
+        worker.should contain("worker: Shop::Worker.new(store)")
         worker.includes?("listen_url").should eq({{engine == "postgresql"}})
+        job = File.read(root / "src/jobs/job.cr")
+        job.should contain("abstract class Shop::Job < Slate::Job")
+        job.should contain("getter! store : Shop::Store::Queries")
+        job.should contain("job.is_a?(Shop::Job) ? job.inject(@store) : job")
+        output.to_s.should contain("subclasses of Shop::Job")
 
         output = IO::Memory.new
         Runcobo::Tasks::QueueSetup.new(config, output, Time.local(2026, 12, 19)).run
         output.to_s.should contain("  skip    db/migrations/20261218093005_create_a.sql (exists)")
         output.to_s.should contain("  skip    src/worker.cr (exists)")
+        output.to_s.should contain("  skip    src/jobs/job.cr (exists)")
         Dir.children(root / "db/migrations").size.should eq(3)
       end
     end

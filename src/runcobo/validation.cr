@@ -55,12 +55,30 @@ module Runcobo
       {% if flag?(:runcobo_test) %}
         Runcobo::OpenAPI::Testing.validated(request, contract.class.name)
       {% end %}
-      data = request.runcobo_input.contract_input(max_request_body_size)
-      result = data.is_a?(RequestValidation::SourcedInput) ? contract.from_sources(data) : contract.from_params(data)
+      result = case data = contract_input
+               in RequestValidation::SourcedInput then contract.from_sources(data)
+               in HTTP::Params                    then contract.from_params(data)
+               in RequestValidation::Input        then contract.validate(data, RequestValidation::Mode::Json)
+               end
       unless result.errors.empty?
-        raise Failure.new(result.errors.map { |error| Issue.new("request", error) })
+        raise Failure.new(validation_issues(contract, result.errors))
       end
       result.value!
+    end
+
+    # The input every contract reads: path, query and body fields merged as
+    # `Runcobo::RequestInput#merged` describes. Override it in a base action to gather
+    # parameters another way, such as an older API's rules; a
+    # `RequestValidation::Input` (`Hash(String, JSON::Any)`) is validated as JSON.
+    protected def contract_input : RequestValidation::SourcedInput | HTTP::Params | RequestValidation::Input
+      request.runcobo_input.contract_input(max_request_body_size)
+    end
+
+    # Turns a contract's errors into the issues `render_validation_errors` gets.
+    # Override it to reorder or drop errors; `contract.class.fields` lists the fields
+    # in declaration order.
+    protected def validation_issues(contract : RequestValidation::Contract, errors : Array(RequestValidation::Error)) : Array(Issue)
+      errors.map { |error| Issue.new("request", error) }
     end
 
     # Override per action when a larger or smaller request body is required.

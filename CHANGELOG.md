@@ -4,6 +4,14 @@
 
 ### Added
 
+- `contract_input` and `validation_issues` are the two steps of `validate` an
+  action can override: where the input comes from (a
+  `RequestValidation::Input` is validated as JSON) and how contract errors
+  become issues. Overriding them keeps body limits, `render_validation_errors`
+  and the OpenAPI checks in specs, which overriding `validate` skipped.
+- `cobo add queue` also writes `src/jobs/job.cr`: an `App::Job` base class that
+  holds the store and an `App::Worker` whose `build_job` gives it to each job.
+  `src/worker.cr` opens the generated store and passes that worker to Slate.
 - `rescue_from Error, with: handler` maps exceptions raised in an action's
   filters or `call` to a response, through a method of the action. Handlers
   are inherited; the subclass's and the most recently declared come first.

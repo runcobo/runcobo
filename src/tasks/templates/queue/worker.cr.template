@@ -5,11 +5,10 @@ require "./app"
 
 Log.setup_from_env(default_level: :info)
 
-DB.open(ENV["DATABASE_URL"]) do |db|
-  next Slate::Admin.new(db).run(ARGV) unless ARGV.empty?
+{{module}}::Store.open(ENV["DATABASE_URL"]) do |store|
+  next Slate::Admin.new(store).run(ARGV) unless ARGV.empty?
 
-  # Subclass Slate::Worker to give jobs their dependencies (build_job) or to
-  # report final failures (on_failed). SLATE_CONCURRENCY, SLATE_QUEUES and
-  # SLATE_POLL_INTERVAL override these settings.
-  Slate.run(db, concurrency: 5, queues: [:*]{{listen}})
+  # {{module}}::Worker (src/jobs/job.cr) gives each job the store. SLATE_CONCURRENCY,
+  # SLATE_QUEUES and SLATE_POLL_INTERVAL override these settings.
+  Slate.run(store, worker: {{module}}::Worker.new(store), concurrency: 5, queues: [:*]{{listen}})
 end
