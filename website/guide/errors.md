@@ -4,7 +4,7 @@ description: How Runcobo responds to validation failures, unhandled exceptions a
 
 # Error Handling
 
-Runcobo distinguishes three kinds of failure:
+Runcobo distinguishes these kinds of failure:
 
 | Situation | Default response | Customize with |
 | --- | --- | --- |
@@ -12,6 +12,17 @@ Runcobo distinguishes three kinds of failure:
 | A known exception | `500`, like any unhandled exception | `rescue_from` in a base action |
 | Unhandled exception | `500` with `500 Internal Server Error` as plain text | `Runcobo::ErrorHandler.new { ... }` |
 | No matching route | `404` with body `404` | `Runcobo::RouteNotFoundHandler.new { ... }` |
+
+`rescue_from` and `Runcobo::ErrorHandler` work together; keep both:
+
+| | `rescue_from` | `Runcobo::ErrorHandler` |
+| --- | --- | --- |
+| Catches | The exceptions you name, raised in an action's filters or `call` | Everything else: bugs, exceptions in other handlers such as `RouteHandler#build_action` or your middleware, and exceptions raised by a `rescue_from` handler |
+| Responds | What the handler renders, usually a `4xx` | `500`, or what its block renders |
+| Logs | At `debug`; at `error` when the response is `5xx` | At `error`, with the status sent |
+| Keeps | The request ID and CORS headers | The request ID and CORS headers |
+
+Without `Runcobo::ErrorHandler`, Crystal's server answers the `500` itself: it drops every header, including `X-Request-Id` and the CORS headers, so a browser reports a CORS failure instead of the error, and the exception is logged twice.
 
 ## Expected errors: respond explicitly
 
