@@ -321,7 +321,7 @@ See [Translations (I18n)](/guide/i18n).
 dependencies:
   slate:
     github: runcobo/slate
-    version: ~> 0.2.0
+    version: ~> 0.3.0
 ```
 
 ```sh

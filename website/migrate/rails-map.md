@@ -126,7 +126,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `perform_later`, `set(wait:)` | `Job.enqueue(store, ...)`, `Job.set(wait: 10.minutes).enqueue(store, ...)`; the arguments are `perform`'s typed parameters, checked at compile time | Shard |
 | `enqueue_after_transaction_commit` | `Job.enqueue(tx, ...)` inside `store.transaction`: the job is stored only if the transaction commits | Shard |
 | `retry_on`, `discard_on`, `limits_concurrency` | `retry 5`, `retry_on Error, attempts:, wait:`, `discard_on Error`; `unique` keeps one job per key; a worker group with `concurrency: 1` | Shard |
-| Mission Control – Jobs | `bin/worker status`, `failed`, `retry ID...`, `prune --older-than 7d`, or plain SQL on the `slate_jobs` table | Shard |
+| Mission Control – Jobs | The `/jobs` dashboard that `cobo add queue` mounts, `bin/worker status`, `failed`, `retry ID...`, `prune --older-than 7d`, or plain SQL on the `slate_jobs` table | Shard |
 | Recurring jobs, `config/recurring.yml`, `whenever`, `sidekiq-cron` | Slate's `setup.recurring` in `src/worker.cr`, with `every:` or `cron:`; each run is enqueued once however many workers run. Not `cobo task`, which always uses the development database | Shard |
 | Action Mailer, `mail` | An SMTP shard, called from a [Slate job](/guide/jobs): [`luckyframework/carbon`](https://github.com/luckyframework/carbon) (its SMTP adapter not updated since 2024) or [`arcage/crystal-email`](https://github.com/arcage/crystal-email) (not updated since 2024) | Shard |
 | Action Mailbox, Action Text | Not provided | — |
