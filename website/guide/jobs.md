@@ -14,7 +14,7 @@ Add the shard, install it and let `cobo` copy its migrations:
 dependencies:
   slate:
     github: runcobo/slate
-    version: ~> 0.2.0
+    version: ~> 0.3.0
 ```
 
 ```sh
@@ -23,7 +23,7 @@ bin/cobo add queue
 bin/cobo db migrate
 ```
 
-`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, and writes `src/worker.cr` and `src/jobs/job.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
+`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, writes `src/worker.cr`, `src/jobs/job.cr` and `src/jobs/dashboard.cr`, and mounts the [dashboard](#dashboard) in `src/main.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
 
 Then load the shard and the jobs in `src/app.cr`, after the generated queries:
 
@@ -87,3 +87,40 @@ bin/worker failed --limit 50       # latest failed and discarded jobs with their
 bin/worker retry 42 43             # run failed jobs again from their first attempt (or --all)
 bin/worker prune --older-than 7d   # delete ended jobs and batches older than 7 days
 ```
+
+## Dashboard
+
+`cobo add queue` also sets up Slate's web dashboard at `/jobs`: counts per state, a live chart, the last seven days, queues and their latency, worker processes, and lists of retries, scheduled, dead and recurring jobs and batches. Lists can be searched, and failed or scheduled jobs retried, run now, discarded or deleted, one at a time or several at once.
+
+`src/jobs/dashboard.cr` builds it, and `src/main.cr` lists it before the route handler:
+
+```crystal [src/jobs/dashboard.cr]
+require "slate/web"
+
+module Blog::JobsDashboard
+  def self.handler(store : Blog::Store::Queries) : Slate::Web
+    Slate::Web.new(store, path: "/jobs",
+      username: ENV["SLATE_WEB_USER"]?, password: ENV["SLATE_WEB_PASSWORD"]?)
+  end
+end
+```
+
+```crystal [src/main.cr]
+Runcobo.start(handlers: [
+  Runcobo::LogHandler.new,
+  Runcobo::ErrorHandler.new,
+  Blog::JobsDashboard.handler(store),
+  Blog::RouteHandler.new(store),
+  Runcobo::RouteNotFoundHandler.new,
+] of HTTP::Handler)
+```
+
+If `src/main.cr` no longer looks the way `cobo init` wrote it, `cobo add queue` leaves it alone and prints the line to add.
+
+The dashboard is closed until you set both `SLATE_WEB_USER` and `SLATE_WEB_PASSWORD`: until then every page answers `403`. They ask for HTTP Basic sign-in, so serve the app over HTTPS, and on a server put them in `shared/production.env`. To use the app's own sign-in instead, pass a block that says whether to let the request in:
+
+```crystal
+Slate::Web.new(store, path: "/jobs") { |context| admin?(context) }
+```
+
+`location:` sets the time zone of the times shown and `refresh:` how often the dashboard updates; see the [shard's README](https://github.com/runcobo/slate#dashboard).

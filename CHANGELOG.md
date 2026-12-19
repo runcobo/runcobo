@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `cobo add queue` sets up Slate's dashboard at `/jobs`. It writes
+  `src/jobs/dashboard.cr` and adds `App::JobsDashboard.handler(store)` before
+  the route handler in `src/main.cr`, or prints the line to add when
+  `src/main.cr` no longer looks the way `cobo init` wrote it. The dashboard
+  signs in with `SLATE_WEB_USER` and `SLATE_WEB_PASSWORD` and answers `403`
+  until both are set.
+
+### Changed
+
+- `cobo add queue` and the docs add Slate `~> 0.3.0`, the first release with
+  the dashboard.
+
 ## 3.4.0 - 2026-12-19
 
 ### Added

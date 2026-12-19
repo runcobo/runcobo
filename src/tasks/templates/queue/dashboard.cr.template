@@ -1,0 +1,16 @@
+require "slate/web"
+
+# The jobs dashboard: counts, a live chart, queues, workers, and retries, scheduled,
+# dead and recurring jobs you can retry, run or delete. src/main.cr mounts it at /jobs.
+#
+# It stays closed (every page answers 403) until SLATE_WEB_USER and SLATE_WEB_PASSWORD
+# are both set; they ask for HTTP Basic sign-in, so serve the app over HTTPS. To use the
+# app's own sign-in instead, pass a block that says whether to let the request in:
+#
+#     Slate::Web.new(store, path: "/jobs") { |context| admin?(context) }
+module {{module}}::JobsDashboard
+  def self.handler(store : {{module}}::Store::Queries) : Slate::Web
+    Slate::Web.new(store, path: "/jobs",
+      username: ENV["SLATE_WEB_USER"]?, password: ENV["SLATE_WEB_PASSWORD"]?)
+  end
+end
