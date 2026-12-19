@@ -104,6 +104,17 @@ class RescueSpecHeadersSent < RescueSpecBaseAction
   end
 end
 
+class RescueSpecSilentHandler < BaseAction
+  rescue_from RescueSpecForbidden, with: silent
+
+  call do
+    raise RescueSpecForbidden.new("ignored")
+  end
+
+  private def silent(error)
+  end
+end
+
 class RescueSpecFailingHandler < BaseAction
   rescue_from RescueSpecForbidden, with: broken
 
@@ -183,6 +194,24 @@ describe "rescue_from" do
     response.body.should eq(%({"error":"conflict"}))
     response.headers["Set-Cookie"]?.should be_nil
     response.headers["X-Request-Id"].should eq("trace-rescue")
+  end
+
+  it "logs a handled exception at debug level" do
+    context, _output = rescue_context
+    Log.capture("runcobo", level: :debug) do |logs|
+      RescueSpecFromFilter.new(context).call
+      logs.next(:debug, /rescued_exception .*handler=forbidden status=403 error=RescueSpecForbidden/)
+    end
+  end
+
+  it "logs an error when the handler leaves a server error" do
+    context, output = rescue_context
+    Log.capture("runcobo") do |logs|
+      RescueSpecSilentHandler.new(context).call
+      logs.next(:error, /rescued_exception .*handler=silent status=500/)
+      logs.entry.exception.try(&.message).should eq("ignored")
+    end
+    rescue_response(context, output).status_code.should eq(500)
   end
 
   it "re-raises exceptions without a handler" do

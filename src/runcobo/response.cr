@@ -16,11 +16,11 @@ class HTTP::Server::Response
   # Discards headers and buffered output written before a failure, but keeps the
   # request ID so the client can correlate the failure with logs, and CORS
   # headers so a browser can read the error instead of reporting a CORS failure.
-  def runcobo_reset_after_error(status : HTTP::Status = :internal_server_error) : Nil
+  def runcobo_reset_after_error : Nil
     kept = headers.select { |name, _| runcobo_kept_after_error?(name) }
     reset
     kept.each { |(name, values)| headers[name] = values }
-    self.status = status
+    self.status = :internal_server_error
   end
 
   private def runcobo_kept_after_error?(name : String) : Bool

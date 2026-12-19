@@ -23,8 +23,12 @@ module Runcobo
       {% handler = options[:with] %}
       {% raise "rescue_from needs a handler: rescue_from #{exceptions.splat}, with: method_name" unless handler %}
       {% for exception in exceptions %}
-        {% if exception.is_a?(Path) && (type = exception.resolve?) && type.name == "Exception" %}
-          {% raise "rescue_from Exception would hide every error from Runcobo::ErrorHandler; name the exceptions you expect" %}
+        {% if exception.is_a?(Path) && (type = exception.resolve?) %}
+          {% if type == ::Exception.resolve %}
+            {% raise "rescue_from Exception would hide every error from Runcobo::ErrorHandler; name the exceptions you expect" %}
+          {% elsif !(type < ::Exception.resolve) %}
+            {% raise "rescue_from #{exception}: #{exception} is not a subclass of Exception" %}
+          {% end %}
         {% end %}
         {% RESCUE_HANDLERS << {exception, handler.id} %}
       {% end %}
@@ -49,6 +53,19 @@ module Runcobo
       end
     end
 
+    # A handler that answers 5xx, or renders nothing and leaves the reset 500,
+    # is logged like an unhandled exception, so a server error is never silent.
+    private def log_rescued_exception(error : Exception, handler : String) : Nil
+      request = @context.request
+      status = @context.response.status_code
+      message = "rescued_exception request_id=#{request.request_id} method=#{request.method} path=#{request.path} handler=#{handler} status=#{status}"
+      if status >= 500
+        Runcobo::Log.error(exception: error) { message }
+      else
+        Runcobo::Log.debug { "#{message} error=#{error.class}" }
+      end
+    end
+
     # :nodoc:
     macro call_rescue_handlers(handlers)
       {% list = handlers.resolve %}
@@ -57,6 +74,7 @@ module Runcobo
         if error.is_a?({{ pair[0] }})
           @context.response.runcobo_reset_after_error
           {{ pair[1] }}(error)
+          log_rescued_exception(error, {{ pair[1].stringify }})
           return true
         end
       {% end %}

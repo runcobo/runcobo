@@ -8,7 +8,8 @@
   filters or `call` to a response, through a method of the action. Handlers
   are inherited; the subclass's and the most recently declared come first.
   Exceptions without a handler still reach `Runcobo::ErrorHandler`, and
-  `rescue_from Exception` doesn't compile. See Error Handling.
+  `rescue_from Exception` doesn't compile. A handled exception is logged at
+  `debug`, or at `error` when the handler leaves a `5xx`. See Error Handling.
 
 ### Changed
 

@@ -85,7 +85,9 @@ end
 - Subclasses inherit the handlers. A subclass's handlers are tried before its parent's, and a later `rescue_from` before an earlier one, so declare general exceptions first and specific ones after them.
 - The handler starts from a clean response, as the error handler below does: headers and output the action wrote are discarded, the request ID and CORS headers are kept.
 - An exception without a handler, one raised after the response headers were sent, and one raised by the handler itself go on to the error handler.
-- `rescue_from Exception` doesn't compile: name the exceptions you expect, so unknown failures are still logged as errors.
+- `rescue_from Exception` doesn't compile, nor does a class that isn't an exception: name the exceptions you expect, so unknown failures are still logged as errors.
+- A handled exception is logged at `debug`. If the handler responds with a `5xx`, or renders nothing and leaves the reset `500`, it is logged at `error`, like an unhandled one.
+- Declare the status for [OpenAPI](/guide/openapi): `response 403` in the action's `openapi` block, or once for every action under `default_responses` in `config/openapi/openapi.yml`. Otherwise the OpenAPI checks in your specs report it as undeclared.
 
 ### A 404 from any action
 
