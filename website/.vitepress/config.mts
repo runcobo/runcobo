@@ -166,23 +166,22 @@ export default defineConfig({
         ],
       },
       {
-        text: 'Compare',
+        text: 'Coming From',
         items: [
+          {
+            text: 'Ruby on Rails',
+            collapsed: false,
+            items: [
+              { text: 'Cheat Sheet', link: '/compare/rails' },
+              { text: 'Migration Guide', link: '/migrate/rails' },
+              { text: 'Component Map', link: '/migrate/rails-map' },
+            ],
+          },
           { text: 'Spring Boot', link: '/compare/spring-boot' },
           { text: 'FastAPI', link: '/compare/fastapi' },
-          { text: 'Ruby on Rails', link: '/compare/rails' },
           { text: 'Gin', link: '/compare/gin' },
           { text: 'Laravel', link: '/compare/laravel' },
           { text: 'Axum', link: '/compare/axum' },
-        ],
-      },
-      {
-        text: 'Coming From',
-        items: [
-          { text: 'Rails', link: '/migrate/rails' },
-          { text: 'Rails → Runcobo Map', link: '/migrate/rails-map' },
-          { text: 'Kemal', link: '/migrate/kemal' },
-          { text: 'Lucky', link: '/migrate/lucky' },
         ],
       },
       {

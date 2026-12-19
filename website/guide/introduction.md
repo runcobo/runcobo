@@ -123,11 +123,11 @@ See how a full application is laid out.
 Read a complete blog application.
 
 </a>
-<a class="card link" href="../migrate/rails">
+<a class="card link" href="../compare/rails">
 
-**Coming from Rails?** →
+**Coming from another framework?** →
 
-Map what you know. Kemal and Lucky guides too.
+Cheat sheets for Rails, Spring Boot, FastAPI, Gin, Laravel and Axum.
 
 </a>
 <a class="card link" href="../faq">
