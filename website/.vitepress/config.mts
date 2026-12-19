@@ -147,6 +147,7 @@ export default defineConfig({
           { text: 'Logging', link: '/guide/logging' },
           { text: 'Proxies & Client Info', link: '/guide/proxies' },
           { text: 'Real-time: Events & WebSockets', link: '/guide/realtime' },
+          { text: 'Background Jobs', link: '/guide/jobs' },
           { text: 'Security', link: '/guide/security' },
           { text: 'Cookies & Signed Messages', link: '/guide/cookies' },
         ],

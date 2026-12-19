@@ -69,7 +69,7 @@ Background processes, such as a job worker or a scheduler, are separate entry fi
 WORKERS=(worker:src/worker.cr)
 ```
 
-Each builds into `bin/NAME` and runs as `APP-worker@NAME` (or the container `APP-NAME`), with the same `shared/production.env` as the web processes. They aren't exposed through nginx. On each deploy they get `SIGTERM` and up to 60 seconds (35 in docker) to finish what they're doing.
+Each builds into `bin/NAME` and runs as `APP-worker@NAME` (or the container `APP-NAME`), with the same `shared/production.env` as the web processes. They aren't exposed through nginx. On each deploy they get `SIGTERM` and up to 60 seconds (35 in docker) to finish what they're doing. The [job queue](/guide/jobs) worker waits 30 seconds by default and then puts unfinished jobs back, inside both limits.
 
 ### First deploy
 

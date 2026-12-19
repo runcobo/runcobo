@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `cobo add queue` sets up background jobs from the
+  [Slate](https://github.com/runcobo/slate) shard: it copies the
+  installed shard's migrations for the project's engine and writes
+  `src/worker.cr`. See the Background Jobs guide.
+
 ## 3.2.0 - 2026-12-16
 
 ### Upgrading from 3.1.6
