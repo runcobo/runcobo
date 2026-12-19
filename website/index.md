@@ -142,7 +142,7 @@ cd blog
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.1
+    version: ~> 3.5
 ```
 
 ```sh

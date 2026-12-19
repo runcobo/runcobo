@@ -39,7 +39,7 @@ Add Runcobo to `shard.yml`:
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.1
+    version: ~> 3.5
 ```
 
 Install it. This also builds the [`cobo` CLI](#the-cobo-cli) into `bin/cobo`:
