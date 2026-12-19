@@ -24,13 +24,15 @@ template beside it in the same folder.
 ## Features
 
 - **Typed input** — request contracts for path, query, form and JSON input; invalid requests get a structured `422` automatically.
+- **OpenAPI documents** — `cobo openapi` writes them from the actions, contracts and templates themselves, and the specs check responses against them.
 - **Compile-time views** — Jbuilder (JSON) and Water (HTML) templates, layouts and partials checked by the compiler.
 - **SQL-first ORM** — [crsql](https://github.com/shootingfly/sqlc-gen-crystal) generates typed query methods from the SQL you write, for PostgreSQL, MySQL and SQLite.
 - **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and staging/production migration commands.
-- **Production server** — request IDs, structured logging, error handling, uploads, static files, trusted proxies, TLS and graceful shutdown.
+- **Production server** — request IDs, structured logging, error handling with `rescue_from`, uploads, static files, trusted proxies, TLS and graceful shutdown.
 - **Real-time** — server-sent events and WebSockets, with filters and validation before the connection opens.
+- **Background jobs** — [Slate](https://github.com/runcobo/slate) keeps the queue in your own database, so a job enqueued in a transaction is stored only if it commits; `cobo add queue` sets up the worker and a dashboard at `/jobs`.
 - **Translations** — `I18n.t` with plurals, date and number formats, and each request's language from `Accept-Language`; keys are checked at compile time.
-- **One CLI** — `cobo` runs the dev server, console, scripts, tasks, tests and code generation.
+- **One CLI** — `cobo` runs the dev server, database, console, scripts, tasks, tests and code generation, and writes deployment scripts.
 
 ## Installation
 
@@ -44,7 +46,7 @@ crystal init app blog && cd blog
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.1
+    version: ~> 3.5
 ```
 
 Then install it, which also builds the `cobo` CLI, and set the project up:
@@ -91,33 +93,37 @@ Continue with the [Quick Start](https://runcobo.github.io/runcobo/guide/quick-st
 [`examples/blog`](examples/blog) is a complete application with posts, comments, authentication,
 JSON and HTML views and specs; the [tutorial](https://runcobo.github.io/runcobo/guide/example) walks through it.
 
-Coming from another framework? See the cheat sheets for
-[Rails](https://runcobo.github.io/runcobo/compare/rails),
+Coming from Rails? Start with the [migration guide](https://runcobo.github.io/runcobo/migrate/rails),
+the [cheat sheet](https://runcobo.github.io/runcobo/compare/rails) and the
+[component map](https://runcobo.github.io/runcobo/migrate/rails-map). There are also cheat sheets for
 [Spring Boot](https://runcobo.github.io/runcobo/compare/spring-boot),
 [FastAPI](https://runcobo.github.io/runcobo/compare/fastapi),
 [Gin](https://runcobo.github.io/runcobo/compare/gin),
 [Laravel](https://runcobo.github.io/runcobo/compare/laravel) and
-[Axum](https://runcobo.github.io/runcobo/compare/axum), or the
-[Rails migration guide](https://runcobo.github.io/runcobo/migrate/rails).
+[Axum](https://runcobo.github.io/runcobo/compare/axum).
 
 ## Common commands
 
 ```text
-cobo init        Set up a project created by crystal init app
-cobo routes      Print the application's route table
-cobo dev         Prepare the database, run the server and restart it on changes
-cobo db ...      Manage local databases and migrations
-cobo generate    Generate typed queries (--check to verify them in CI)
-cobo test        Run the specs against the test database
-cobo add deploy  Write scripts that deploy to your own server (--docker for containers)
-cobo openapi     Write an OpenAPI document from actions, contracts and templates (cobo add openapi turns it on)
+cobo init         Set up a project created by crystal init app
+cobo dev          Prepare the database, run the server and restart it on changes
+cobo routes       Print the application's route table
+cobo db ...       Manage local databases and migrations
+cobo generate     Generate typed queries (--check to verify them in CI)
+cobo test         Run the specs against the test database
+cobo console      Open an interactive Crystal console
+cobo runner FILE  Run a script in the development environment
+cobo openapi      Write an OpenAPI document from actions, contracts and templates
+cobo add openapi  Turn on OpenAPI documents
+cobo add queue    Set up Slate background jobs: migrations, worker and the /jobs dashboard
+cobo add deploy   Write scripts that deploy to your own server (--docker for containers)
 ```
 
 See the [CLI reference](https://runcobo.github.io/runcobo/cli/) for every command and `runcobo.yml`.
 
 ## Documentation
 
-- [Guide](https://runcobo.github.io/runcobo/guide/introduction) — actions, routing, contracts, views, uploads, database, server, real-time, testing and deployment
+- [Guide](https://runcobo.github.io/runcobo/guide/introduction) — actions, routing, contracts, views, translations, OpenAPI, database, server, real-time, background jobs, testing and deployment
 - [CLI](https://runcobo.github.io/runcobo/cli/) — the `cobo` command and `runcobo.yml`
 - [API reference](https://runcobo.github.io/runcobo/api/) — generated with `crystal docs`
 - [Changelog](CHANGELOG.md)
@@ -129,8 +135,8 @@ The manual's source is in [`website/`](website); run `npm install && npm run doc
 ### Local development
 
 The development branch requires Crystal >= 1.22.0 and < 2.0.0, with Shards
-and Make installed. Automated checks run on Crystal 1.22.0 and 1.22.3.
-Dependencies, including request-validation and the crsql 1.0 generator from
+and Make installed. Automated checks run on Crystal 1.22.0, 1.22.3 and the latest release.
+Dependencies, including request-validation and the crsql 1.1 generator from
 `shootingfly/sqlc-gen-crystal`, install from public repositories. Generation uses sqlc
 1.31.1; database tests use a dedicated PostgreSQL database.
 
