@@ -3,4 +3,4 @@ version: 0.1.0
 dependencies:
   crsql:
     github: shootingfly/sqlc-gen-crystal
-    branch: feat/error-classification
+    version: ~> 1.1

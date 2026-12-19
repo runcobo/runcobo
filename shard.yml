@@ -26,7 +26,7 @@ dependencies:
     github: shootingfly/water
   request_validation:
     github: shootingfly/request-validation
-    version: ~> 1.1
+    version: ~> 1.2
   rosetta:
     github: wout/rosetta
     version: ~> 1.1
@@ -37,4 +37,4 @@ development_dependencies:
     version: ~> 0.31.0
   crsql:
     github: shootingfly/sqlc-gen-crystal
-    version: ~> 1.0
+    version: ~> 1.1

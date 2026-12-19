@@ -19,7 +19,7 @@ module Runcobo::Tasks
       unless Dir.exists?(source)
         raise ArgumentError.new(
           "Add the #{SHARD} shard first:\n\n" \
-          "  dependencies:\n    #{SHARD}:\n      github: runcobo/slate\n      version: ~> 0.1.0\n\n" \
+          "  dependencies:\n    #{SHARD}:\n      github: runcobo/slate\n      version: ~> 0.2.0\n\n" \
           "then run shards install and bin/cobo add queue again.")
       end
       migrations = @config.root / @config.migration_directory
