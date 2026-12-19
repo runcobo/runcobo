@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.0 - 2026-12-19
 
 ### Added
 
@@ -23,6 +23,10 @@
 
 - `Runcobo::ErrorHandler` logs the status its block responded with instead of
   always `status=500`.
+- Requires request_validation 1.2, so contracts can use constants and `items:`
+  constraints. `cobo add queue` adds Slate `~> 0.2.0`. `cobo generate` builds
+  crsql 1.1, whose generated module adds `unique_violation?`, `deadlock?` and
+  `lock_timeout?`.
 
 ## 3.3.0 - 2026-12-19
 
