@@ -197,13 +197,15 @@ See [Translations (I18n)](/guide/i18n).
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
 | Run later, in memory | `BackgroundTasks`, after the response | — |
-| Durable queue | Celery, RQ or arq, with Redis or a broker | `bin/cobo add queue`: tables in your own database |
-| Define a job | A Celery `@app.task` function | `class X < Runcobo::Job` with `def perform(post_id : Int64)` |
+| Durable queue | Celery, RQ or arq, with Redis or a broker | [Slate](/guide/jobs), set up by `bin/cobo add queue`: tables in your own database |
+| Define a job | A Celery `@app.task` function | `class X < Slate::Job` with `def perform(post_id : Int64)` |
 | Enqueue in a transaction | Outbox pattern, by hand | `Job.enqueue(tx, post_id: ...)` inside `store.transaction` |
 | Delay | `task.apply_async(countdown=600)` | `Job.set(wait: 10.minutes).enqueue(...)` |
 | Retries | `autoretry_for`, `max_retries` | `retry 5`, `retry_on`, `discard_on` |
-| Recurring | Celery beat | A worker loop, or cron / a systemd timer |
+| Recurring | Celery beat | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | `celery -A app worker` | `bin/cobo runner src/worker.cr`, or inside the web process |
+
+See [Background Jobs](/guide/jobs).
 
 ## Pagination
 
@@ -296,6 +298,6 @@ See [Deployment](/guide/deployment).
 | Request test | `TestClient(app).post("/posts", json=...)` | `dispatch("POST", "/posts", body, json_headers)` |
 | Full app | `TestClient(app)` | `dispatch` through `Blog::RouteHandler`, with `TEST_STORE` |
 | Test database | Your own fixture, `app.dependency_overrides` | `bin/cobo test --prepare` |
-| Jobs | Celery's eager mode, or your own | `Runcobo::Queue::Testing.capture` |
+| Jobs | Celery's eager mode, or your own | `Slate::Testing.capture` |
 
 See [Testing](/guide/testing).

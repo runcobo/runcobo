@@ -204,13 +204,15 @@ See [Translations (I18n)](/guide/i18n).
 | Task | Gin | Runcobo |
 | --- | --- | --- |
 | Run later, in memory | A goroutine | — |
-| Durable queue | A library such as River (PostgreSQL) or Asynq (Redis) | `bin/cobo add queue`: tables in your own database |
-| Define a job | The library's worker type | `class X < Runcobo::Job` with `def perform(post_id : Int64)` |
+| Durable queue | A library such as River (PostgreSQL) or Asynq (Redis) | [Slate](/guide/jobs), set up by `bin/cobo add queue`: tables in your own database |
+| Define a job | The library's worker type | `class X < Slate::Job` with `def perform(post_id : Int64)` |
 | Enqueue in a transaction | River's `InsertTx`, or the outbox pattern | `Job.enqueue(tx, post_id: ...)` inside `store.transaction` |
 | Delay | The library's scheduled-at option | `Job.set(wait: 10.minutes).enqueue(...)` |
 | Retries | The library's max attempts | `retry 5`, `retry_on`, `discard_on` |
-| Recurring | The library's periodic jobs, or cron | A worker loop, or cron / a systemd timer |
+| Recurring | The library's periodic jobs, or cron | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | A second binary, or the same process | `bin/cobo runner src/worker.cr`, or inside the web process |
+
+See [Background Jobs](/guide/jobs).
 
 ## Pagination
 
@@ -303,6 +305,6 @@ See [Deployment](/guide/deployment).
 | Request test | `httptest.NewRecorder()` + `r.ServeHTTP(w, req)` | `dispatch("POST", "/posts", body, json_headers)` |
 | Full app | The same, on the full router | `dispatch` through `Blog::RouteHandler`, with `TEST_STORE` |
 | Test database | Your own, or testcontainers-go | `bin/cobo test --prepare` |
-| Jobs | The library's test helpers | `Runcobo::Queue::Testing.capture` |
+| Jobs | The library's test helpers | `Slate::Testing.capture` |
 
 See [Testing](/guide/testing).

@@ -199,13 +199,15 @@ See [Translations (I18n)](/guide/i18n).
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
 | Run later, in memory | `dispatch(...)->afterResponse()` | — |
-| Durable queue | Queues; the `database` connection by default | `bin/cobo add queue`: tables in your own database |
-| Define a job | `php artisan make:job`, with `handle()` | `class X < Runcobo::Job` with `def perform(post_id : Int64)` |
+| Durable queue | Queues; the `database` connection by default | [Slate](/guide/jobs), set up by `bin/cobo add queue`: tables in your own database |
+| Define a job | `php artisan make:job`, with `handle()` | `class X < Slate::Job` with `def perform(post_id : Int64)` |
 | Enqueue in a transaction | `->afterCommit()`, after the commit | `Job.enqueue(tx, post_id: ...)` inside `store.transaction` |
 | Delay | `->delay(now()->plus(minutes: 10))` | `Job.set(wait: 10.minutes).enqueue(...)` |
 | Retries | `public $tries = 5;`, `$backoff` | `retry 5`, `retry_on`, `discard_on` |
-| Recurring | `Schedule::job(...)` in `routes/console.php` | A worker loop, or cron / a systemd timer |
+| Recurring | `Schedule::job(...)` in `routes/console.php` | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | `php artisan queue:work` | `bin/cobo runner src/worker.cr`, or inside the web process |
+
+See [Background Jobs](/guide/jobs).
 
 ## Pagination
 
@@ -298,6 +300,6 @@ See [Deployment](/guide/deployment).
 | Request test | `$this->postJson('/posts', [...])->assertCreated()` | `dispatch("POST", "/posts", body, json_headers)` |
 | Full app | Feature tests, with Pest or PHPUnit | `dispatch` through `Blog::RouteHandler`, with `TEST_STORE` |
 | Test database | The `RefreshDatabase` trait | `bin/cobo test --prepare` |
-| Jobs | `Queue::fake()` + `Queue::assertPushed(...)` | `Runcobo::Queue::Testing.capture` |
+| Jobs | `Queue::fake()` + `Queue::assertPushed(...)` | `Slate::Testing.capture` |
 
 See [Testing](/guide/testing).

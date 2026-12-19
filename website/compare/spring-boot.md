@@ -196,13 +196,15 @@ See [Translations (I18n)](/guide/i18n).
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
 | Run later, in memory | `@Async` with `@EnableAsync` | — |
-| Durable queue | Quartz with `spring.quartz.job-store-type=jdbc`, or a broker | `bin/cobo add queue`: tables in your own database |
-| Define a job | A Quartz `Job`, or a message listener | `class X < Runcobo::Job` with `def perform(post_id : Int64)` |
+| Durable queue | Quartz with `spring.quartz.job-store-type=jdbc`, or a broker | [Slate](/guide/jobs), set up by `bin/cobo add queue`: tables in your own database |
+| Define a job | A Quartz `Job`, or a message listener | `class X < Slate::Job` with `def perform(post_id : Int64)` |
 | Enqueue in a transaction | Outbox pattern, by hand | `Job.enqueue(tx, post_id: ...)` inside `store.transaction` |
 | Delay | Quartz trigger start time | `Job.set(wait: 10.minutes).enqueue(...)` |
 | Retries | Spring Retry or your own | `retry 5`, `retry_on`, `discard_on` |
-| Recurring | `@Scheduled(cron = ...)` with `@EnableScheduling` | A worker loop, or cron / a systemd timer |
+| Recurring | `@Scheduled(cron = ...)` with `@EnableScheduling` | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | Same JVM | `bin/cobo runner src/worker.cr`, or inside the web process |
+
+See [Background Jobs](/guide/jobs).
 
 ## Pagination
 
@@ -295,6 +297,6 @@ See [Deployment](/guide/deployment).
 | Request test | `@WebMvcTest` + `MockMvc` | `dispatch("POST", "/posts", body, json_headers)` |
 | Full app | `@SpringBootTest` | `dispatch` through `Blog::RouteHandler`, with `TEST_STORE` |
 | Test database | Testcontainers or an in-memory database | `bin/cobo test --prepare` |
-| Jobs | Your own | `Runcobo::Queue::Testing.capture` |
+| Jobs | Your own | `Slate::Testing.capture` |
 
 See [Testing](/guide/testing).

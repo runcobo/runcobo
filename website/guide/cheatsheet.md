@@ -370,6 +370,9 @@ end
 | Storage | Tables in your own database: PostgreSQL, MySQL 8 or SQLite. No Redis |
 | Arguments | The `perform` parameters, typed and checked at compile time |
 | Other settings | `retry_on Error, attempts:, wait:`, `job_name "Old::Name"` for renamed classes |
+| Recurring | `setup.recurring "digest", Digests::SendJob, cron: "0 8 * * *", timezone: "Asia/Shanghai"` (or `every: 10.minutes`) in the `Slate.run` block |
+| Unique | `unique` (all arguments) or `unique key: ->(user_id : Int64) { "user:#{user_id}" }`; a duplicate returns the waiting job |
+| Batches | `Slate::Batch.create(store, on_success: X.prepare(...), on_complete:, on_death:)` with a block that enqueues the jobs |
 | Inside `perform` | `attempt`, `job_id`, `queue_name`, `enqueued_at` |
 | Queue order | A list is strict, `:*` means every other queue; a hash like `{critical: 6, default: 1}` is weighted |
 | Dependencies | A `Slate::Worker` with `build_job`, `around_perform`, `on_failed`, `on_shutdown` |
