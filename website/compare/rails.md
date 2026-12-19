@@ -263,7 +263,8 @@ See [Security](/guide/security).
 | Port | `PORT=8080` | `PORT=8080`, or `Runcobo.start(port: 8080)` |
 | Middleware | Rack middleware, `config.middleware.use` | `HTTP::Handler` in the `handlers:` list |
 | Dependency injection | Globals, `Current` attributes | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
-| Unhandled error | `rescue_from` and `public/500.html` | `Runcobo::ErrorHandler`, optionally with a block |
+| Map an exception to a status | `rescue_from` in a controller | `rescue_from` in a base action |
+| Unhandled error | `public/500.html` | `Runcobo::ErrorHandler`, optionally with a block |
 | Static files | `public/` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `config.log_level` | `Log.setup_from_env` + `LOG_LEVEL` |
 

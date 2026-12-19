@@ -260,7 +260,8 @@ See [Security](/guide/security).
 | Port | `server.port=8080` | `PORT=8080`, or `Runcobo.start(port: 8080)` |
 | Middleware | Servlet `Filter` | `HTTP::Handler` in the `handlers:` list |
 | Dependency injection | The application context | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
-| Unhandled error | `/error` and `@ControllerAdvice` | `Runcobo::ErrorHandler`, optionally with a block |
+| Map an exception to a status | `@ExceptionHandler` in a controller or `@ControllerAdvice` | `rescue_from` in a base action |
+| Unhandled error | `/error` | `Runcobo::ErrorHandler`, optionally with a block |
 | Static files | `src/main/resources/static` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `logging.level.*` | `Log.setup_from_env` + `LOG_LEVEL` |
 

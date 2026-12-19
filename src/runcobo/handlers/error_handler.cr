@@ -31,49 +31,48 @@ module Runcobo
       raise error
     rescue error
       raise error unless recoverable?(context.response)
-      request = context.request
-      Runcobo::Log.error(exception: error) do
-        "unhandled_exception request_id=#{request.request_id} method=#{request.method} path=#{request.path} status=500"
+      begin
+        render_error = render(context, error)
+      rescue unrecoverable
+        log_unhandled(context, error)
+        raise unrecoverable
       end
-      render(context, error)
+      # Logged after rendering so the line carries the status the client gets.
+      log_unhandled(context, error)
+      if render_error
+        Runcobo::Log.error(exception: render_error) { "error_renderer_failed request_id=#{context.request.request_id}" }
+      end
       context
     end
 
-    private def render(context : HTTP::Server::Context, error : Exception) : Nil
-      reset(context.response)
+    private def log_unhandled(context : HTTP::Server::Context, error : Exception) : Nil
+      request = context.request
+      Runcobo::Log.error(exception: error) do
+        "unhandled_exception request_id=#{request.request_id} method=#{request.method} path=#{request.path} status=#{context.response.status_code}"
+      end
+    end
+
+    # Returns the renderer's own exception when it failed and the default
+    # response was sent instead.
+    private def render(context : HTTP::Server::Context, error : Exception) : Exception?
+      context.response.runcobo_reset_after_error
+      render_error = nil
       if renderer = @renderer
         begin
           renderer.call(context, error)
-          return
+          return nil
         rescue render_error
           raise render_error unless recoverable?(context.response)
-          Runcobo::Log.error(exception: render_error) { "error_renderer_failed request_id=#{context.request.request_id}" }
-          reset(context.response)
+          context.response.runcobo_reset_after_error
         end
       end
       context.response.content_type = "text/plain"
       context.response.print("500 Internal Server Error\n") unless context.request.method == "HEAD"
+      render_error
     end
 
     private def recoverable?(response : HTTP::Server::Response) : Bool
       !response.closed? && !response.wrote_headers?
-    end
-
-    # Discards headers and buffered output from the failed handler, but keeps
-    # the request ID so the client can correlate the failure with logs, and
-    # CORS headers so a browser can read the error instead of reporting a CORS
-    # failure.
-    private def reset(response : HTTP::Server::Response) : Nil
-      kept = response.headers.select { |name, _| kept_header?(name) }
-      response.reset
-      kept.each { |(name, values)| response.headers[name] = values }
-      response.status = :internal_server_error
-    end
-
-    private def kept_header?(name : String) : Bool
-      name.compare("X-Request-Id", case_insensitive: true).zero? ||
-        name.compare("Vary", case_insensitive: true).zero? ||
-        name.downcase.starts_with?("access-control-")
     end
   end
 end

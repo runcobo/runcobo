@@ -5,6 +5,7 @@ require "./actions/redirector"
 require "./actions/render"
 require "./actions/filters"
 require "./actions/live"
+require "./actions/rescuable"
 
 module Runcobo
   abstract class Action
@@ -19,6 +20,7 @@ module Runcobo
     include Runcobo::Filters
     include Runcobo::Validation
     include Runcobo::Live
+    include Runcobo::Rescuable
 
     abstract def call
 
@@ -55,6 +57,11 @@ module Runcobo
           Runcobo::OpenAPI::Testing.framework_error(@request) if %validation_error.is_a?(Runcobo::Validation::RequestError)
         {% end %}
         render_validation_errors(%validation_error.issues, status_code: %validation_error.status_code)
+      rescue %error : Exception
+        raise %error if %error.is_a?(HTTP::Server::ClientError)
+        raise %error if @context.response.closed? || @context.response.headers_sent?
+        raise %error unless rescue_with_handler(%error)
+        @context
       ensure
         @request.runcobo_input.cleanup_uploads
       end

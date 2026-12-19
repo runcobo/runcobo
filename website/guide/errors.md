@@ -4,13 +4,25 @@ description: How Runcobo responds to validation failures, unhandled exceptions a
 
 # Error Handling
 
-Runcobo distinguishes three kinds of failure:
+Runcobo distinguishes these kinds of failure:
 
 | Situation | Default response | Customize with |
 | --- | --- | --- |
 | Invalid input | `422`/`400`/`413`/`415` with a JSON `errors` list | `render_validation_errors` — see [Request Contracts](/guide/contracts#customizing-the-response) |
+| A known exception | `500`, like any unhandled exception | `rescue_from` in a base action |
 | Unhandled exception | `500` with `500 Internal Server Error` as plain text | `Runcobo::ErrorHandler.new { ... }` |
 | No matching route | `404` with body `404` | `Runcobo::RouteNotFoundHandler.new { ... }` |
+
+`rescue_from` and `Runcobo::ErrorHandler` work together; keep both:
+
+| | `rescue_from` | `Runcobo::ErrorHandler` |
+| --- | --- | --- |
+| Catches | The exceptions you name, raised in an action's filters or `call` | Everything else: bugs, exceptions in other handlers such as `RouteHandler#build_action` or your middleware, and exceptions raised by a `rescue_from` handler |
+| Responds | What the handler renders, usually a `4xx` | `500`, or what its block renders |
+| Logs | At `debug`; at `error` when the response is `5xx` | At `error`, with the status sent |
+| Keeps | The request ID and CORS headers | The request ID and CORS headers |
+
+Without `Runcobo::ErrorHandler`, Crystal's server answers the `500` itself: it drops every header, including `X-Request-Id` and the CORS headers, so a browser reports a CORS failure instead of the error, and the exception is logged twice.
 
 ## Expected errors: respond explicitly
 
@@ -62,6 +74,64 @@ end
 
 Re-raise everything you don't handle, so real failures still reach the error handler below.
 
+## Known exceptions: `rescue_from`
+
+When the same exception can come out of many actions, such as a permission check in a shared helper or a constraint every insert can hit, map it to a response once, in a base action:
+
+```crystal [src/actions/base_action.cr]
+class Blog::Forbidden < Exception
+end
+
+abstract class Blog::BaseAction < Runcobo::Action
+  rescue_from Blog::Forbidden, with: forbidden
+
+  private def forbidden(error : Blog::Forbidden)
+    render_json({error: "forbidden"}, status_code: 403)
+  end
+end
+```
+
+- The handler is a method of the action, so it renders with `render_json`, a template or `I18n.t` like `call` does. It gets the exception.
+- It covers exceptions raised in `before` filters, in `call` and in `after` filters. Invalid input still goes to `render_validation_errors`.
+- Subclasses inherit the handlers. A subclass's handlers are tried before its parent's, and a later `rescue_from` before an earlier one, so declare general exceptions first and specific ones after them.
+- The handler starts from a clean response, as the error handler below does: headers and output the action wrote are discarded, the request ID and CORS headers are kept.
+- An exception without a handler, one raised after the response headers were sent, and one raised by the handler itself go on to the error handler.
+- `rescue_from Exception` doesn't compile, nor does a class that isn't an exception: name the exceptions you expect, so unknown failures are still logged as errors.
+- A handled exception is logged at `debug`. If the handler responds with a `5xx`, or renders nothing and leaves the reset `500`, it is logged at `error`, like an unhandled one.
+- Declare the status for [OpenAPI](/guide/openapi): `response 403` in the action's `openapi` block, or once for every action under `default_responses` in `config/openapi/openapi.yml`. Otherwise the OpenAPI checks in your specs report it as undeclared.
+
+### A 404 from any action
+
+The same works for "not found". Raise your own exception with the resource's name, and let one handler answer:
+
+```crystal [src/actions/base_action.cr]
+class Blog::NotFound < Exception
+  getter resource : String
+
+  def initialize(@resource : String)
+    super("#{resource} not found")
+  end
+end
+
+abstract class Blog::BaseAction < Runcobo::Action
+  rescue_from Blog::NotFound, with: not_found
+
+  private def not_found(error : Blog::NotFound)
+    render_json({error: "#{error.resource}_not_found"}, status_code: 404)
+  end
+end
+```
+
+```crystal [src/actions/posts/show_post.cr]
+call do
+  input = validate(ShowPostContract)
+  post = store.get_post?(id: input.id) || raise Blog::NotFound.new("post")
+  render                      # post is a GetPostRow here, not nil
+end
+```
+
+The compiler knows `post` isn't `nil` after `|| raise`. Don't map `DB::NoResultsError` from `get_post` to a `404` instead: every `:one` query raises it, so a query that should always find its row would answer `404` rather than report the bug, and the body couldn't say what wasn't found.
+
 ## Unhandled exceptions
 
 Any exception that escapes an action is caught by `Runcobo::ErrorHandler`, which:
@@ -92,7 +162,7 @@ Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog:
 end
 ```
 
-You can also change the status — for example, to `503` for a known "maintenance" exception. If the block itself raises, Runcobo logs that too and falls back to the plain-text `500`.
+You can also change the status — for example, to `503` for a known "maintenance" exception; the log line records the status the block chose. If the block itself raises, Runcobo logs that too and falls back to the plain-text `500`.
 
 ::: info Errors after streaming starts
 Once response headers have been sent (for example while streaming a large file), the status can no longer change. In that case the error is logged and the connection is closed so the client sees an incomplete response rather than a silently truncated one.
