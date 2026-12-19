@@ -122,9 +122,13 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | --- | --- | --- |
 | Action Cable | [WebSockets](/guide/realtime#websockets) with `ws`; broadcasting with a hub and PostgreSQL `LISTEN`/`NOTIFY` | Built in |
 | Active Storage | [`upload` / `uploads`](/guide/uploads) save files; storage and variants are yours | Built in |
-| Active Job | No queue built in: a job shard (see `sidekiq` under [Gems](#gems)) in a separate worker process, which [`cobo add deploy` runs](/guide/deployment#workers) | Shard |
-| Recurring jobs, `whenever`, `sidekiq-cron` | [`spider-gazelle/tasker`](https://github.com/spider-gazelle/tasker) or Mosquito's periodic jobs in a [worker](/guide/deployment#workers), or a compiled program run by cron or a systemd timer with the production environment. Not `cobo task`, which always uses the development database | Shard |
-| Action Mailer, `mail` | An SMTP shard, called from a worker: [`luckyframework/carbon`](https://github.com/luckyframework/carbon) (its SMTP adapter not updated since 2024) or [`arcage/crystal-email`](https://github.com/arcage/crystal-email) (not updated since 2024) | Shard |
+| Active Job, Solid Queue | [Slate](/guide/jobs): jobs stored in your own database and enqueued in the same transaction as your writes. `bin/cobo add queue` sets it up; jobs run in a separate [worker](/guide/deployment#workers) | Shard |
+| `perform_later`, `set(wait:)` | `Job.enqueue(store, ...)`, `Job.set(wait: 10.minutes).enqueue(store, ...)`; the arguments are `perform`'s typed parameters, checked at compile time | Shard |
+| `enqueue_after_transaction_commit` | `Job.enqueue(tx, ...)` inside `store.transaction`: the job is stored only if the transaction commits | Shard |
+| `retry_on`, `discard_on`, `limits_concurrency` | `retry 5`, `retry_on Error, attempts:, wait:`, `discard_on Error`; `unique` keeps one job per key; a worker group with `concurrency: 1` | Shard |
+| Mission Control – Jobs | `bin/worker status`, `failed`, `retry ID...`, `prune --older-than 7d`, or plain SQL on the `slate_jobs` table | Shard |
+| Recurring jobs, `config/recurring.yml`, `whenever`, `sidekiq-cron` | Slate's `setup.recurring` in `src/worker.cr`, with `every:` or `cron:`; each run is enqueued once however many workers run. Not `cobo task`, which always uses the development database | Shard |
+| Action Mailer, `mail` | An SMTP shard, called from a [Slate job](/guide/jobs): [`luckyframework/carbon`](https://github.com/luckyframework/carbon) (its SMTP adapter not updated since 2024) or [`arcage/crystal-email`](https://github.com/arcage/crystal-email) (not updated since 2024) | Shard |
 | Action Mailbox, Action Text | Not provided | — |
 | `Rails.cache` | Not provided; a Redis client such as [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |
 | I18n, `config/locales`, `rails-i18n` | [`Runcobo.i18n`](/guide/i18n), built on [`wout/rosetta`](https://github.com/wout/rosetta), declares the locales; translations are checked at compile time. Each request starts in the default locale — set `I18n.locale` in a `before` filter | Built in |
@@ -144,6 +148,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | Fixtures, `factory_bot`, `faker` | No maintained shard; insert rows through your store in `before_each`, and truncate between examples | Yours |
 | System tests (Capybara) | Not provided | — |
 | Testing streams and WebSockets | [`runcobo/testing`](/guide/realtime#testing) against a real server | Built in |
+| `assert_enqueued_with`, `perform_enqueued_jobs` | `Slate::Testing.capture` and `Slate::Testing.perform_enqueued` ([Background Jobs](/guide/jobs)) | Shard |
 | RuboCop, Standard | `crystal tool format`, and the [`crystal-ameba/ameba`](https://github.com/crystal-ameba/ameba) linter | Stdlib |
 | Kamal, Capistrano | [`cobo add deploy`](/guide/deployment): releases, restarts without downtime, rollback | Built in |
 | Thruster | Not needed; nginx, set up by `cobo add deploy`, sits in front | — |
@@ -162,7 +167,7 @@ Gems that aren't covered in the sections above:
 | `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
 | `devise` | Your own sign-in action, and a `before` filter that checks a token or an [encrypted cookie](/guide/cookies#encrypted-cookies) | Yours |
 | `pundit`, `cancancan` | `before` filters, or checks in `call` | Yours |
-| `sidekiq` | [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) (both Redis), in a [worker](/guide/deployment#workers) | Shard |
+| `sidekiq`, `good_job` | [Slate](/guide/jobs), with no Redis; [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) if you already run Redis | Shard |
 | `redis` | [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |
 | `aws-sdk-s3` | [`taylorfinnell/awscr-s3`](https://github.com/taylorfinnell/awscr-s3) | Shard |
 | `image_processing` (libvips) | [`naqvis/crystal-vips`](https://github.com/naqvis/crystal-vips) (not updated since 2024), or the pure-Crystal [`naqvis/crimage`](https://github.com/naqvis/crimage) | Shard |

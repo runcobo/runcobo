@@ -201,13 +201,15 @@ See [Translations (I18n)](/guide/i18n).
 | Task | Axum | Runcobo |
 | --- | --- | --- |
 | Run later, in memory | `tokio::spawn` | — |
-| Durable queue | A crate such as apalis | `bin/cobo add queue`: tables in your own database |
-| Define a job | The crate's job type | `class X < Runcobo::Job` with `def perform(post_id : Int64)` |
+| Durable queue | A crate such as apalis | [Slate](/guide/jobs), set up by `bin/cobo add queue`: tables in your own database |
+| Define a job | The crate's job type | `class X < Slate::Job` with `def perform(post_id : Int64)` |
 | Enqueue in a transaction | Outbox pattern, by hand | `Job.enqueue(tx, post_id: ...)` inside `store.transaction` |
 | Delay | The crate's schedule option | `Job.set(wait: 10.minutes).enqueue(...)` |
 | Retries | The crate's retry layer | `retry 5`, `retry_on`, `discard_on` |
-| Recurring | A cron crate, or system cron | A worker loop, or cron / a systemd timer |
+| Recurring | A cron crate, or system cron | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | A second binary, or a Tokio task | `bin/cobo runner src/worker.cr`, or inside the web process |
+
+See [Background Jobs](/guide/jobs).
 
 ## Pagination
 
@@ -300,6 +302,6 @@ See [Deployment](/guide/deployment).
 | Request test | `app.oneshot(Request::builder()...)` (tower `ServiceExt`) | `dispatch("POST", "/posts", body, json_headers)` |
 | Full app | The same, on the full router | `dispatch` through `Blog::RouteHandler`, with `TEST_STORE` |
 | Test database | `#[sqlx::test]` | `bin/cobo test --prepare` |
-| Jobs | The crate's test helpers | `Runcobo::Queue::Testing.capture` |
+| Jobs | The crate's test helpers | `Slate::Testing.capture` |
 
 See [Testing](/guide/testing).

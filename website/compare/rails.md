@@ -199,13 +199,15 @@ See [Translations (I18n)](/guide/i18n).
 | Task | Rails | Runcobo |
 | --- | --- | --- |
 | Run later, in memory | `:async` adapter | — |
-| Durable queue | Solid Queue, the default, in a database | `bin/cobo add queue`: tables in your own database |
-| Define a job | `class X < ApplicationJob` with `def perform(post)` | `class X < Runcobo::Job` with `def perform(post_id : Int64)` |
+| Durable queue | Solid Queue, the default, in a database | [Slate](/guide/jobs), set up by `bin/cobo add queue`: tables in your own database |
+| Define a job | `class X < ApplicationJob` with `def perform(post)` | `class X < Slate::Job` with `def perform(post_id : Int64)` |
 | Enqueue in a transaction | `enqueue_after_transaction_commit`, after the commit | `Job.enqueue(tx, post_id: ...)` inside `store.transaction` |
 | Delay | `X.set(wait: 10.minutes).perform_later(...)` | `Job.set(wait: 10.minutes).enqueue(...)` |
 | Retries | `retry_on`, `discard_on` | `retry 5`, `retry_on`, `discard_on` |
-| Recurring | `config/recurring.yml` | A worker loop, or cron / a systemd timer |
+| Recurring | `config/recurring.yml` | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | `bin/jobs`, or inside Puma | `bin/cobo runner src/worker.cr`, or inside the web process |
+
+See [Background Jobs](/guide/jobs).
 
 ## Pagination
 
@@ -298,6 +300,6 @@ See [Deployment](/guide/deployment).
 | Request test | `post posts_url, params: ..., as: :json` | `dispatch("POST", "/posts", body, json_headers)` |
 | Full app | `ActionDispatch::IntegrationTest` | `dispatch` through `Blog::RouteHandler`, with `TEST_STORE` |
 | Test database | `bin/rails db:test:prepare` + fixtures | `bin/cobo test --prepare` |
-| Jobs | `assert_enqueued_with` | `Runcobo::Queue::Testing.capture` |
+| Jobs | `assert_enqueued_with` | `Slate::Testing.capture` |
 
 See [Testing](/guide/testing).

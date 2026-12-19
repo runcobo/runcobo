@@ -70,7 +70,7 @@ There's no built-in session store. Keep a session in a [`Runcobo::EncryptedCooki
 
 ### Background jobs?
 
-Runcobo doesn't include a job queue. Run background work in a separate process with its own entry file, such as `src/worker.cr`, which opens the store like `main.cr` does and uses a queue library or its own loop; [`cobo add deploy` runs these as workers](/guide/deployment#workers). For recurring work, use such a worker, or compile a program and run it from cron or a systemd timer with the production environment.
+Use [Slate](/guide/jobs), a job queue stored in your own PostgreSQL, MySQL or SQLite database: add the shard, run `bin/cobo add queue`, and enqueue jobs in the same transaction as your writes. Jobs run in a separate worker process, `src/worker.cr`, which [`cobo add deploy` runs on the server](/guide/deployment#workers). Recurring jobs are set up in the same worker, with `every:` or a cron expression.
 
 [Project tasks](/cli/#cobo-task) are for development: `cobo task run` always uses the development environment and database.
 
