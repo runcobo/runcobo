@@ -2,4 +2,4 @@ version: 2.0
 shards:
   crsql:
     git: https://github.com/shootingfly/sqlc-gen-crystal.git
-    version: 1.0.0
+    version: 1.0.0+git.commit.f0732cf3ebd2433fcefa3c940b2e52f573b9a221

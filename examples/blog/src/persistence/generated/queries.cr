@@ -19,6 +19,41 @@ module Blog::Store
 
   alias QueryObserver = ::Proc(QueryEvent, ::Nil)
 
+  # True when the database refused a write because it would break a unique index or
+  # primary key, such as a second insert with the same idempotency key.
+  def self.unique_violation?(error : ::Exception) : ::Bool
+    __crsql_error_matches?(error, CRSQL_UNIQUE_VIOLATION_CODES)
+  end
+
+  # True when the database rolled the transaction back to break a deadlock. Run the
+  # whole transaction again.
+  def self.deadlock?(error : ::Exception) : ::Bool
+    __crsql_error_matches?(error, CRSQL_DEADLOCK_CODES)
+  end
+
+  # True when a statement gave up waiting for a lock that another connection holds.
+  def self.lock_timeout?(error : ::Exception) : ::Bool
+    __crsql_error_matches?(error, CRSQL_LOCK_TIMEOUT_CODES)
+  end
+
+  private def self.__crsql_error_matches?(error : ::Exception, codes) : ::Bool
+    current = error
+    8.times do
+      code = __crsql_error_code(current)
+      return true if code && codes.includes?(code)
+      current = current.cause || return false
+    end
+    false
+  end
+
+  CRSQL_UNIQUE_VIOLATION_CODES = {"23505"}
+  CRSQL_DEADLOCK_CODES         = {"40P01"}
+  CRSQL_LOCK_TIMEOUT_CODES     = {"55P03"}
+
+  private def self.__crsql_error_code(error : ::Exception) : ::String?
+    error.is_a?(::PQ::PQError) ? error.field_message(:code) : nil
+  end
+
   def self.open(uri : String, *, observer : QueryObserver? = nil, &)
     DB.open(uri) do |database|
       yield Queries.new(database, observer: observer)
