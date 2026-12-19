@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Ruby on Rails → Runcobo Cheat Sheet
 
-Every row is one job, the Rails way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Rails 8.1, Runcobo 3.2. For a longer walk-through, see [Coming from Rails](/migrate/rails).
+Every row is one job, the Rails way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Rails 8.1, Runcobo 3.5. For a longer walk-through, see [Coming from Rails](/migrate/rails).
 
 ## New project
 
@@ -206,6 +206,7 @@ See [Translations (I18n)](/guide/i18n).
 | Retries | `retry_on`, `discard_on` | `retry 5`, `retry_on`, `discard_on` |
 | Recurring | `config/recurring.yml` | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | `bin/jobs`, or inside Puma | `bin/cobo runner src/worker.cr`, or inside the web process |
+| Dashboard | Mission Control – Jobs | `/jobs`, mounted by `bin/cobo add queue` |
 
 See [Background Jobs](/guide/jobs).
 

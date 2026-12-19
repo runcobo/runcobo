@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Laravel → Runcobo Cheat Sheet
 
-Every row is one job, the Laravel way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Laravel 13 with Eloquent, Runcobo 3.2.
+Every row is one job, the Laravel way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Laravel 13 with Eloquent, Runcobo 3.5.
 
 ## New project
 
@@ -206,6 +206,7 @@ See [Translations (I18n)](/guide/i18n).
 | Retries | `public $tries = 5;`, `$backoff` | `retry 5`, `retry_on`, `discard_on` |
 | Recurring | `Schedule::job(...)` in `routes/console.php` | `setup.recurring "digest", X, cron: "0 8 * * *"` in `src/worker.cr` |
 | Run workers | `php artisan queue:work` | `bin/cobo runner src/worker.cr`, or inside the web process |
+| Dashboard | Horizon, for Redis queues | `/jobs`, mounted by `bin/cobo add queue` |
 
 See [Background Jobs](/guide/jobs).
 
@@ -263,6 +264,7 @@ See [Security](/guide/security).
 | Port | Set on nginx, or `php artisan serve --port=8080` | `PORT=8080`, or `Runcobo.start(port: 8080)` |
 | Middleware | `$middleware->append(...)` in `bootstrap/app.php` | `HTTP::Handler` in the `handlers:` list |
 | Dependency injection | The service container | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
+| Map an exception to a status | `$exceptions->render(fn (NotFound $e) => ...)` in `withExceptions` | `rescue_from` in a base action |
 | Unhandled error | `withExceptions` in `bootstrap/app.php` | `Runcobo::ErrorHandler`, optionally with a block |
 | Static files | `public/`, served by the web server | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `LOG_LEVEL` | `Log.setup_from_env` + `LOG_LEVEL` |
