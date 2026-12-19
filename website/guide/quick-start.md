@@ -21,7 +21,7 @@ Add Runcobo to `shard.yml` and install it:
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.1
+    version: ~> 3.5
 ```
 
 ```sh
