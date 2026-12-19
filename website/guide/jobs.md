@@ -23,24 +23,49 @@ bin/cobo add queue
 bin/cobo db migrate
 ```
 
-`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, and writes `src/worker.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
+`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, and writes `src/worker.cr` and `src/jobs/job.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
 
-Then load the shard in `src/app.cr`, after the database driver:
+Then load the shard and the jobs in `src/app.cr`, after the generated queries:
 
 ```crystal [src/app.cr]
 require "runcobo"
 require "pg"
 require "./persistence/generated/queries"
 require "slate"
+require "./jobs/**"
 ```
+
+`src/jobs/job.cr` gives jobs the store the way the `RouteHandler` gives it to actions: `Blog::Job` holds it, and `Blog::Worker#build_job`, which `src/worker.cr` passes to Slate, sets it before each job runs.
+
+```crystal [src/jobs/job.cr]
+abstract class Blog::Job < Slate::Job
+  getter! store : Blog::Store::Queries
+
+  def inject(@store : Blog::Store::Queries) : self
+    self
+  end
+end
+
+class Blog::Worker < Slate::Worker
+  def initialize(@store : Blog::Store::Queries)
+  end
+
+  def build_job(job : Slate::Job) : Slate::Job
+    job.is_a?(Blog::Job) ? job.inject(@store) : job
+  end
+end
+```
+
+Add other dependencies, such as a mailer, the same way. `Blog::Worker` is also where `around_perform`, `on_failed` and `on_shutdown` go.
 
 ## Use it
 
 ```crystal
-class Posts::NotifyAuthorJob < Slate::Job
+class Posts::NotifyAuthorJob < Blog::Job
   queue :mail
 
   def perform(post_id : Int64, comment_id : Int64)
+    post = store.get_post(id: post_id)
   end
 end
 

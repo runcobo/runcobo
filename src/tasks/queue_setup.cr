@@ -2,12 +2,13 @@ require "./config"
 
 module Runcobo::Tasks
   # Sets up the Slate shard: copies the migrations of the installed shard that
-  # the project lacks, for the engine in sqlc.yaml, and writes a worker entry point.
-  # Run it again after updating the shard to add its newer migrations. Existing files
-  # are kept.
+  # the project lacks, for the engine in sqlc.yaml, and writes a worker entry point
+  # and a job base class that gives jobs the store. Run it again after updating the
+  # shard to add its newer migrations. Existing files are kept.
   class QueueSetup
     SHARD  = "slate"
     WORKER = {{ read_file("#{__DIR__}/templates/queue/worker.cr.template") }}
+    JOB    = {{ read_file("#{__DIR__}/templates/queue/job.cr.template") }}
 
     def initialize(@config : Config, @output : IO = STDOUT, @now : Time = Time.local)
     end
@@ -33,9 +34,11 @@ module Runcobo::Tasks
         written += 1
       end
       write("src/worker.cr", worker(engine))
+      write("src/jobs/job.cr", JOB.gsub("{{module}}", module_name))
       @output.puts
-      @output.puts "Next: add require \"#{SHARD}\" to src/app.cr after the database driver, run bin/cobo db migrate,"
-      @output.puts "then define jobs. Deploy the worker with WORKERS=(worker:src/worker.cr)."
+      @output.puts "Next: add require \"#{SHARD}\" and require \"./jobs/**\" to src/app.cr after the generated queries,"
+      @output.puts "run bin/cobo db migrate, then define jobs as subclasses of #{module_name}::Job."
+      @output.puts "Deploy the worker with WORKERS=(worker:src/worker.cr)."
     end
 
     # The shard's migrations, named N_suffix.sql, in order: {suffix, content}.
@@ -49,6 +52,12 @@ module Runcobo::Tasks
 
     private def worker(engine : Engine) : String
       WORKER.gsub("{{listen}}", engine.postgresql? ? ", listen_url: ENV[\"DATABASE_URL\"]" : "")
+        .gsub("{{module}}", module_name)
+    end
+
+    # The application module, named as cobo init names it.
+    private def module_name : String
+      @config.name.split(/[-_]/).reject(&.empty?).map(&.capitalize).join
     end
 
     private def write(path : String, content : String) : Nil

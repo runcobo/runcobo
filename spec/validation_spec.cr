@@ -222,6 +222,26 @@ class ContractBooleanSpec < BaseAction
   end
 end
 
+# Gathers its own input and reorders errors, as an application keeping an older API might.
+class ContractHooksSpec < BaseAction
+  post "/contracts/hooks"
+
+  call do
+    input = validate(ProfileContract)
+    render_json({name: input.name, active: input.active})
+  end
+
+  protected def contract_input : RequestValidation::SourcedInput | HTTP::Params | RequestValidation::Input
+    params = {"active" => JSON::Any.new(true)} of String => JSON::Any
+    request.query_params.each { |key, value| params[key] = JSON::Any.new(value) }
+    params
+  end
+
+  protected def validation_issues(contract : RequestValidation::Contract, errors : Array(RequestValidation::Error)) : Array(Runcobo::Validation::Issue)
+    super.reverse
+  end
+end
+
 private def validation_request(method : String, path : String, body : String | IO | Nil = nil,
                                headers = HTTP::Headers.new)
   request = HTTP::Request.new(method, path, headers, body)
@@ -243,6 +263,17 @@ private def form_headers
 end
 
 describe "request contracts" do
+  it "validates the input an action gathers itself and lets it reorder the issues" do
+    response = validation_request("POST", "/contracts/hooks?name=Ada")
+    response.status_code.should eq(200)
+    JSON.parse(response.body).should eq(JSON.parse(%({"name":"Ada","active":true})))
+
+    response = validation_request("POST", "/contracts/hooks?name=&age=1")
+    response.status_code.should eq(422)
+    codes = JSON.parse(response.body)["errors"].as_a.map { |error| error["code"].as_s }
+    codes.should eq(["too_short", "invalid_type"])
+  end
+
   it "converts query input to a concrete output" do
     response = validation_request("GET", "/contracts/id?id=42")
     response.status_code.should eq(200)

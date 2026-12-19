@@ -1,0 +1,26 @@
+# Base class for the application's jobs. Each job gets the store before it runs, as
+# actions get it from the RouteHandler:
+#
+#     class Posts::NotifyAuthorJob < {{module}}::Job
+#       def perform(post_id : Int64)
+#         post = store.get_post(id: post_id)
+#       end
+#     end
+abstract class {{module}}::Job < Slate::Job
+  getter! store : {{module}}::Store::Queries
+
+  def inject(@store : {{module}}::Store::Queries) : self
+    self
+  end
+end
+
+# Hooks the worker process calls around each job: build_job gives the job its
+# dependencies. Override around_perform, on_failed or on_shutdown here as needed.
+class {{module}}::Worker < Slate::Worker
+  def initialize(@store : {{module}}::Store::Queries)
+  end
+
+  def build_job(job : Slate::Job) : Slate::Job
+    job.is_a?({{module}}::Job) ? job.inject(@store) : job
+  end
+end

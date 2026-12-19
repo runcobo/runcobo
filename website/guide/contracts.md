@@ -315,6 +315,30 @@ end
 
 Each `Runcobo::Validation::Issue` has `source`, `path`, `code` and `params`. To add text in the reader's language, map each code to a translation — see [Validation errors](/guide/i18n#validation-errors).
 
+### Gathering input another way
+
+Every `validate` reads its input from `contract_input` and turns the contract's errors into issues with `validation_issues`. Override them in a base action when an API keeps rules of its own, for example a service moved from another framework whose clients expect its parameter precedence and error order:
+
+```crystal
+abstract class Legacy::BaseAction < ::BaseAction
+  # Query fields replace body fields here, the other way round from Runcobo's default.
+  protected def contract_input : RequestValidation::SourcedInput | HTTP::Params | RequestValidation::Input
+    params = request.runcobo_input.json(max_request_body_size, empty_object: true).as_h? || RequestValidation::Input.new
+    request.query_params.each { |key, value| params[key] = JSON::Any.new(value) }
+    params
+  end
+
+  # Errors in the order the contract declares its fields.
+  protected def validation_issues(contract : RequestValidation::Contract, errors : Array(RequestValidation::Error)) : Array(Runcobo::Validation::Issue)
+    names = contract.class.fields.map(&.name)
+    ranked = super.map_with_index { |issue, index| { {names.index(issue.path.first?.to_s) || names.size, index}, issue } }
+    ranked.sort_by!(&.[0]).map(&.[1])
+  end
+end
+```
+
+A `RequestValidation::Input` (`Hash(String, JSON::Any)`) is validated as JSON. Only the input changes: OpenAPI checks in specs, body limits and `render_validation_errors` work as before.
+
 ## Limits
 
 Request bodies are capped at **1 MiB** by default. See [Request Bodies & Uploads](/guide/uploads#body-size-limit) to change it per action.
