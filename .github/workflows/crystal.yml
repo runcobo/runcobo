@@ -1,10 +1,19 @@
 name: Crystal checks
 
+# Docs-only changes skip these checks; pages.yml builds the docs instead.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "website/**"
+      - "*.md"
+      - "LICENSE"
   pull_request:
     branches: [main, codex/development-foundation, codex/request-validation, codex/development-tasks]
+    paths-ignore:
+      - "website/**"
+      - "*.md"
+      - "LICENSE"
   workflow_dispatch:
   schedule:
     - cron: "0 2 * * 1" # weekly, Monday 02:00 UTC
@@ -20,7 +29,7 @@ jobs:
   check:
     name: Crystal ${{ matrix.crystal }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25 # the full run takes 10 to 15 minutes
     strategy:
       fail-fast: false
       matrix:

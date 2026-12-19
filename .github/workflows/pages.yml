@@ -3,6 +3,8 @@ name: Deploy site
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,9 +12,10 @@ permissions:
   pages: write
   id-token: write
 
+# Pull requests only build the site; pushes to main also deploy it.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -33,6 +36,7 @@ jobs:
         with:
           crystal: 1.22.3
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
       - name: Build the manual
         working-directory: website
         run: |
@@ -43,11 +47,13 @@ jobs:
           shards install
           crystal docs --project-name=runcobo --project-version="$(shards version)" -o website/.vitepress/dist/api
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: website/.vitepress/dist
 
   deploy:
     name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     environment:
