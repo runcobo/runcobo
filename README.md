@@ -91,11 +91,14 @@ Continue with the [Quick Start](https://runcobo.github.io/runcobo/guide/quick-st
 [`examples/blog`](examples/blog) is a complete application with posts, comments, authentication,
 JSON and HTML views and specs; the [tutorial](https://runcobo.github.io/runcobo/guide/example) walks through it.
 
-Coming from another framework? See the guides for
-[Rails](https://runcobo.github.io/runcobo/migrate/rails),
-[Kemal](https://runcobo.github.io/runcobo/migrate/kemal) and
-[Lucky](https://runcobo.github.io/runcobo/migrate/lucky), or the
-[FAQ](https://runcobo.github.io/runcobo/faq).
+Coming from another framework? See the cheat sheets for
+[Rails](https://runcobo.github.io/runcobo/compare/rails),
+[Spring Boot](https://runcobo.github.io/runcobo/compare/spring-boot),
+[FastAPI](https://runcobo.github.io/runcobo/compare/fastapi),
+[Gin](https://runcobo.github.io/runcobo/compare/gin),
+[Laravel](https://runcobo.github.io/runcobo/compare/laravel) and
+[Axum](https://runcobo.github.io/runcobo/compare/axum), or the
+[Rails migration guide](https://runcobo.github.io/runcobo/migrate/rails).
 
 ## Common commands
 
