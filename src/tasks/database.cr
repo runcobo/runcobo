@@ -71,9 +71,6 @@ module Runcobo::Tasks
       unless LOCAL_KINDS.includes?(kind) || DEPLOYMENT_KINDS.includes?(kind)
         raise ArgumentError.new("Expected a database environment: development, test, staging or production")
       end
-      if kind == "production" && operation == "rollback"
-        raise ArgumentError.new("Production rollback is not supported; apply a corrective migration")
-      end
     end
 
     def migration_database_url(kind : String, operation : String, environment = ENV.to_h) : String
@@ -206,7 +203,7 @@ module Runcobo::Tasks
     end
 
     def console(kind : String)
-      url = database_url(kind)
+      url = url_for(kind)
       case engine
       when .mysql?
         return mysql(url, capture: false, input: Process::Redirect::Inherit)
@@ -266,9 +263,14 @@ module Runcobo::Tasks
       path
     end
 
+    # A local database, or staging or production through their *_DATABASE_URL.
+    def url_for(kind : String, environment = ENV.to_h) : String
+      DEPLOYMENT_KINDS.includes?(kind) ? migration_database_url(kind, "migrate", environment) : database_url(kind, environment)
+    end
+
     def seed(kind : String)
       environment = connection_environment
-      environment["DATABASE_URL"] = database_url(kind)
+      environment["DATABASE_URL"] = url_for(kind)
       command = settings.seed_command
       return if command.empty?
       runner.run(command.first, command[1..], env: environment, chdir: settings.root)

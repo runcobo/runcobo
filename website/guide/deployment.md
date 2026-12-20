@@ -151,7 +151,7 @@ bin/cobo db migrate production --wait --migration-lock-timeout 2m
 
 - PostgreSQL URLs get **`sslmode=verify-full`** unless they set another `sslmode`.
 - On PostgreSQL, an advisory lock stops two deploys from migrating at once. MySQL and SQLite have no migration lock, so run one deploy at a time; MySQL URLs get `tls=true` unless they set `tls`.
-- Production can't be rolled back with `cobo`; ship a corrective migration instead.
+- `bin/cobo db rollback production` rolls back the most recent migration. Check that the running version doesn't need what it undoes.
 
 Write migrations that the **running** version can live with — add columns before code uses them, drop them after it stops. See [Migrations](/cli/database#staging-and-production) for all options.
 

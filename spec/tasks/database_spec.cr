@@ -29,7 +29,9 @@ describe Runcobo::Tasks::Database do
     env = {"STAGING_DATABASE_URL" => staging, "PRODUCTION_DATABASE_URL" => production}
     database.migration_database_url("staging", "rollback", env).should eq(staging)
     database.migration_database_url("production", "migrate", env).should eq("#{production}&sslmode=verify-full")
-    expect_raises(ArgumentError, "Production rollback") { database.migration_database_url("production", "rollback", env) }
+    database.migration_database_url("production", "rollback", env).should eq("#{production}&sslmode=verify-full")
+    database.url_for("staging", env).should eq(staging)
+    database.url_for("development", env).should eq(database.database_url("development", env))
     expect_raises(ArgumentError, "Unsupported local database kind") { database.database_url("staging", env) }
     expect_raises(ArgumentError, "Set STAGING_DATABASE_URL") do
       database.migration_database_url("staging", "migrate", {"DATABASE_URL" => staging})

@@ -1,5 +1,6 @@
 # Built by deploy/deploy.sh from a copy of the project: shard.yml, shard.lock, src/,
-# runcobo.yml, sqlc.yaml, db/migrations and public/ (the last four when present).
+# runcobo.yml, sqlc.yaml, db/migrations, public/, config/openapi/ and swagger/
+# (all but the first three when present).
 # Every binary is linked statically, so the final image is plain Alpine.
 ARG CRYSTAL_VERSION=1.22.3
 
@@ -18,7 +19,7 @@ RUN mkdir -p /out \
  && if [ -f sqlc.yaml ]; then \
       crystal build lib/runcobo/src/cli.cr --release --no-debug --static -o /out/cobo; \
     fi \
- && mkdir -p db/migrations public && touch runcobo.yml sqlc.yaml   # so the COPY lines below always find them
+ && mkdir -p db/migrations public config/openapi swagger && touch runcobo.yml sqlc.yaml   # so the COPY lines below always find them
 
 # cobo db migrate runs dbmate.
 FROM alpine:3 AS dbmate
@@ -42,6 +43,8 @@ COPY --from=build /out/ /app/bin/
 COPY --from=build /app/runcobo.yml /app/sqlc.yaml /app/
 COPY --from=build /app/db/migrations/ /app/db/migrations/
 COPY --from=build /app/public/ /app/public/
+COPY --from=build /app/config/openapi/ /app/config/openapi/
+COPY --from=build /app/swagger/ /app/swagger/
 USER 10001:10001
 STOPSIGNAL SIGTERM
 CMD ["/app/bin/web"]

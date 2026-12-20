@@ -62,9 +62,9 @@ The environment argument defaults to `development`.
 | `migrate [ENV]` | development, test, staging, production | Database must already exist |
 | `status [ENV]` | development, test, staging, production | Doesn't change anything |
 | `wait [ENV]` | development, test, staging, production | Wait for the server to accept connections |
-| `rollback [ENV]` | development, test, staging | **Not available for production** — write a corrective migration instead |
-| `seed [ENV]` | development, test | Runs `seed_command` with `DATABASE_URL` set |
-| `console [ENV]` | development, test | `psql`, `mysql` or `sqlite3` on the local database |
+| `rollback [ENV]` | development, test, staging, production | Roll back the most recent migration |
+| `seed [ENV]` | development, test, staging, production | Runs `seed_command` with `DATABASE_URL` set |
+| `console [ENV]` | development, test, staging, production | `psql`, `mysql` or `sqlite3` on that database |
 | `verify` | test | Check every migration's rollback and replay |
 | `snapshot` | test | Write a read-only schema reference |
 

@@ -23,7 +23,7 @@ shards check >/dev/null 2>&1 || shards install --frozen
 
 # Files the release needs besides its binaries.
 ASSETS=()
-for path in runcobo.yml sqlc.yaml db/migrations public; do
+for path in runcobo.yml sqlc.yaml db/migrations public config/openapi swagger; do
   [ -e "$path" ] && ASSETS+=("$path")
 done
 

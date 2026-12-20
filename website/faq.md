@@ -72,7 +72,7 @@ There's no built-in session store. Keep a session in a [`Runcobo::EncryptedCooki
 
 Use [Slate](/guide/jobs), a job queue stored in your own PostgreSQL, MySQL or SQLite database: add the shard, run `bin/cobo add queue`, and enqueue jobs in the same transaction as your writes. Jobs run in a separate worker process, `src/worker.cr`, which [`cobo add deploy` runs on the server](/guide/deployment#workers). Recurring jobs are set up in the same worker, with `every:` or a cron expression.
 
-[Project tasks](/cli/#cobo-task) are for development: `cobo task run` always uses the development environment and database.
+[Project tasks](/cli/#cobo-task) run against development by default; `cobo task run NAME production` runs one against the production database through `PRODUCTION_DATABASE_URL`.
 
 ### Can I render HTML, not only JSON?
 
