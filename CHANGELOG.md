@@ -4,6 +4,9 @@
 
 ### Added
 
+- `Runcobo::CircuitBreaker` stops calling a failing service: after
+  `failures` errors in a row `call` raises `CircuitBreaker::Open` until
+  `cool_down` has passed, then lets one call through to try again. See Errors.
 - `render engine: :ecr` renders Crystal's ECR templates (`.ecr`) as HTML,
   with layouts that print the page with `<%= yield_content %>`. Actions get
   `h(value)` to escape HTML, since ECR prints values as they are.

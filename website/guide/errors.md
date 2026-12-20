@@ -132,6 +132,39 @@ end
 
 The compiler knows `post` isn't `nil` after `|| raise`. Don't map `DB::NoResultsError` from `get_post` to a `404` instead: every `:one` query raises it, so a query that should always find its row would answer `404` rather than report the bug, and the body couldn't say what wasn't found.
 
+## A failing service: circuit breaker
+
+When a service you call, such as payments or SMS, starts failing, `Runcobo::CircuitBreaker` stops calling it for a while, so requests fail at once instead of each waiting for a timeout:
+
+```crystal [src/payments.cr]
+module Blog
+  PAYMENTS = Runcobo::CircuitBreaker.new("payments", failures: 5, cool_down: 30.seconds)
+end
+```
+
+```crystal
+Blog::PAYMENTS.call { HTTP::Client.post(url, body: payload) }
+```
+
+- After `failures` exceptions in a row the breaker opens: `call` raises `Runcobo::CircuitBreaker::Open` without running the block. A success in between starts the count again.
+- Once `cool_down` has passed, it lets one call through. If that call succeeds the breaker closes; if it fails, it opens for another `cool_down`.
+- Any exception from the block counts as a failure. To count a bad status too, raise on it inside the block.
+- `Open#retry_after` says how long is left. `state` returns `:closed`, `:open` or `:half_open`, and `reset` closes it.
+- State is kept in memory, so each process counts its own failures.
+
+Answer an open breaker with a `503` in a base action:
+
+```crystal [src/actions/base_action.cr]
+abstract class Blog::BaseAction < Runcobo::Action
+  rescue_from Runcobo::CircuitBreaker::Open, with: service_unavailable
+
+  private def service_unavailable(error : Runcobo::CircuitBreaker::Open)
+    context.response.headers["Retry-After"] = error.retry_after.total_seconds.ceil.to_i.to_s
+    render_json({error: "service_unavailable"}, status_code: 503)
+  end
+end
+```
+
 ## Unhandled exceptions
 
 Any exception that escapes an action is caught by `Runcobo::ErrorHandler`, which:
