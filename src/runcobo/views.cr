@@ -49,6 +49,22 @@ module Runcobo
 
   # Shared compile-time path, layout and engine handling for all render entries.
   module Views
+    # Renders an ECR partial to a string, with a path relative to the view root:
+    # `<%= partial "posts/partials/post" %>` reads src/actions/posts/partials/post.ecr.
+    # The partial is compiled in place, so it sees the template's variables.
+    macro partial(name)
+      {% unless name.is_a?(StringLiteral) || name.is_a?(SymbolLiteral) %}
+        {% name.raise "Partial names must be string or symbol literals" %}
+      {% end %}
+      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/actions/"} %}
+      {% root = options[:root] %}
+      {% filename = (root.empty? || root.ends_with?("/") ? root : root + "/") + name.id.stringify + ".ecr" %}
+      {% unless file_exists?(filename) %}
+        {% raise "Partial not found: #{filename.id}" %}
+      {% end %}
+      ::ECR.render({{filename}})
+    end
+
     macro render(template = nil, *, action_type = nil, relative_to_action = true,
                  layout = :inherit, dir = nil, layout_dir = nil, engine = nil,
                  context = nil, status_code = 200)

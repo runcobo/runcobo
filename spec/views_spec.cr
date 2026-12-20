@@ -114,6 +114,14 @@ class ViewNotes::EcrLayout < ViewFixture
   end
 end
 
+class ViewNotes::EcrPartial < ViewFixture
+  get "/views/ecr_partial"
+  call do
+    labels = ["<one>", "two"]
+    render :list, engine: :ecr, layout: nil
+  end
+end
+
 class ViewNotes::Nested < ViewFixture
   get "/views/nested"
   call do
@@ -216,5 +224,9 @@ describe "native rendering conventions" do
 
   it "prints an ECR page in its layout's yield_content" do
     client.get("/views/ecr_layout").body.should eq("<main><p>ecr</p></main>")
+  end
+
+  it "renders ECR partials from the view root, with the template's variables" do
+    client.get("/views/ecr_partial").body.should eq("<ul><li>&lt;one&gt;</li><li>two</li></ul>")
   end
 end

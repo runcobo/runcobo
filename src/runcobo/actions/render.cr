@@ -18,6 +18,11 @@ module Runcobo
         dir: {{dir}}, layout_dir: {{layout_dir}}, engine: {{engine}}, context: @context, status_code: {{status_code}}
     end
 
+    # An ECR partial, relative to the view root: `<%= partial "posts/partials/post" %>`.
+    macro partial(name)
+      ::Runcobo::Views.partial {{name}}
+    end
+
     # Same conventions as render, without writing the response.
     macro render_to_string(*, layout = :inherit, dir = nil, layout_dir = nil, engine = nil)
       render_to_string nil, layout: {{layout}}, dir: {{dir}}, layout_dir: {{layout_dir}}, engine: {{engine}}
