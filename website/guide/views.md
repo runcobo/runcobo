@@ -1,13 +1,14 @@
 ---
-description: Render JSON with Jbuilder and HTML with Water templates, using layouts and partials compiled into your app.
+description: Render JSON with Jbuilder and HTML with Water or ECR templates, using layouts and partials compiled into your app.
 ---
 
 # Views
 
-Runcobo renders templates with two engines:
+Runcobo renders templates with three engines:
 
 - **[Jbuilder](https://github.com/shootingfly/jbuilder)** (`.jbuilder`) — builds JSON with a Ruby-like DSL.
 - **[Water](https://github.com/shootingfly/water)** (`.water`) — writes HTML in plain Crystal.
+- **[ECR](https://crystal-lang.org/api/ECR.html)** (`.ecr`) — Crystal's built-in templates: HTML or any text with `<%= %>` tags, like ERB.
 
 Templates are **compiled into your binary**. Missing templates and layouts are compile errors, and you don't ship template files to production.
 
@@ -55,7 +56,7 @@ The action's class name, converted to `snake_case`, gives the path under the vie
 | `Admin::Posts::ShowPost` | `admin/posts/show_post` | `admin/posts/edit_post` | `posts/partials/post` |
 | `Home` | `home` | `edit_post` | `posts/partials/post` |
 
-A name without `/` is looked up in the action's own folder; a name with `/` is relative to the view root. The engine's extension (`.jbuilder` or `.water`) is added for you.
+A name without `/` is looked up in the action's own folder; a name with `/` is relative to the view root. The engine's extension (`.jbuilder`, `.water` or `.ecr`) is added for you.
 
 ### Options
 
@@ -74,7 +75,7 @@ render "card", dir: "src/components"   # look in another directory
 | `dir:` | Look up the template in this directory instead |
 | `layout_dir:` | Look up the layout in this directory instead |
 
-Jbuilder responses get `Content-Type: application/json`; Water responses get `text/html`.
+Jbuilder responses get `Content-Type: application/json`; Water and ECR responses get `text/html`.
 
 ## Configuration
 
@@ -216,6 +217,34 @@ end
 ```
 
 See the [Water README](https://github.com/shootingfly/water) for the full DSL.
+
+## ECR
+
+ECR templates are HTML with Crystal in `<% %>` tags, so they can see the action's local variables like any other template:
+
+```erb [src/actions/posts/show_post.ecr]
+<h1><%= h(post.title) %></h1>
+<% comments.each do |comment| %>
+  <p><%= h(comment.body) %></p>
+<% end %>
+```
+
+```crystal
+render engine: :ecr, layout: "application"   # src/actions/layouts/application.ecr
+```
+
+A layout prints the page with `yield_content`:
+
+```erb [src/actions/layouts/application.ecr]
+<!doctype html>
+<html>
+  <body><%= yield_content %></body>
+</html>
+```
+
+::: warning ECR doesn't escape
+`<%= %>` prints values as they are. Wrap anything that comes from a user in `h(...)`, which every action has, or `HTML.escape` outside an action. See [Escaping HTML](/guide/security#escaping-html).
+:::
 
 ## Rendering to a string
 

@@ -4,11 +4,20 @@
 
 ### Added
 
+- `render engine: :ecr` renders Crystal's ECR templates (`.ecr`) as HTML,
+  with layouts that print the page with `<%= yield_content %>`. Actions get
+  `h(value)` to escape HTML, since ECR prints values as they are.
 - `rate_limit to: 10, within: 1.minute` limits how often a client may call an
   action, by `request.remote_ip` or a `by:` expression, with `name:` for more
   than one limit. A request over it gets `rate_limited`, a `429` with
   `Retry-After` that actions can override. Counts are kept in memory per
   process. See Security.
+
+### Fixed
+
+- `cobo dev` rebuilds when `.ecr` templates or translation files under
+  `config/locales/` change; translations are compiled in, so editing them used
+  to need a manual restart.
 
 ## 3.5.0 - 2026-12-20
 

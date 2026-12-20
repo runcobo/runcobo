@@ -2,7 +2,7 @@ module Runcobo::Tasks
   # Detects changed files by comparing modification times between scans. Polling
   # needs only the standard library and works the same on every platform.
   class Watcher
-    SOURCES = %w(src/**/*.cr src/**/*.jbuilder src/**/*.water shard.lock)
+    SOURCES = %w(src/**/*.cr src/**/*.jbuilder src/**/*.water src/**/*.ecr config/locales/**/*.yml shard.lock)
     CONFIGS = %w(runcobo.yml sqlc.yaml)
 
     @state : Hash(String, Time)
