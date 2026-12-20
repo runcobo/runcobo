@@ -25,10 +25,11 @@ describe Runcobo::EncryptedCookie do
 
   it "writes an encrypted, HttpOnly, SameSite=Lax cookie that lasts as long as its value" do
     context = cookie_context
-    session.write(context, "42")
+    # A value long enough that random ciphertext cannot contain it by chance.
+    session.write(context, "plain-session-value")
     header = set_cookie_header(context)
     header.should match(/\Asession=[A-Za-z0-9_.-]+; path=\/; max-age=1209600; HttpOnly; SameSite=Lax\z/)
-    header.should_not contain("42")
+    header.should_not contain("plain-session-value")
   end
 
   it "reads back the value it wrote" do
