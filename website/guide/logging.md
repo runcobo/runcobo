@@ -89,7 +89,7 @@ end
 
 ### In spawned fibers and jobs
 
-The ID lives in the log context of the fiber that handles the request, and `LogHandler` clears it when the request ends, so the next request on a kept-alive connection starts without it. A fiber you `spawn` starts with an empty context, and so does a background job, so pass the ID along:
+The ID lives in the log context of the fiber that handles the request, and `LogHandler` clears it when the request ends, so the next request on a kept-alive connection starts without it. A fiber you `spawn` starts with an empty context, so pass the ID along:
 
 ```crystal
 request_id = request.request_id
@@ -100,17 +100,7 @@ spawn do
 end
 ```
 
-```crystal
-class Posts::NotifyAuthorJob < Blog::Job
-  def perform(post_id : Int64, comment_id : Int64, request_id : String? = nil)
-    Log.with_context(request_id: request_id) do
-      # logs here carry the ID of the request that enqueued the job
-    end
-  end
-end
-
-Posts::NotifyAuthorJob.enqueue(tx, post_id: post.id, comment_id: comment.id, request_id: request.request_id)
-```
+Background jobs need nothing: with Slate 0.4, a job carries the ID of the request that enqueued it into its own log lines. See [Background Jobs](/guide/jobs#the-request-s-id-and-locale).
 
 ## Configuring output
 
