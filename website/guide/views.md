@@ -242,6 +242,20 @@ A layout prints the page with `yield_content`:
 </html>
 ```
 
+Render a partial with `partial`, using a path relative to the view root, as `json.partial!` does. The partial is compiled in place, so it sees the template's variables and needs no locals:
+
+```erb [src/actions/posts/list_posts.ecr]
+<% posts.each do |post| %>
+  <%= partial "posts/partials/post" %>
+<% end %>
+```
+
+```erb [src/actions/posts/partials/post.ecr]
+<article><h2><%= h(post.title) %></h2></article>
+```
+
+A missing partial is a compile error. Outside an action, write `Runcobo::Views.partial`.
+
 ::: warning ECR doesn't escape
 `<%= %>` prints values as they are. Wrap anything that comes from a user in `h(...)`, which every action has, or `HTML.escape` outside an action. See [Escaping HTML](/guide/security#escaping-html).
 :::
