@@ -1,18 +1,18 @@
 ---
-description: Build a small JSON API with Runcobo in five minutes — routes, typed input, validation errors.
+description: Build a small JSON API with Runcobo in five minutes — routes, typed input, templates, validation errors.
 ---
 
 # Quick Start
 
-In this guide you'll build a tiny notes API in a single file: create a note, list notes, and fetch one by ID. Along the way you'll see routes, request contracts and automatic validation errors. Notes are kept in memory, so there's nothing to set up — [Database Access](/guide/database) shows the same ideas on PostgreSQL.
+In this guide you'll build a tiny notes API: create a note, list notes, and fetch one by ID. Along the way you'll see routes, request contracts, templates and automatic validation errors. Notes are kept in memory, so there's no database to set up — [Database Access](/guide/database) shows the same ideas on PostgreSQL.
 
 You'll need Crystal installed — see [Installation](/guide/installation).
 
 ## 1. Create the project
 
 ```sh
-crystal init app notes
-cd notes
+crystal init app notebook
+cd notebook
 ```
 
 Add Runcobo to `shard.yml` and install it:
@@ -26,68 +26,108 @@ dependencies:
 
 ```sh
 shards install
+bin/cobo init --database none
 ```
 
-## 2. Write the application
+`cobo init` writes the [standard layout](/guide/project-structure): `src/app.cr` loads the application, `src/main.cr` starts it, and `src/actions/base_action.cr` defines `Notebook::BaseAction`, the base of every action. `--database none` leaves the database out.
 
-Replace the contents of `src/notes.cr`:
+## 2. Write the endpoints
 
-```crystal [src/notes.cr]
-require "runcobo"
+Each endpoint is an action, its contract and its template, side by side in one business area: `src/actions/notes/`. `src/app.cr` already requires everything under `src/actions/`.
 
-# A note kept in memory for this example.
-record Note, id : Int64, title : String, body : String?
+The notes themselves live in the area's `support.cr`:
 
-NOTES = [] of Note
+```crystal [src/actions/notes/support.cr]
+# Notes are kept in memory for this example.
+module Notes
+  record Note, id : Int64, title : String, body : String?
 
-# What a client may send when creating a note.
-class CreateNoteContract < RequestValidation::Contract
+  NOTES = [] of Note
+end
+```
+
+Creating a note — the contract says what a client may send:
+
+```crystal [src/actions/notes/create_note_contract.cr]
+class Notes::CreateNoteContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
     optional :body, String, nullable: true
   end
 end
+```
 
-# What identifies a note in the URL.
-class ShowNoteContract < RequestValidation::Contract
-  schema do
-    required :id, Int64
-  end
-end
-
-class CreateNote < BaseAction
+```crystal [src/actions/notes/create_note.cr]
+class Notes::CreateNote < Notebook::BaseAction
   post "/notes"
 
   call do
     input = validate(CreateNoteContract)
     note = Note.new(NOTES.size.to_i64 + 1, input.title, input.body)
     NOTES << note
-    render_json({id: note.id, title: note.title, body: note.body}, status_code: 201)
+    render status_code: 201
   end
 end
+```
 
-class ListNotes < BaseAction
+```crystal [src/actions/notes/create_note.jbuilder]
+json.partial! "notes/partials/note", note: note
+```
+
+```crystal [src/actions/notes/partials/note.jbuilder]
+# locals: note
+json.id note.id
+json.title note.title
+json.body note.body
+```
+
+Listing notes needs no input, so it has no contract:
+
+```crystal [src/actions/notes/list_notes.cr]
+class Notes::ListNotes < Notebook::BaseAction
   get "/notes"
 
   call do
-    render_json(NOTES.map { |note| {id: note.id, title: note.title} })
+    notes = NOTES
+    render
   end
 end
+```
 
-class ShowNote < BaseAction
+```crystal [src/actions/notes/list_notes.jbuilder]
+json.array!("notes", notes) do |json, note|
+  json.id note.id
+  json.title note.title
+end
+```
+
+Fetching one by ID — the contract says what identifies a note in the URL:
+
+```crystal [src/actions/notes/show_note_contract.cr]
+class Notes::ShowNoteContract < RequestValidation::Contract
+  schema do
+    required :id, Int64
+  end
+end
+```
+
+```crystal [src/actions/notes/show_note.cr]
+class Notes::ShowNote < Notebook::BaseAction
   get "/notes/:id"
 
   call do
     input = validate(ShowNoteContract)
     if note = NOTES.find { |candidate| candidate.id == input.id }
-      render_json({id: note.id, title: note.title, body: note.body})
+      render
     else
       render_json({error: "not_found"}, status_code: 404)
     end
   end
 end
+```
 
-Runcobo.start
+```crystal [src/actions/notes/show_note.jbuilder]
+json.partial! "notes/partials/note", note: note
 ```
 
 A few things to notice:
@@ -95,17 +135,19 @@ A few things to notice:
 - Each endpoint is a class. `post "/notes"` and `get "/notes/:id"` register its routes.
 - `validate(CreateNoteContract)` checks the request against the contract and returns typed input. If the request doesn't fit, Runcobo responds with an error and the rest of `call` doesn't run.
 - After that line, `input.title` is a `String` and `input.body` is a `String?` — the types come from the contract.
-- In a real application, each action, its contract and its template live in their own files — see [Project Structure](/guide/project-structure). One file keeps this first example short.
+- `render` renders the `.jbuilder` template with the action's name, beside it, using the local variables of `call`. Templates shared by an area's actions go in its `partials/`.
 
 ## 3. Run it
 
 ```sh
-crystal run src/notes.cr
+bin/cobo dev
 ```
 
 ```text
 ... INFO - runcobo: Runcobo 3.5.0 is listening on http://localhost:3000
 ```
+
+`cobo dev` watches `src/`, rebuilds on every save and restarts the server — and if a change doesn't compile, the previous version keeps running. See [`cobo dev`](/cli/#cobo-dev).
 
 ## 4. Try it
 
@@ -129,7 +171,7 @@ List and fetch:
 
 ```sh
 curl localhost:3000/notes
-# [{"id":1,"title":"Hello"}]
+# {"notes":[{"id":1,"title":"Hello"}]}
 
 curl localhost:3000/notes/1
 # {"id":1,"title":"Hello","body":"First note"}
@@ -161,10 +203,6 @@ The rest of `call` never ran: `validate` rejected the request, and Runcobo answe
 | a body sent as `text/plain` | 415 | `unsupported_media_type` |
 
 For the last row, change the header in the command above to `-H 'Content-Type: text/plain'`. Leaving the header out doesn't give a `415`: `curl -d` then sends `application/x-www-form-urlencoded`, which is read as a form.
-
-## Auto-restart during development
-
-Crystal compiles before it runs, so a change needs a rebuild. For this single file, stop the server with Ctrl-C and run it again. In a full project, [`bin/cobo dev`](/cli/#cobo-dev) does it for you: it watches `src/`, rebuilds on every save and restarts the server — and if a change doesn't compile, the previous version keeps running.
 
 ## Where to go next
 

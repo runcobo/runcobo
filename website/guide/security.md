@@ -13,7 +13,7 @@ Runcobo closes the common holes by default and leaves the rest visible in your c
 | Malformed or unexpected input | [Contracts](/guide/contracts) check types and constraints; JSON is never coerced; undeclared fields are dropped |
 | Huge request bodies | Bodies over **1 MiB** are rejected with `413` before they're buffered ([limits](/guide/uploads#body-size-limit)) |
 | SQL injection | Generated queries always send values as bind parameters ([database](/guide/database)) |
-| HTML injection in templates | Water escapes text inside tags; Jbuilder encodes JSON |
+| HTML injection in templates | Water escapes text inside tags; Jbuilder encodes JSON; ECR templates escape with `h(value)` |
 | Leaking errors | Unhandled exceptions become a bare `500`; messages and stack traces stay in the log ([errors](/guide/errors#unhandled-exceptions)) |
 | Spoofed client IPs | `X-Forwarded-*` headers are ignored until you list trusted proxies ([proxies](/guide/proxies)) |
 | Path traversal | Static files resolve strictly inside their directory; `..`, encoded `..` and outside symlinks are "not found" ([static files](/guide/static-files)) |
@@ -91,6 +91,12 @@ Two places are **not** escaped:
 
 - **`text`** — writes raw HTML. Use it for markup you wrote, never for user input.
 
+[ECR](/guide/views#ecr) templates print `<%= %>` values as they are. Escape anything that comes from a user with `h`:
+
+```erb
+<h1><%= h(post.title) %></h1>
+```
+
 A URL from a user can still be `javascript:...` after escaping; accept only `http://` and `https://` URLs in the contract (for example with a rule) before rendering them as links.
 
 JSON from [Jbuilder](/guide/views#jbuilder) or `render_json` is always properly encoded.
@@ -106,7 +112,7 @@ If you sign users in with [`session`](/guide/cookies#session), forms are protect
 
 Accept changes only through `POST`, `PATCH`, `PUT` and `DELETE`, never `GET`: `GET` requests aren't checked. If you keep a sign-in in a cookie of your own instead, check `Origin` in a `before` filter yourself.
 
-To hand any other value to a client and trust it when it comes back — a password-reset link, a signed URL — sign or encrypt it with [`MessageVerifier` or `MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages), so a client can't forge or change it. See [Cookies & Signed Messages](/guide/cookies) for both.
+To hand any other value to a client and trust it when it comes back — a password-reset link, a signed URL — sign or encrypt it with [`MessageVerifier` or `MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages), so a client can't forge or change it. See [Cookies & Sessions](/guide/cookies) for both.
 
 ## CORS
 
@@ -176,13 +182,15 @@ HTML applications should also set a `Content-Security-Policy`.
 class Sessions::CreateSession < BaseAction
   post "/sessions"
   rate_limit to: 10, within: 1.minute
-  rate_limit to: 1000, within: 1.day, by: current_user_id, name: "user"
+  rate_limit to: 100, within: 1.hour, by: request.headers["X-Api-Key"]?, name: "api_key"
 end
 ```
 
-`by` is evaluated in the action and defaults to `request.remote_ip`, so configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
+`by` is evaluated in the action and defaults to `request.remote_ip`; a request for which it is `nil` isn't counted by that limit. Configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
 
-Counts are kept in memory in fixed windows, per process: with several processes or servers, each counts on its own, and a restart starts over. For a limit shared across servers, limit at the proxy or load balancer instead.
+Counts are kept in memory in fixed windows, per process: with several processes, each counts on its own, and a restart starts over. For one limit across processes, limit at the proxy instead.
+
+In specs, counts start from zero in every example, and the OpenAPI checks don't ask you to declare the `429`. A request made with `dispatch` has no client address, so test a limit through a `by:` value the request carries, such as its `X-Api-Key` header.
 
 ## Checklist
 

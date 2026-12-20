@@ -50,7 +50,7 @@ No. Runcobo uses [crsql](/guide/database) for SQL-first data access: there are n
 
 ### Do I need sqlc or the `cobo` CLI in production?
 
-The running application doesn't: it's a single binary, with templates and the generated queries inside. sqlc and crsql run only when you generate code, and the generated file is committed.
+The running application doesn't: it's a single binary, with templates and the generated queries inside. sqlc and crsql run only when you generate code, and the generated file is committed. With [OpenAPI](/guide/openapi) on, it also reads `config/openapi/` and `swagger/` to serve Swagger UI at `/docs`.
 
 Migrations do. The deploy step that migrates the database runs `cobo`, with `runcobo.yml`, `sqlc.yaml`, `db/migrations/` and dbmate from the release being deployed — not sqlc. [`cobo add deploy`](/guide/deployment#deploy-with-cobo-add-deploy) ships all of these for you; otherwise see [Migrate the database](/guide/deployment#_3-migrate-the-database).
 
@@ -70,13 +70,17 @@ Every action has `session`, kept in an encrypted cookie, and `cookies` for other
 
 ### Background jobs?
 
-Use [Slate](/guide/jobs), a job queue stored in your own PostgreSQL, MySQL or SQLite database: add the shard, run `bin/cobo add queue`, and enqueue jobs in the same transaction as your writes. Jobs run in a separate worker process, `src/worker.cr`, which [`cobo add deploy` runs on the server](/guide/deployment#workers). Recurring jobs are set up in the same worker, with `every:` or a cron expression.
+Use [Slate](/guide/jobs), a job queue stored in your own PostgreSQL, MySQL or SQLite database: add the shard, run `bin/cobo add queue`, and enqueue jobs in the same transaction as your writes. Jobs run in a separate worker process, `src/worker.cr`, which [`cobo add deploy` runs on the server](/guide/deployment#workers), and a [dashboard](/guide/jobs#dashboard) at `/jobs` shows and retries them. Recurring jobs are set up in the same worker, with `every:` or a cron expression.
 
 [Project tasks](/cli/#cobo-task) run against development by default; `cobo task run NAME production` runs one against the production database through `PRODUCTION_DATABASE_URL`.
 
 ### Can I render HTML, not only JSON?
 
-Yes. [Water](/guide/views#water) templates render HTML with layouts and partials, and escape text for you. Jbuilder renders JSON. Both are compiled into the binary.
+Yes. [Water](/guide/views#water) templates render HTML with layouts and partials, and escape text for you; [ECR](/guide/views#ecr) templates are HTML with `<%= %>` tags, escaped with `h(value)`. Jbuilder renders JSON. All are compiled into the binary.
+
+### Can I limit how often a client calls an endpoint?
+
+Yes: `rate_limit to: 10, within: 1.minute` in an action answers a `429` with `Retry-After` once a client goes over. Counts are kept in memory, per process — see [Rate limiting](/guide/security#rate-limiting).
 
 ## Development
 
@@ -96,7 +100,7 @@ The generated reference for every Runcobo class and method is at [API Reference]
 
 ### How do I document my API?
 
-Write `openapi` blocks beside your actions, contracts and templates, and `bin/cobo openapi` writes an OpenAPI document checked against the code — see [OpenAPI Documents](/guide/openapi).
+Write `openapi` blocks beside your actions, contracts and templates, and `bin/cobo openapi` writes an OpenAPI document checked against the code, which the app shows with Swagger UI at `/docs` — see [OpenAPI Documents](/guide/openapi).
 
 ## Coming from another framework
 

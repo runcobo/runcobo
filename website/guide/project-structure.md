@@ -6,7 +6,7 @@ description: How a Runcobo application is organized — business areas with acti
 
 A Runcobo application is organized **by business area**. Each area is one flat folder under `src/actions/`, and every endpoint in it is three files with the same name: the action, its contract and its template. Everything else in `src/` is grouped by responsibility.
 
-[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project; business areas are folders you add, and `support.cr`, `shared/` and `integrations/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
+[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project; business areas are folders you add, and `support.cr`, `shared/`, `integrations/` and `jobs/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
 
 ```tree
 blog/
@@ -119,6 +119,7 @@ Changing an endpoint means opening one folder, and everything about it — route
 | `persistence/` | Database access code you write; generated queries in `persistence/generated/` |
 | `shared/` | Plain helpers used across areas |
 | `integrations/` | Adapters for external services |
+| `jobs/` | Background jobs and their base class, written by [`cobo add queue`](/cli/#cobo-add-queue) with `src/worker.cr` |
 
 ## `app.cr` and `main.cr`
 
@@ -158,7 +159,7 @@ Keep the two separate. Several tools load your routes and classes **without** st
 
 | Tool | Loads |
 | --- | --- |
-| `cobo routes` | `src/app.cr`, to print the route table |
+| `cobo routes`, `cobo openapi` | `src/app.cr`, to print the route table or write the OpenAPI document |
 | `cobo console`, `cobo runner` | `src/app.cr`, before your code |
 | Specs | `src/app.cr`, to dispatch requests in-process |
 | `cobo dev` | `src/main.cr`, to run the server |

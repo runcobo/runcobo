@@ -29,6 +29,7 @@ See [Installation](/guide/installation).
 | Generate data-access code | `sqlc generate`, if you use sqlc | `bin/cobo generate` |
 | Open a console | — | `bin/cobo console`, app loaded |
 | Run a script with the app | A second `main` package | `bin/cobo runner FILE` |
+| Run a project task | A Makefile target, or a second `main` package | `bin/cobo task run NAME`, from `runcobo.yml` |
 
 See the [CLI reference](/cli/).
 
@@ -54,6 +55,7 @@ See [Project Structure](/guide/project-structure).
 | Raw body | `c.GetRawData()` | `raw_body` |
 | Get a service | A closure or struct field holding the dependency | `store` and other methods on the base action |
 | Request ID | The requestid middleware from gin-contrib | `request.request_id`, also sent as `X-Request-Id` |
+| Full URL | Build it from `c.Request.Host` and `c.Request.URL` | `request.url`, with the scheme and host from trusted proxies |
 
 ```go
 // Gin
@@ -167,6 +169,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | --- | --- | --- |
 | Tool | goose, golang-migrate or dbmate | dbmate, through `bin/cobo db` |
 | File | Depends on the tool | `db/migrations/20261204093547_create_comments.sql` |
+| New migration | The tool's create command, e.g. `goose create create_comments sql` | `bin/cobo db new create_comments` |
 | Rollback | The tool's down migration | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | The tool's status command | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |
@@ -179,7 +182,9 @@ See [Migrations](/cli/database).
 | --- | --- | --- |
 | JSON shape | A response struct with `json` tags | A `.jbuilder` file beside the action |
 | Reuse a shape | A shared struct | `json.partial! "posts/partials/post", post: post` |
-| HTML | `html/template` via `r.LoadHTMLGlob` | Water (`.water`), compiled in |
+| HTML | `html/template` via `r.LoadHTMLGlob` | ECR (`.ecr`) or Water (`.water`), compiled in |
+| HTML partial | A named `template` in `html/template` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
+| Escape HTML | `html/template` escapes by context | Water escapes text; in ECR write `<%= h(post.title) %>` |
 | Layout | `define` and `block` in `html/template` | `layout "application"` and `yield_content` |
 | Missing template | Error at load or request time | Compile error |
 
@@ -222,6 +227,7 @@ See [Background Jobs](/guide/jobs).
 | Read page input | `c.ShouldBindQuery(&p)` | `optional :page, Int32` + `optional :per_page, Int32` |
 | Query | `LIMIT $1 OFFSET $2` in your query | `store.list_posts(row_limit:, row_offset:)` |
 | Offset math | By hand | `Runcobo::Pagination.new(input.page, input.per_page)` |
+| Cursor pages | By hand | `Runcobo::CursorPagination.new(input.cursor, input.per_page)`, then `cursor.get?(:id, Int64)` and `cursor.next(rows) { \|row\| {id: row.id} }` |
 | Total | A `COUNT(*)` query | A `COUNT(*)` query |
 
 See [Pagination](/guide/pagination).
@@ -234,7 +240,7 @@ See [Pagination](/guide/pagination).
 | Generate | `swag init`, from comments | `bin/cobo openapi`, no app or database needed |
 | Describe a field | `example:"..."` struct tag, or a comment | `field :title, desc: "...", eg: "..."` in an `openapi` block |
 | Describe an endpoint | `// @Summary ...` comment | `summary "..."` in the action's `openapi` block |
-| Swagger UI | gin-swagger handler | `/docs` under `bin/cobo dev` |
+| Swagger UI | gin-swagger handler | `/docs`, while OpenAPI is on |
 
 See [OpenAPI Documents](/guide/openapi).
 
@@ -242,8 +248,9 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| Session | gin-contrib/sessions with a cookie store | `session.set` / `get?`, in an encrypted cookie |
+| Session | gin-contrib/sessions with a cookie store | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, in an encrypted cookie |
 | Set a cookie | `c.SetCookie(...)` | `cookies.set :name, value` |
+| Read a cookie | `c.Cookie("name")` | `cookies.get?(:name)`, or `cookies.encrypted.get?(:name)` |
 | Signed token | Your own HMAC, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own | `Runcobo::MessageEncryptor` |
 
@@ -255,9 +262,10 @@ See [Cookies & Sessions](/guide/cookies).
 | --- | --- | --- |
 | Authentication | Your own middleware, or a JWT middleware | A `before` filter on a base action |
 | CORS | gin-contrib/cors | `Runcobo::CORSHandler.new(origins: [...])` |
-| CSRF | Not built in | Check a token or `Origin` in a `before` filter |
+| CSRF | Not built in | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Your own middleware, or gin-contrib/secure | Set them in a `before` filter |
 | Behind a proxy | `r.SetTrustedProxies([...])`; trusts all by default | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
+| Rate limiting | Not built in; a middleware around `golang.org/x/time/rate` | `rate_limit to: 10, within: 1.minute` on an action |
 
 See [Security](/guide/security).
 
@@ -271,6 +279,7 @@ See [Security](/guide/security).
 | Dependency injection | Pass structs by hand, or `c.Set` / `c.Get` | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
 | Map an exception to a status | `c.Error(err)`, mapped by a middleware that reads `c.Errors` | `rescue_from` in a base action |
 | Unhandled error | `gin.Recovery()`, or `gin.CustomRecovery` | `Runcobo::ErrorHandler`, optionally with a block |
+| Failing service | Not built in; a package such as sony/gobreaker | `Runcobo::CircuitBreaker.new("payments").call { ... }` |
 | Static files | `r.Static("/assets", "./public")` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `gin.SetMode(gin.ReleaseMode)` + your logger | `Log.setup_from_env` + `LOG_LEVEL` |
 
@@ -297,6 +306,7 @@ See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
 | Container | A small image with one binary | A small image with one binary |
 | Deploy scripts | Your own | `bin/cobo add deploy`, or `--docker` |
 | Migrate in production | Run the migration tool | `bin/cobo db migrate production` |
+| Console or task in production | The second binary, with production settings | `bin/cobo console production`, `bin/cobo task run NAME production` |
 
 See [Deployment](/guide/deployment).
 

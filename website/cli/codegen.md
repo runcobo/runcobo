@@ -87,6 +87,7 @@ Use the `?` method when "no row" is an expected answer, such as a missing record
 | Member | Description |
 | --- | --- |
 | `Blog::Store.open(url, observer: nil) { \|store\| ... }` | Opens a connection pool and yields a `Queries` on it. `main.cr` calls it once. |
+| `Blog::Store.unique_violation?(error)`, `deadlock?(error)`, `lock_timeout?(error)` | Whether a database exception was a unique-index violation, a deadlock or a lock timeout, by its error code. See [Error Handling](/guide/errors#expected-errors-respond-explicitly). |
 | `Queries.new(db, statement_timeout: nil, observer: nil)` | A `Queries` on a `DB::Database`, connection or transaction you opened yourself, as `spec/spec_helper.cr` does with `TEST_STORE`. |
 | `store.transaction { \|tx\| ... }` | Runs the block in a transaction and yields a `Queries` bound to it. It commits when the block returns and rolls back if it raises. See [Transactions](/guide/query-recipes#transactions). |
 | `store.with_observer(callback)` | A copy that calls `callback` with a `Blog::Store::QueryEvent` — `query_name`, `duration`, `error`, `success?` — after each query. [`Runcobo::QueryLog`](/guide/logging#database-queries) is one; a spec can [count queries](/guide/n-plus-one#prove-it-with-a-spec) with another. |

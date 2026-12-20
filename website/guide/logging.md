@@ -16,6 +16,7 @@ INFO - runcobo: request_completed request_id=7c1f... method=GET path=/posts/1 st
 
 - The **query string is not logged**, so tokens and personal data in URLs stay out of your logs.
 - Failures are logged at `error` level with the exception attached, as `request_failed` or `unhandled_exception`.
+- An exception handled by [`rescue_from`](/guide/errors#known-exceptions-rescue-from) is logged as `rescued_exception` at `debug`, or at `error` when the handler leaves a `5xx`.
 
 ## Database queries
 
@@ -80,9 +81,9 @@ class Posts::CreatePost < Blog::AdminAction
 
   call do
     input = validate(CreatePostContract)
-    post = store.create_post(title: input.title, body: input.body)
+    post = store.create_post(title: input.title.strip, body: input.body)
     Posts::Log.info { "post_created id=#{post.id}" }   # carries request_id in its context
-    render_json({id: post.id}, status_code: 201)
+    render status_code: 201
   end
 end
 ```

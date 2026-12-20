@@ -53,7 +53,7 @@ On the server, everything lives under `APP_DIR` (default `/opt/APP`), laid out a
 `deploy/deploy.sh` then:
 
 1. Builds the web process, each worker and, when the project has `sqlc.yaml`, `cobo`. In binary mode Crystal cross-compiles them for `TARGET` and the server links them; in docker mode `docker build` makes an image for `PLATFORM`.
-2. Uploads the release over ssh. Images are streamed with `docker save` and `docker load`, so no registry is involved.
+2. Uploads the release over ssh, with `runcobo.yml`, `sqlc.yaml`, `db/migrations/`, `public/`, `config/openapi/` and `swagger/` when the project has them. Images are streamed with `docker save` and `docker load`, so no registry is involved.
 3. Runs `cobo db migrate production` with the new release. If it fails, the release is deleted and the running one keeps serving.
 4. Points `current` at the new release and restarts one process at a time, waiting for each web process to answer `HEALTH_PATH`. While one restarts, nginx retries its requests on the other.
 5. If a web process doesn't come up, switches back to the previous release, restarts it and deletes the failed one.
@@ -107,6 +107,7 @@ What the application process needs at runtime:
 | --- | --- |
 | `bin/server` | The application — templates, layouts and generated queries are inside it |
 | `public/` | Only if you serve [static files](/guide/static-files) from it |
+| `config/openapi/`, `swagger/` | Only if you use [OpenAPI](/guide/openapi): Swagger UI at `/docs` reads them |
 | Any directory you read or write at runtime | e.g. the target of [`render_file`](/guide/responses#files) or saved [uploads](/guide/uploads) |
 
 It doesn't need `src/` (templates included), `lib/`, `db/queries/`, sqlc or `cobo`. The [migration step](#_3-migrate-the-database) is different: it runs `cobo` and needs a few project files.
@@ -116,10 +117,10 @@ It doesn't need `src/` (templates included), `lib/`, `db/queries/`, sqlc or `cob
 Run `bin/cobo add deploy --docker` and use the `deploy/Dockerfile` it writes, whether or not you use the other scripts. It:
 
 - builds in the Alpine-based `crystallang/crystal` image and links every binary statically: the web process (the `WEB_MAIN` build argument, default `src/main.cr`), each worker in the `WORKERS` build argument and, when the project has `sqlc.yaml`, `cobo`;
-- adds a checksum-verified dbmate, `runcobo.yml`, `sqlc.yaml`, `db/migrations/` and `public/`, so the image can run its own migrations;
+- adds a checksum-verified dbmate, `runcobo.yml`, `sqlc.yaml` and `db/migrations/`, so the image can run its own migrations, and `public/`, `config/openapi/` and `swagger/`;
 - ends in plain `alpine` with CA certificates and `tzdata`, runs as an unprivileged user (UID 10001), and starts `/app/bin/web`.
 
-`deploy.sh` builds it from a clean copy of `shard.yml`, `shard.lock`, `src/`, `runcobo.yml`, `sqlc.yaml`, `db/migrations/` and `public/`. Give your own build the same files as its context, not the whole project directory, so a local `lib/` isn't copied over the one installed in the image.
+`deploy.sh` builds it from a clean copy of `shard.yml`, `shard.lock`, `src/`, `runcobo.yml`, `sqlc.yaml`, `db/migrations/`, `public/`, `config/openapi/` and `swagger/`. Give your own build the same files as its context, not the whole project directory, so a local `lib/` isn't copied over the one installed in the image.
 
 ### 2. Configure with environment variables
 
@@ -152,6 +153,8 @@ bin/cobo db migrate production --wait --migration-lock-timeout 2m
 - PostgreSQL URLs get **`sslmode=verify-full`** unless they set another `sslmode`.
 - On PostgreSQL, an advisory lock stops two deploys from migrating at once. MySQL and SQLite have no migration lock, so run one deploy at a time; MySQL URLs get `tls=true` unless they set `tls`.
 - `bin/cobo db rollback production` rolls back the most recent migration. Check that the running version doesn't need what it undoes.
+
+`cobo task run NAME`, `cobo runner FILE`, `cobo console`, `cobo db seed` and `cobo db console` take `production` (or `staging`) the same way, to run against that database from a machine with Crystal and access to it — see the [CLI](/cli/#cobo-task).
 
 Write migrations that the **running** version can live with — add columns before code uses them, drop them after it stops. See [Migrations](/cli/database#staging-and-production) for all options.
 

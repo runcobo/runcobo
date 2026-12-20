@@ -145,7 +145,7 @@ A token can be revoked only by expiring or by rotating the secret. To make a pas
 
 ## Secrets
 
-Secrets must be at least 32 bytes of random data. `cobo dev` generates one for development with [`secret_environment`](/cli/configuration); generate a production one with:
+Secrets must be at least 32 bytes of random data. `cobo dev` generates one for development, through the `secret_environment: SESSION_SECRET` that `cobo init` writes to [`runcobo.yml`](/cli/configuration); generate a production one with:
 
 ```sh
 crystal eval 'puts Random::Secure.urlsafe_base64(48)'

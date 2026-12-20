@@ -27,9 +27,9 @@ template beside it in the same folder.
 - **OpenAPI documents** — `cobo openapi` writes them from the actions, contracts and templates themselves, and the specs check responses against them.
 - **Compile-time views** — Jbuilder (JSON), Water and ECR (HTML) templates, layouts and partials checked by the compiler.
 - **SQL-first ORM** — [crsql](https://github.com/shootingfly/sqlc-gen-crystal) generates typed query methods from the SQL you write, for PostgreSQL, MySQL and SQLite.
-- **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and staging/production migration commands.
-- **Production server** — request IDs, structured logging, error handling with `rescue_from`, uploads, static files, trusted proxies, TLS and graceful shutdown.
-- **Sessions and cookies** — `session.set :user_id, user.id` and `session.get?(:user_id, Int64)` in an encrypted cookie, read only by actions that use it, with cross-site form submissions refused.
+- **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and commands that run migrations, seeds, consoles, scripts and tasks against staging or production.
+- **Production server** — request IDs, structured logging, error handling with `rescue_from`, rate limits, a circuit breaker, uploads, static files, trusted proxies, TLS and graceful shutdown.
+- **Sessions and cookies** — `session.set :user_id, user.id` and `session.get?(:user_id, Int64)` in an encrypted cookie, read only by actions that use it, with cross-site form submissions refused; `cookies.set` and `cookies.get?` for the rest.
 - **Real-time** — server-sent events and WebSockets, with filters and validation before the connection opens.
 - **Background jobs** — [Slate](https://github.com/runcobo/slate) keeps the queue in your own database, so a job enqueued in a transaction is stored only if it commits; `cobo add queue` sets up the worker and a dashboard at `/jobs`.
 - **Translations** — `I18n.t` with plurals, date and number formats, and each request's language from `Accept-Language`; keys are checked at compile time.
@@ -62,29 +62,36 @@ See [Installation](https://runcobo.github.io/runcobo/guide/installation) for det
 
 ## Example
 
-```crystal
-require "runcobo"
+Each endpoint is an action, its contract and its template, side by side in one business area:
 
-class CreateNoteContract < RequestValidation::Contract
+```crystal
+# src/actions/notes/create_note_contract.cr
+class Notes::CreateNoteContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
   end
 end
+```
 
-class CreateNote < BaseAction
+```crystal
+# src/actions/notes/create_note.cr
+class Notes::CreateNote < Blog::BaseAction
   post "/notes"
 
   call do
     input = validate(CreateNoteContract)
-    render_json({title: input.title}, status_code: 201)
+    render status_code: 201
   end
 end
+```
 
-Runcobo.start
+```ruby
+# src/actions/notes/create_note.jbuilder
+json.title input.title
 ```
 
 ```sh
-crystal run src/notes.cr
+bin/cobo dev
 curl localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":"Hello"}'
 # {"title":"Hello"}
 ```
@@ -112,8 +119,9 @@ cobo routes       Print the application's route table
 cobo db ...       Manage local databases and migrations
 cobo generate     Generate typed queries (--check to verify them in CI)
 cobo test         Run the specs against the test database
-cobo console      Open an interactive Crystal console (add production to use that database)
+cobo console      Open an interactive Crystal console (add staging or production to use that database)
 cobo runner FILE  Run a script with the app loaded
+cobo task run     Run a task from runcobo.yml
 cobo openapi      Write an OpenAPI document from actions, contracts and templates
 cobo add openapi  Turn on OpenAPI documents
 cobo add queue    Set up Slate background jobs: migrations, worker and the /jobs dashboard

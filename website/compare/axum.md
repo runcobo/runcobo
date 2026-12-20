@@ -29,6 +29,7 @@ See [Installation](/guide/installation).
 | Generate data-access code | — (`sqlx::query!` checks SQL at compile time) | `bin/cobo generate` |
 | Open a console | — | `bin/cobo console`, app loaded |
 | Run a script with the app | A second binary in `src/bin/` | `bin/cobo runner FILE` |
+| Run a project task | A binary in `src/bin/`, or a `cargo xtask` | `bin/cobo task run NAME`, from `runcobo.yml` |
 
 See the [CLI reference](/cli/).
 
@@ -54,6 +55,7 @@ See [Project Structure](/guide/project-structure).
 | Raw body | `body: Bytes` or `String` | `raw_body` |
 | Get a service | `State(state): State<AppState>` | `store` and other methods on the base action |
 | Request ID | tower-http `SetRequestIdLayer` | `request.request_id`, also sent as `X-Request-Id` |
+| Full URL | `OriginalUri` and the `Host` header | `request.url`, with the scheme and host from trusted proxies |
 
 ```rust
 // Axum
@@ -164,6 +166,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | --- | --- | --- |
 | Tool | `sqlx migrate`, or refinery | dbmate, through `bin/cobo db` |
 | File | `migrations/<version>_create_comments.up.sql` and `.down.sql` | `db/migrations/20261204093547_create_comments.sql` |
+| New migration | `sqlx migrate add -r create_comments` | `bin/cobo db new create_comments` |
 | Rollback | `sqlx migrate revert` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `sqlx migrate info` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |
@@ -176,7 +179,9 @@ See [Migrations](/cli/database).
 | --- | --- | --- |
 | JSON shape | A `Serialize` struct with serde attributes | A `.jbuilder` file beside the action |
 | Reuse a shape | A shared struct | `json.partial! "posts/partials/post", post: post` |
-| HTML | Askama (compiled) or minijinja | Water (`.water`), compiled in |
+| HTML | Askama (compiled) or minijinja | ECR (`.ecr`) or Water (`.water`), compiled in |
+| HTML partial | Askama `{% include %}` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
+| Escape HTML | Askama escapes by default | Water escapes text; in ECR write `<%= h(post.title) %>` |
 | Layout | Askama `{% extends %}` | `layout "application"` and `yield_content` |
 | Missing template | Compile error with Askama | Compile error |
 
@@ -219,6 +224,7 @@ See [Background Jobs](/guide/jobs).
 | Read page input | `Query<Pagination>` | `optional :page, Int32` + `optional :per_page, Int32` |
 | Query | `LIMIT $1 OFFSET $2` in your query | `store.list_posts(row_limit:, row_offset:)` |
 | Offset math | By hand | `Runcobo::Pagination.new(input.page, input.per_page)` |
+| Cursor pages | By hand | `Runcobo::CursorPagination.new(input.cursor, input.per_page)`, then `cursor.get?(:id, Int64)` and `cursor.next(rows) { \|row\| {id: row.id} }` |
 | Total | A `COUNT(*)` query | A `COUNT(*)` query |
 
 See [Pagination](/guide/pagination).
@@ -231,7 +237,7 @@ See [Pagination](/guide/pagination).
 | Generate | `#[derive(OpenApi)]`, at compile time | `bin/cobo openapi`, no app or database needed |
 | Describe a field | `#[derive(ToSchema)]` + `#[schema(example = ...)]` | `field :title, desc: "...", eg: "..."` in an `openapi` block |
 | Describe an endpoint | `#[utoipa::path(...)]` on the handler | `summary "..."` in the action's `openapi` block |
-| Swagger UI | utoipa-swagger-ui | `/docs` under `bin/cobo dev` |
+| Swagger UI | utoipa-swagger-ui | `/docs`, while OpenAPI is on |
 
 See [OpenAPI Documents](/guide/openapi).
 
@@ -239,8 +245,9 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| Session | `PrivateCookieJar` from axum-extra, or tower-sessions | `session.set` / `get?`, in an encrypted cookie |
+| Session | `PrivateCookieJar` from axum-extra, or tower-sessions | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, in an encrypted cookie |
 | Set a cookie | Return `jar.add(Cookie::new(...))` | `cookies.set :name, value` |
+| Read a cookie | `jar.get("name")` from axum-extra's `CookieJar` | `cookies.get?(:name)`, or `cookies.encrypted.get?(:name)` |
 | Signed token | `SignedCookieJar`, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own | `Runcobo::MessageEncryptor` |
 
@@ -252,9 +259,10 @@ See [Cookies & Sessions](/guide/cookies).
 | --- | --- | --- |
 | Authentication | An extractor or middleware you write | A `before` filter on a base action |
 | CORS | tower-http `CorsLayer` | `Runcobo::CORSHandler.new(origins: [...])` |
-| CSRF | Not built in | Check a token or `Origin` in a `before` filter |
+| CSRF | Not built in | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | tower-http `SetResponseHeaderLayer` | Set them in a `before` filter |
 | Behind a proxy | Read forwarded headers yourself | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
+| Rate limiting | Not built in; the tower_governor crate | `rate_limit to: 10, within: 1.minute` on an action |
 
 See [Security](/guide/security).
 
@@ -268,6 +276,7 @@ See [Security](/guide/security).
 | Dependency injection | `.with_state(state)` + `State<T>` | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
 | Map an exception to a status | An error enum with `impl IntoResponse`, returned with `?` | `rescue_from` in a base action |
 | Unhandled error | An `IntoResponse` error type; tower-http `CatchPanicLayer` | `Runcobo::ErrorHandler`, optionally with a block |
+| Failing service | Not built in; a crate, or your own counter | `Runcobo::CircuitBreaker.new("payments").call { ... }` |
 | Static files | tower-http `ServeDir` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `tracing-subscriber` + `RUST_LOG` | `Log.setup_from_env` + `LOG_LEVEL` |
 
@@ -294,6 +303,7 @@ See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
 | Container | A small image with one binary | A small image with one binary |
 | Deploy scripts | Your own | `bin/cobo add deploy`, or `--docker` |
 | Migrate in production | `sqlx migrate run`, or `sqlx::migrate!` at startup | `bin/cobo db migrate production` |
+| Console or task in production | The binary, with production settings | `bin/cobo console production`, `bin/cobo task run NAME production` |
 
 See [Deployment](/guide/deployment).
 

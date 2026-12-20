@@ -58,7 +58,7 @@ See [runcobo.yml](/cli/configuration) and [Code Generation](/cli/codegen) for ev
 
 ## 2. Create the tables
 
-Write one migration per table:
+Write one migration per table. `bin/cobo db new create_posts` writes an empty one, named with the current UTC time; fill in both sections:
 
 ```sql [db/migrations/20261204093012_create_posts.sql]
 -- migrate:up
@@ -240,7 +240,7 @@ pg:
 mysql:
   github: crystal-lang/crystal-mysql
   version: ~> 0.18.0
-# DATABASE_URL=mysql://blog:secret@127.0.0.1:3306/blog_development
+# DATABASE_URL=mysql://root@127.0.0.1:3306/blog_development
 ```
 
 ```yaml [SQLite]

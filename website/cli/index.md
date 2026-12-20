@@ -30,7 +30,7 @@ Or install it globally from a framework checkout with `make install INSTALL_DIR=
 | [`init`](#cobo-init) | Set up a project created by `crystal init app` | |
 | [`add deploy`](#cobo-add-deploy) | Write shell scripts that deploy to your own server | |
 | [`add openapi`](#cobo-add-openapi) | Turn on OpenAPI documents | |
-| [`add queue`](#cobo-add-queue) | Add the background job tables and worker | |
+| [`add queue`](#cobo-add-queue) | Add the background job tables, worker and dashboard | ✓ |
 | [`routes`](#cobo-routes) | Print the application's route table | |
 | [`openapi`](#cobo-openapi) | Write the OpenAPI document | |
 | `version` | Print the framework version | |
@@ -39,8 +39,9 @@ Or install it globally from a framework checkout with `make install INSTALL_DIR=
 | [`runner FILE`](#cobo-runner) | Run a Crystal script with the app loaded | ✓ |
 | [`task list` / `task run NAME`](#cobo-task) | Run project tasks defined in `runcobo.yml` | ✓ |
 | [`test`](#cobo-test) | Run specs against the local test database | ✓ |
-| [`db ...`](/cli/database) | Local databases, migrations, verification | ✓ |
+| [`db ...`](/cli/database) | Local databases, migrations, seeds, consoles, verification | ✓ |
 | [`generate`](/cli/codegen) | Generate typed SQL query code | ✓ |
+| [`crsql`, `crsql-build`](/cli/codegen#other-commands) | Run or build the bundled query generator | ✓ |
 
 Commands marked ✓ read the development configuration in [`runcobo.yml`](/cli/configuration).
 
@@ -50,7 +51,7 @@ Commands marked ✓ read the development configuration in [`runcobo.yml`](/cli/c
 bin/cobo init [--database postgresql|mysql|sqlite|none]
 ```
 
-Run once, in a project created by `crystal init app` with Runcobo installed — see [Installation](/guide/installation#create-a-project). It writes the [standard layout](/guide/project-structure), adds the database driver to `shard.yml`, runs `shards install` and, with a database, generates the query code (this needs sqlc; if it's missing, install it and run `bin/cobo generate`).
+Run once, in a project created by `crystal init app` with Runcobo installed — see [Installation](/guide/installation#create-a-project). It writes the [standard layout](/guide/project-structure), points the target in `shard.yml` at `src/main.cr` and adds the database driver there, runs `shards install` and, with a database, generates the query code (this needs sqlc; if it's missing, install it and run `bin/cobo generate`).
 
 `--database` defaults to `postgresql`; `none` leaves out `sqlc.yaml`, `db/` and the store.
 
@@ -67,7 +68,7 @@ It writes:
 | `AGENTS.md` | ✓ |
 | `sqlc.yaml` | — |
 | `src/web/handlers.cr` | — |
-| `db/migrations/`, `db/queries/health.sql` | — |
+| `db/migrations/.gitkeep`, `db/queries/health.sql` | — |
 | `src/persistence/generated/queries.cr` (generated) | — |
 | `spec/store_spec.cr` | — |
 
@@ -101,7 +102,7 @@ Writes `config/openapi/openapi.yml` and the `swagger/` directory, and appends an
 bin/cobo add queue
 ```
 
-Copies the migrations of the installed [Slate](https://github.com/runcobo/slate) shard for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current UTC time, and writes `src/worker.cr`. Add the shard to `shard.yml` and run `shards install` first. Run it again after updating the shard to add its newer migrations; existing files are kept. See [Background Jobs](/guide/jobs).
+Copies the migrations of the installed [Slate](https://github.com/runcobo/slate) shard for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current UTC time, writes `src/worker.cr`, `src/jobs/job.cr` and `src/jobs/dashboard.cr`, and adds the jobs dashboard to the handlers in `src/main.cr` (or prints the line to add, when `src/main.cr` no longer looks the way `cobo init` wrote it). Add the shard to `shard.yml` and run `shards install` first. Run it again after updating the shard to add its newer migrations; existing files are kept. See [Background Jobs](/guide/jobs).
 
 ## `cobo openapi`
 

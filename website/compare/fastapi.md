@@ -29,6 +29,7 @@ See [Installation](/guide/installation).
 | Generate data-access code | — (ORM models are written by hand) | `bin/cobo generate` |
 | Open a console | `python`, then import your modules | `bin/cobo console`, app loaded |
 | Run a script with the app | `python script.py` importing your app | `bin/cobo runner FILE` |
+| Run a project task | A script, or a Typer or Click command | `bin/cobo task run NAME`, from `runcobo.yml` |
 
 See the [CLI reference](/cli/).
 
@@ -54,6 +55,7 @@ See [Project Structure](/guide/project-structure).
 | Raw body | `await request.body()` | `raw_body` |
 | Get a service | `Depends(get_session)` | `store` and other methods on the base action |
 | Request ID | Add your own middleware | `request.request_id`, also sent as `X-Request-Id` |
+| Full URL | `request.url` | `request.url`, with the scheme and host from trusted proxies |
 
 ```python
 # FastAPI
@@ -160,6 +162,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | --- | --- | --- |
 | Tool | Alembic | dbmate, through `bin/cobo db` |
 | File | `alembic/versions/<rev>_create_comments.py` | `db/migrations/20261204093547_create_comments.sql` |
+| New migration | `alembic revision -m "create comments"` | `bin/cobo db new create_comments` |
 | Rollback | `downgrade()` in the same file; `alembic downgrade -1` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `alembic current` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |
@@ -172,7 +175,9 @@ See [Migrations](/cli/database).
 | --- | --- | --- |
 | JSON shape | A Pydantic `response_model` | A `.jbuilder` file beside the action |
 | Reuse a shape | A shared Pydantic model | `json.partial! "posts/partials/post", post: post` |
-| HTML | Jinja2 through `Jinja2Templates` | Water (`.water`), compiled in |
+| HTML | Jinja2 through `Jinja2Templates` | ECR (`.ecr`) or Water (`.water`), compiled in |
+| HTML partial | Jinja2 `{% include %}` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
+| Escape HTML | Jinja2 escapes values in HTML templates | Water escapes text; in ECR write `<%= h(post.title) %>` |
 | Layout | Jinja2 `{% extends %}` | `layout "application"` and `yield_content` |
 | Missing template | Error at request time | Compile error |
 
@@ -215,6 +220,7 @@ See [Background Jobs](/guide/jobs).
 | Read page input | `skip: int = 0, limit: int = 100` parameters | `optional :page, Int32` + `optional :per_page, Int32` |
 | Query | `.offset(skip).limit(limit)` | `store.list_posts(row_limit:, row_offset:)` |
 | Offset math | By hand, or the fastapi-pagination package | `Runcobo::Pagination.new(input.page, input.per_page)` |
+| Cursor pages | By hand, or fastapi-pagination's `CursorPage` | `Runcobo::CursorPagination.new(input.cursor, input.per_page)`, then `cursor.get?(:id, Int64)` and `cursor.next(rows) { \|row\| {id: row.id} }` |
 | Total | A `count()` query | A `COUNT(*)` query |
 
 See [Pagination](/guide/pagination).
@@ -227,7 +233,7 @@ See [Pagination](/guide/pagination).
 | Generate | At runtime, `/openapi.json` | `bin/cobo openapi`, no app or database needed |
 | Describe a field | `Field(description="...", examples=[...])` | `field :title, desc: "...", eg: "..."` in an `openapi` block |
 | Describe an endpoint | `summary="..."` on the decorator | `summary "..."` in the action's `openapi` block |
-| Swagger UI | `/docs` | `/docs` under `bin/cobo dev` |
+| Swagger UI | `/docs` | `/docs`, while OpenAPI is on |
 
 See [OpenAPI Documents](/guide/openapi).
 
@@ -235,8 +241,9 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| Session | Starlette `SessionMiddleware`, a signed cookie | `session.set` / `get?`, in an encrypted cookie |
+| Session | Starlette `SessionMiddleware`, a signed cookie | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, in an encrypted cookie |
 | Set a cookie | `response.set_cookie(...)` | `cookies.set :name, value` |
+| Read a cookie | A `Cookie()` parameter, or `request.cookies` | `cookies.get?(:name)`, or `cookies.encrypted.get?(:name)` |
 | Signed token | itsdangerous, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own, for example Fernet | `Runcobo::MessageEncryptor` |
 
@@ -248,9 +255,10 @@ See [Cookies & Sessions](/guide/cookies).
 | --- | --- | --- |
 | Authentication | A security dependency such as `OAuth2PasswordBearer` | A `before` filter on a base action |
 | CORS | `app.add_middleware(CORSMiddleware, allow_origins=[...])` | `Runcobo::CORSHandler.new(origins: [...])` |
-| CSRF | Not built in | Check a token or `Origin` in a `before` filter |
+| CSRF | Not built in | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Your own middleware | Set them in a `before` filter |
 | Behind a proxy | Uvicorn `--proxy-headers --forwarded-allow-ips` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
+| Rate limiting | Not built in; the slowapi package | `rate_limit to: 10, within: 1.minute` on an action |
 
 See [Security](/guide/security).
 
@@ -264,6 +272,7 @@ See [Security](/guide/security).
 | Dependency injection | `Depends(...)` | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
 | Map an exception to a status | `@app.exception_handler(NotFoundError)` | `rescue_from` in a base action |
 | Unhandled error | `@app.exception_handler(Exception)` | `Runcobo::ErrorHandler`, optionally with a block |
+| Failing service | Not built in; a package such as pybreaker | `Runcobo::CircuitBreaker.new("payments").call { ... }` |
 | Static files | `app.mount("/static", StaticFiles(directory="static"))` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `--log-level` on the server, or `logging` | `Log.setup_from_env` + `LOG_LEVEL` |
 
@@ -290,6 +299,7 @@ See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
 | Container | A Python base image with dependencies | A small image with one binary |
 | Deploy scripts | Your own | `bin/cobo add deploy`, or `--docker` |
 | Migrate in production | `alembic upgrade head` | `bin/cobo db migrate production` |
+| Console or task in production | `python script.py` with production settings | `bin/cobo console production`, `bin/cobo task run NAME production` |
 
 See [Deployment](/guide/deployment).
 

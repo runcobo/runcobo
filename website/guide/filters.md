@@ -10,7 +10,7 @@ Filters are methods that run around an action's `call` block. Declare them by na
 class Pages::ShowPage < Blog::BaseAction
   get "/pages/:slug"
 
-  before check_rate_limit
+  before set_cache_headers
   after record_view
 
   call do
@@ -22,8 +22,8 @@ class Pages::ShowPage < Blog::BaseAction
     end
   end
 
-  private def check_rate_limit
-    # ...
+  private def set_cache_headers
+    response.headers["Cache-Control"] = "public, max-age=60"
   end
 
   private def record_view
@@ -57,7 +57,8 @@ For every matching request, Runcobo runs these steps in order:
 
 - a `before` filter [halts the request](#halting-a-request) — `call` doesn't run either;
 - `validate` fails — Runcobo responds with the errors (`422`, or `400`/`413`/`415` for an unreadable body) and the rest of `call` is skipped. Every `before` filter has already run by then;
-- `call` returns early with `return`.
+- `call` returns early with `return`;
+- an exception is raised — a [`rescue_from`](/guide/errors#known-exceptions-rescue-from) handler or the error handler responds instead.
 
 Uploaded temporary files are always cleaned up at the end, whatever happened.
 
@@ -88,6 +89,21 @@ end
 When a `before` filter returns `byebye`, the remaining filters, the `call` block and every `after` filter are skipped. When an `after` filter returns it, the remaining after filters are skipped.
 
 Any other return value — `nil`, `true`, a record — means "carry on".
+
+## Rate limits
+
+`rate_limit` is a `before` filter written for you. It runs in declaration order with the others and halts the request with a `429` when the client is over the limit:
+
+```crystal
+class Sessions::CreateSession < Blog::BaseAction
+  post "/sessions"
+  rate_limit to: 10, within: 1.minute
+
+  # ...
+end
+```
+
+See [Rate limiting](/guide/security#rate-limiting) for `by:`, `name:` and the response.
 
 ## Protecting a group of actions
 

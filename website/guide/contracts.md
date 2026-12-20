@@ -141,7 +141,7 @@ schema do
   required :title, String, filled: true, strip: true, min_size: 3, max_size: 80
   required :quantity, Int64, gteq: 1, lteq: 100
   optional :ratio, Float64, gt: 0.0, lt: 1.0
-  optional :tags, Array(String), max_size: 5
+  optional :tags, Array(String), max_size: 5, items: {filled: true, max_size: 30}
   optional :sort, String, allowed_values: ["newest", "oldest"]
 end
 ```
@@ -154,8 +154,13 @@ end
 | `allowed_values: [...]` | strings | `enum` |
 | `strip: true` | strings | — ignores surrounding whitespace *while checking*; the value itself is unchanged |
 | `allow_blank: true` | strings, arrays | — skips the constraints for `""` or `[]` |
+| `items: {...}` | arrays of scalars | the item's own codes, with its index in the path: `["tags", 2]` |
 
 Constraint errors carry their limit in `params`: `{"code": "gteq", "params": {"num": 1}}`, or for `allowed_values`, `{"code": "enum", "params": {"list": "newest, oldest"}}`.
+
+`items:` takes the same string and number options for each element, checked after the array's own constraints pass.
+
+Sizes, bounds and `allowed_values` can also be constants, such as `allowed_values: SORTS` with `SORTS = ["newest", "oldest"]`.
 
 Invalid declarations — an unknown option, `gt:` on a `String`, a negative size — are compile errors.
 
@@ -281,7 +286,7 @@ Every failure is answered with a JSON body listing all problems:
 
 | Field | Meaning |
 | --- | --- |
-| `source` | `request` for contract errors; `json`, `form` or `body` when the body itself can't be read or isn't a JSON object; `file` for [uploads](/guide/uploads) |
+| `source` | `request` for contract errors; `json`, `form` or `body` when the body itself can't be read or isn't a JSON object; `file` for [uploads](/guide/uploads); `cursor` for a [pagination cursor](/guide/pagination); `headers` for a cross-site [session](/guide/cookies#session) request |
 | `path` | Field names and array indexes to the offending value; `[]` means the input as a whole |
 | `code` | A stable, machine-readable code — translate it on the client |
 | `params` | Extra details, such as the expected type or a limit |
@@ -295,6 +300,8 @@ Every failure is answered with a JSON body listing all problems:
 | `400` | The body can't be parsed | `invalid_json`, `invalid_multipart` |
 | `413` | The body is too large | `body_too_large`, `too_many_files`, `too_many_fields` |
 | `415` | A body with an unsupported `Content-Type` | `unsupported_media_type` |
+| `422` | A pagination cursor that can't be read | `invalid_cursor` |
+| `403` | A cross-site non-`GET` request that uses `session` | `cross_site_request` |
 
 If the body can't be read (`400`, `413`, `415`) or isn't a JSON object (`expected_object`), that error is returned on its own; otherwise all contract errors are returned together.
 

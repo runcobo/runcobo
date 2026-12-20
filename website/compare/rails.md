@@ -29,6 +29,7 @@ See [Installation](/guide/installation).
 | Generate data-access code | — (Active Record reads the schema at runtime) | `bin/cobo generate` |
 | Open a console | `bin/rails console` | `bin/cobo console` |
 | Run a script with the app | `bin/rails runner FILE` | `bin/cobo runner FILE` |
+| Run a project task | `bin/rails NAME`, a Rake task | `bin/cobo task run NAME`, from `runcobo.yml` |
 
 See the [CLI reference](/cli/).
 
@@ -54,6 +55,7 @@ See [Project Structure](/guide/project-structure).
 | Raw body | `request.raw_post` | `raw_body` |
 | Get a service | Models and globals | `store` and other methods on the base action |
 | Request ID | `request.request_id`, also sent as `X-Request-Id` | `request.request_id`, also sent as `X-Request-Id` |
+| Full URL | `request.url` | `request.url`, with the scheme and host from trusted proxies |
 
 ```ruby
 # Rails
@@ -162,6 +164,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | --- | --- | --- |
 | Tool | Active Record migrations, in Ruby | dbmate, through `bin/cobo db` |
 | File | `db/migrate/20261204093547_create_comments.rb` | `db/migrations/20261204093547_create_comments.sql` |
+| New migration | `bin/rails generate migration CreateComments` | `bin/cobo db new create_comments` |
 | Rollback | `change` or `down`; `bin/rails db:rollback` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `bin/rails db:migrate:status` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |
@@ -174,7 +177,9 @@ See [Migrations](/cli/database).
 | --- | --- | --- |
 | JSON shape | Jbuilder view in `app/views` | A `.jbuilder` file beside the action |
 | Reuse a shape | `json.partial! "posts/post", post: post` | `json.partial! "posts/partials/post", post: post` |
-| HTML | ERB | Water (`.water`), compiled in |
+| HTML | ERB | ECR (`.ecr`) or Water (`.water`), compiled in |
+| HTML partial | `<%= render "posts/post", post: post %>` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
+| Escape HTML | ERB escapes `<%= %>` | Water escapes text; in ECR write `<%= h(post.title) %>` |
 | Layout | `app/views/layouts/application.html.erb` + `yield` | `layout "application"` and `yield_content` |
 | Missing template | Error at request time | Compile error |
 
@@ -217,6 +222,7 @@ See [Background Jobs](/guide/jobs).
 | Read page input | `params[:page]` | `optional :page, Int32` + `optional :per_page, Int32` |
 | Query | `Post.limit(n).offset(m)`, or the pagy gem | `store.list_posts(row_limit:, row_offset:)` |
 | Offset math | By hand, or a gem | `Runcobo::Pagination.new(input.page, input.per_page)` |
+| Cursor pages | pagy's keyset paginator, or by hand | `Runcobo::CursorPagination.new(input.cursor, input.per_page)`, then `cursor.get?(:id, Int64)` and `cursor.next(rows) { \|row\| {id: row.id} }` |
 | Total | `Post.count` | A `COUNT(*)` query |
 
 See [Pagination](/guide/pagination).
@@ -229,7 +235,7 @@ See [Pagination](/guide/pagination).
 | Generate | From request specs | `bin/cobo openapi`, no app or database needed |
 | Describe a field | In the spec's schema hash | `field :title, desc: "...", eg: "..."` in an `openapi` block |
 | Describe an endpoint | In the spec | `summary "..."` in the action's `openapi` block |
-| Swagger UI | A mounted engine | `/docs` under `bin/cobo dev` |
+| Swagger UI | A mounted engine | `/docs`, while OpenAPI is on |
 
 See [OpenAPI Documents](/guide/openapi).
 
@@ -237,8 +243,9 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| Session | `session[:user_id] = id`, an encrypted cookie | `session.set :user_id, id`, an encrypted cookie |
+| Session | `session[:user_id] = id`, an encrypted cookie | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, in an encrypted cookie |
 | Set a cookie | `cookies.encrypted[:name] = value` | `cookies.encrypted.set :name, value` |
+| Read a cookie | `cookies[:name]`, `cookies.encrypted[:name]` | `cookies.get?(:name)`, or `cookies.encrypted.get?(:name)` |
 | Signed token | `ActiveSupport::MessageVerifier` | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | `ActiveSupport::MessageEncryptor` | `Runcobo::MessageEncryptor` |
 
@@ -250,9 +257,10 @@ See [Cookies & Sessions](/guide/cookies).
 | --- | --- | --- |
 | Authentication | `bin/rails generate authentication`, or Devise | A `before` filter on a base action |
 | CORS | The rack-cors gem | `Runcobo::CORSHandler.new(origins: [...])` |
-| CSRF | On by default for HTML forms | Check a token or `Origin` in a `before` filter |
+| CSRF | On by default for HTML forms | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Set by default | Set them in a `before` filter |
 | Behind a proxy | `config.action_dispatch.trusted_proxies` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
+| Rate limiting | `rate_limit to: 10, within: 3.minutes` in a controller | `rate_limit to: 10, within: 1.minute` on an action |
 
 See [Security](/guide/security).
 
@@ -266,6 +274,7 @@ See [Security](/guide/security).
 | Dependency injection | Globals, `Current` attributes | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
 | Map an exception to a status | `rescue_from` in a controller | `rescue_from` in a base action |
 | Unhandled error | `public/500.html` | `Runcobo::ErrorHandler`, optionally with a block |
+| Failing service | A gem such as circuitbox or stoplight | `Runcobo::CircuitBreaker.new("payments").call { ... }` |
 | Static files | `public/` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `config.log_level` | `Log.setup_from_env` + `LOG_LEVEL` |
 
@@ -292,6 +301,7 @@ See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
 | Container | The generated `Dockerfile` | A small image with one binary |
 | Deploy scripts | Kamal, generated | `bin/cobo add deploy`, or `--docker` |
 | Migrate in production | `bin/rails db:prepare` on boot | `bin/cobo db migrate production` |
+| Console or task in production | `bin/rails console -e production` on a server | `bin/cobo console production`, `bin/cobo task run NAME production` |
 
 See [Deployment](/guide/deployment).
 

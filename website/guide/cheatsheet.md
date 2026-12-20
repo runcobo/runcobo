@@ -52,7 +52,7 @@ See [Installation](/guide/installation).
 | `bin/cobo db snapshot` | Write `db/schema.snapshot.sql`, for reading only |
 | `bin/cobo add deploy` | Write deploy scripts for your own server |
 
-See the [CLI reference](/cli/).
+Add `staging` or `production` to `db migrate`, `db rollback`, `db status`, `db seed`, `db console`, `console`, `runner FILE` and `task run NAME` to use `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`, as in `bin/cobo console production`. See the [CLI reference](/cli/).
 
 ## One endpoint, three files
 
@@ -84,11 +84,15 @@ end
 | --- | --- |
 | `validate(Contract)` | Typed input from path, query and body |
 | `validate(Contract, strict: true)` | Same, but unknown fields fail with `unexpected_key` |
-| `request`, `context` | `HTTP::Request`, `HTTP::Server::Context` |
+| `request`, `response`, `context` | `HTTP::Request`, `HTTP::Server::Response`, `HTTP::Server::Context` |
 | `request.headers["X"]?` | A header, or `nil` |
+| `request.url` | The full URL, query string included, with the scheme and host from trusted proxies |
+| `response.headers["X"] = value` | A response header, set before rendering |
 | `raw_body` | The body as a `String` |
 | `upload(name)` / `uploads(name)` | One uploaded file / all of them |
 | `request.request_id` | The request ID, also sent as `X-Request-Id` |
+| `session`, `cookies` | The [session and cookies](#cookies-and-signed-tokens) |
+| `h(value)` | The value escaped for HTML, for ECR |
 | `store` | Your typed queries, from the base action |
 
 See [Actions](/guide/actions).
@@ -259,7 +263,7 @@ json.title post.title
 ```
 
 - Templates see the local variables of `call`, and are compiled into the binary.
-- `.jbuilder` renders JSON; `.water` renders HTML.
+- `.jbuilder` renders JSON; `.ecr` and `.water` render HTML.
 - A missing template, partial or local is a compile error.
 
 ```crystal [src/actions/home/show_home.water]
@@ -271,13 +275,24 @@ ul {
 end
 ```
 
+```erb [src/actions/posts/list_posts.ecr]
+<% posts.each do |post| %>
+  <%= partial "posts/partials/post" %>
+<% end %>
+```
+
+```erb [src/actions/posts/partials/post.ecr]
+<article><h2><%= h(post.title) %></h2></article>
+```
+
 ```crystal
+render engine: :ecr                              # or Runcobo.views "src/actions", engine: :ecr
 layout "api"                                     # on a base action: src/actions/layouts/api.jbuilder
 layout nil                                       # none for this action and its subclasses
 render engine: :water, layout: "application"     # per call
 ```
 
-A layout calls `yield_content` where the page goes. See [Views](/guide/views).
+A layout calls `yield_content` where the page goes. An ECR partial is compiled in place, so it sees the template's variables and takes no locals; ECR prints values as they are, so wrap user input in `h(...)`. See [Views](/guide/views).
 
 ## I18n
 
@@ -334,7 +349,7 @@ require "slate"   # after the database driver
 ```
 
 ```crystal [src/jobs/notify_author_job.cr]
-class Posts::NotifyAuthorJob < Slate::Job
+class Posts::NotifyAuthorJob < Blog::Job   # from bin/cobo add queue: gives the job `store`
   queue :mail                 # default: default
   priority 0                  # lower runs first
   retry 5                     # default 3, backoff from 15 s doubling to 1 h
@@ -374,7 +389,8 @@ end
 | Recurring | `setup.recurring "digest", Digests::SendJob, cron: "0 8 * * *", timezone: "Asia/Shanghai"` (or `every: 10.minutes`) in the `Slate.run` block |
 | Unique | `unique` (all arguments) or `unique key: ->(user_id : Int64) { "user:#{user_id}" }`; a duplicate returns the waiting job |
 | Batches | `Slate::Batch.create(store, on_success: X.prepare(...), on_complete:, on_death:)` with a block that enqueues the jobs |
-| Inside `perform` | `attempt`, `job_id`, `queue_name`, `enqueued_at` |
+| Inside `perform` | `store`, `attempt`, `job_id`, `queue_name`, `enqueued_at` |
+| Request context | A job's log lines carry the `request_id` of the request that enqueued it, and the files `bin/cobo add queue` writes run it in that request's `I18n.locale` |
 | Queue order | A list is strict, `:*` means every other queue; a hash like `{critical: 6, default: 1}` is weighted |
 | Dependencies | A `Slate::Worker` with `build_job`, `around_perform`, `on_failed`, `on_shutdown` |
 | Overrides | `SLATE_CONCURRENCY`, `SLATE_QUEUES`, `SLATE_POLL_INTERVAL` |
@@ -422,7 +438,7 @@ openapi do                          # in a template: declare the types
 end
 ```
 
-`bin/cobo openapi` writes the document; Swagger UI is at `/docs` under `bin/cobo dev`. See [OpenAPI Documents](/guide/openapi).
+`bin/cobo openapi` writes the document; Swagger UI is at `/docs` while OpenAPI is on. See [OpenAPI Documents](/guide/openapi).
 
 ## Cookies and signed tokens
 
@@ -455,7 +471,7 @@ Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")   # the value,
 | CSRF (Cross-Site Request Forgery) | Automatic for `session` on non-GET requests (`Sec-Fetch-Site`, then `Origin`); otherwise check `Origin` in a `before` filter |
 | Behind a proxy | `Runcobo.start(proxy_config: Runcobo::ProxyConfig.new(trusted_proxies: ["10.0.0.0/8"]))`, then `request.remote_ip` |
 | Headers | Set `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` in a `before` filter |
-| HTML | Text in Water is escaped; escape attribute values yourself with `HTML.escape` |
+| HTML | Text in Water is escaped; escape Water attribute values with `HTML.escape`, and ECR values with `h(...)` |
 | SQL | Parameters only, through `sqlc.arg` |
 | Secrets | `Crypto::Subtle.constant_time_compare` to compare them |
 

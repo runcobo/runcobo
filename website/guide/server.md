@@ -56,8 +56,8 @@ Runcobo is built on Crystal's `HTTP::Server`. Each request passes through a chai
 <Flow>
   <FlowStep title="Log" code="LogHandler" note="Request IDs and access logs. Omitted if SKIP_LOG=true." />
   <FlowStep title="Catch errors" code="ErrorHandler" note="Unhandled exceptions become 500 responses." />
-  <FlowStep title="Route" code="RouteHandler" note="Finds and runs the matching action." />
-  <FlowStep title="Not found" code="RouteNotFoundHandler" note="404 for everything else." />
+  <FlowStep title="Route" code="RouteHandler" note="Finds and runs the matching action; serves Swagger UI at /docs while OpenAPI is on." />
+  <FlowStep title="Not found" code="RouteNotFoundHandler" note="404 for everything else; the welcome page at / until the app has routes." />
 </Flow>
 
 Pass your own list to change it. Order matters — a handler only sees requests the handlers before it pass on. This list is for a project without a database; with one, your own route handler takes the store, as in the `main.cr` that [`cobo init`](/cli/#cobo-init) writes (see [below](#dependency-injection)):
