@@ -145,4 +145,15 @@ describe "migration preparation" do
     database.prepare("test")
     database.steps.should eq(%w(ensure migrate))
   end
+
+  it "writes a new migration named with the current UTC time, once" do
+    Runcobo::Tasks.temporary_directory("db-new-") do |root|
+      database = Runcobo::Tasks::Database.new(TaskSpec.settings(root))
+      path = database.new_migration("create_posts", Time.local(2026, 12, 20, 21, 16, 5, location: Time::Location.fixed(8 * 3600)))
+      path.should eq(root / "db/migrations/20261220131605_create_posts.sql")
+      File.read(path).should eq("-- migrate:up\n\n\n-- migrate:down\n\n")
+      expect_raises(ArgumentError, "db/migrations/20261220131605_create_posts.sql already exists") { database.new_migration("create_posts") }
+      expect_raises(ArgumentError, "Migration names are lowercase letters") { database.new_migration("Create Posts") }
+    end
+  end
 end

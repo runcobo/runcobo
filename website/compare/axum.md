@@ -163,7 +163,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | Task | Axum | Runcobo |
 | --- | --- | --- |
 | Tool | `sqlx migrate`, or refinery | dbmate, through `bin/cobo db` |
-| File | `migrations/<version>_create_comments.up.sql` and `.down.sql` | `db/migrations/20261204000002_create_comments.sql` |
+| File | `migrations/<version>_create_comments.up.sql` and `.down.sql` | `db/migrations/20261204093547_create_comments.sql` |
 | Rollback | `sqlx migrate revert` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `sqlx migrate info` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |

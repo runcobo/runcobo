@@ -251,6 +251,21 @@ module Runcobo::Tasks
       Migrations.new(self).run(migration_database_url(kind, "rollback"), "rollback", options)
     end
 
+    # Writes an empty migration named with the current UTC time, as dbmate new does.
+    def new_migration(name : String, now : Time = Time.utc) : Path
+      unless name.matches?(/\A[a-z][a-z0-9_]*\z/)
+        raise ArgumentError.new("Migration names are lowercase letters, digits and _, such as create_posts: #{name}")
+      end
+      directory = settings.root / settings.migration_directory
+      if Dir.exists?(directory) && (existing = Dir.children(directory).find(&.ends_with?("_#{name}.sql")))
+        raise ArgumentError.new("#{settings.migration_directory}/#{existing} already exists")
+      end
+      Dir.mkdir_p(directory)
+      path = directory / "#{now.to_utc.to_s("%Y%m%d%H%M%S")}_#{name}.sql"
+      File.write(path, "-- migrate:up\n\n\n-- migrate:down\n\n")
+      path
+    end
+
     def seed(kind : String)
       environment = connection_environment
       environment["DATABASE_URL"] = database_url(kind)

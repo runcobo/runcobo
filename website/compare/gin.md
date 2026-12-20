@@ -166,7 +166,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | Task | Gin | Runcobo |
 | --- | --- | --- |
 | Tool | goose, golang-migrate or dbmate | dbmate, through `bin/cobo db` |
-| File | Depends on the tool | `db/migrations/20261204000002_create_comments.sql` |
+| File | Depends on the tool | `db/migrations/20261204093547_create_comments.sql` |
 | Rollback | The tool's down migration | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | The tool's status command | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |

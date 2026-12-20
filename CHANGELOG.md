@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `cobo db new NAME` writes `db/migrations/<UTC time>_NAME.sql` with empty
+  `migrate:up` and `migrate:down` sections.
+
+### Changed
+
+- `cobo add queue` stamps the migrations it copies with UTC time, like
+  `cobo db new` and dbmate. The docs and the blog example use realistic
+  migration times instead of `…000001`-style names.
+
 ## 3.5.0 - 2026-12-20
 
 ### Added

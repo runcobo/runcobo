@@ -161,7 +161,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | Task | Rails | Runcobo |
 | --- | --- | --- |
 | Tool | Active Record migrations, in Ruby | dbmate, through `bin/cobo db` |
-| File | `db/migrate/20261204000002_create_comments.rb` | `db/migrations/20261204000002_create_comments.sql` |
+| File | `db/migrate/20261204093547_create_comments.rb` | `db/migrations/20261204093547_create_comments.sql` |
 | Rollback | `change` or `down`; `bin/rails db:rollback` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `bin/rails db:migrate:status` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |

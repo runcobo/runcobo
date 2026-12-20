@@ -23,7 +23,7 @@ bin/cobo add queue
 bin/cobo db migrate
 ```
 
-`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, writes `src/worker.cr`, `src/jobs/job.cr` and `src/jobs/dashboard.cr`, and mounts the [dashboard](#dashboard) in `src/main.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
+`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current UTC time, writes `src/worker.cr`, `src/jobs/job.cr` and `src/jobs/dashboard.cr`, and mounts the [dashboard](#dashboard) in `src/main.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
 
 Then load the shard and the jobs in `src/app.cr`, after the generated queries:
 

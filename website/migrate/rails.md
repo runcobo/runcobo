@@ -94,7 +94,7 @@ There are no associations: `post.comments` becomes its own query, and `Post.incl
 
 ## Migrations are SQL
 
-```sql [db/migrations/20261204000001_create_posts.sql]
+```sql [db/migrations/20261204093012_create_posts.sql]
 -- migrate:up
 CREATE TABLE posts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

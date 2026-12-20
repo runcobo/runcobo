@@ -36,6 +36,7 @@ See [Installation](/guide/installation).
 | `bin/cobo routes` | Print the route table |
 | `bin/cobo generate` | Turn `db/queries/*.sql` into typed methods |
 | `bin/cobo db prepare` / `prepare test` | Create the database if missing, then migrate |
+| `bin/cobo db new create_posts` | Write a new migration named with the UTC time |
 | `bin/cobo db migrate` | Apply pending migrations |
 | `bin/cobo db status` | Applied, pending and missing migrations |
 | `bin/cobo db rollback` | Undo the latest migration (not in production) |
@@ -228,7 +229,7 @@ See [Database Access](/guide/database) and [Query Recipes](/guide/query-recipes)
 
 ## Migrations
 
-```sql [db/migrations/20261204000002_create_comments.sql]
+```sql [db/migrations/20261204093547_create_comments.sql]
 -- migrate:up
 CREATE TABLE comments (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -240,7 +241,7 @@ CREATE TABLE comments (
 DROP TABLE comments;
 ```
 
-Name files `YYYYMMDDHHMMSS_description.sql`, and never change one that's been applied. See [Migrations](/cli/database).
+Create one with `bin/cobo db new description`, which names it `YYYYMMDDHHMMSS_description.sql` with the current UTC time, and never change one that's been applied. See [Migrations](/cli/database).
 
 ## Templates
 

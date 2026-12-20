@@ -19,7 +19,7 @@ describe Runcobo::Tasks::QueueSetup do
         config = queue_project(root, {{engine}})
         shard_migrations(root, {{engine}}, %w(2_add_b.sql 1_create_a.sql 10_add_c.sql))
         output = IO::Memory.new
-        Runcobo::Tasks::QueueSetup.new(config, output, Time.local(2026, 12, 18, 9, 30, 5)).run
+        Runcobo::Tasks::QueueSetup.new(config, output, Time.utc(2026, 12, 18, 9, 30, 5)).run
         File.read(root / "db/migrations/20261218093005_create_a.sql").should eq("-- 1_create_a.sql\n")
         File.read(root / "db/migrations/20261218093006_add_b.sql").should eq("-- 2_add_b.sql\n")
         File.read(root / "db/migrations/20261218093007_add_c.sql").should eq("-- 10_add_c.sql\n")
@@ -40,7 +40,7 @@ describe Runcobo::Tasks::QueueSetup do
         output.to_s.should contain("Shop::JobsDashboard.handler(store) to the handlers")
 
         output = IO::Memory.new
-        Runcobo::Tasks::QueueSetup.new(config, output, Time.local(2026, 12, 19)).run
+        Runcobo::Tasks::QueueSetup.new(config, output, Time.utc(2026, 12, 19)).run
         output.to_s.should contain("  skip    db/migrations/20261218093005_create_a.sql (exists)")
         output.to_s.should contain("  skip    src/worker.cr (exists)")
         output.to_s.should contain("  skip    src/jobs/job.cr (exists)")
@@ -102,7 +102,7 @@ describe Runcobo::Tasks::QueueSetup do
       Dir.mkdir_p(root / "db/migrations")
       File.write(root / "db/migrations/20261218093005_create_a.sql", "-- released\n")
       shard_migrations(root, "mysql", %w(1_create_a.sql 2_add_b.sql))
-      Runcobo::Tasks::QueueSetup.new(config, IO::Memory.new, Time.local(2026, 12, 19, 10, 0, 0)).run
+      Runcobo::Tasks::QueueSetup.new(config, IO::Memory.new, Time.utc(2026, 12, 19, 10, 0, 0)).run
       File.read(root / "db/migrations/20261218093005_create_a.sql").should eq("-- released\n")
       File.read(root / "db/migrations/20261219100000_add_b.sql").should eq("-- 2_add_b.sql\n")
     end
