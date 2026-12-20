@@ -46,7 +46,7 @@ module Runcobo::Tasks
           exit
         end
       end
-      log "Watching src/ for changes"
+      log "Watching src/ and config/locales/ for changes"
       restart
       loop do
         running = @running

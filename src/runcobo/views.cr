@@ -1,16 +1,18 @@
 require "jbuilder"
 require "water"
+require "ecr"
+require "html"
 
 module Runcobo
-  # Templates live beside their actions in src/actions, rendered with Jbuilder and
-  # with layouts in src/actions/layouts. Call `Runcobo.views` only to change that;
+  # Templates live beside their actions in src/actions, rendered with Jbuilder (JSON),
+  # Water or ECR (HTML), with layouts in src/actions/layouts. Call `Runcobo.views` only to change that;
   # paths are relative to the project root.
   macro views(root, *, engine = :jbuilder, layout_dir = nil)
     {% unless root.is_a?(StringLiteral) && (layout_dir == nil || layout_dir.is_a?(StringLiteral)) %}
       {% root.raise "View directories must be string literals" %}
     {% end %}
-    {% unless [:jbuilder, :water].includes?(engine) %}
-      {% engine.raise "View engine must be :jbuilder or :water" %}
+    {% unless [:jbuilder, :water, :ecr].includes?(engine) %}
+      {% engine.raise "View engine must be :jbuilder, :water or :ecr" %}
     {% end %}
     {% if ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") %}
       {% root.raise "Runcobo.views may only be configured once" %}
@@ -52,8 +54,8 @@ module Runcobo
                  context = nil, status_code = 200)
       {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/actions/", engine: :jbuilder, layout_dir: "src/actions/layouts/"} %}
       {% selected_engine = engine || options[:engine] %}
-      {% unless [:jbuilder, :water].includes?(selected_engine) %}
-        {% selected_engine.raise "View engine must be :jbuilder or :water" %}
+      {% unless [:jbuilder, :water, :ecr].includes?(selected_engine) %}
+        {% selected_engine.raise "View engine must be :jbuilder, :water or :ecr" %}
       {% end %}
       {% unless template == nil || template.is_a?(StringLiteral) || template.is_a?(SymbolLiteral) %}
         {% template.raise "Template names must be string or symbol literals" %}
@@ -100,6 +102,14 @@ module Runcobo
         %body = String.build do |%output|
           {% if selected_engine == :jbuilder %}
             ::Jbuilder.embed {{filename}}, %output, {{layout_file}}
+          {% elsif selected_engine == :ecr %}
+            {% if layout_file %}
+              # The layout prints the page with <%= yield_content %>.
+              yield_content = String.build { |%page| ::ECR.embed {{filename}}, %page }
+              ::ECR.embed {{layout_file}}, %output
+            {% else %}
+              ::ECR.embed {{filename}}, %output
+            {% end %}
           {% else %}
             {% if layout_file %}
               ::Water.embed {{filename}}, %output, {{layout_file}}

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `render engine: :ecr` renders Crystal's ECR templates (`.ecr`) as HTML,
+  with layouts that print the page with `<%= yield_content %>`. Actions get
+  `h(value)` to escape HTML, since ECR prints values as they are.
+
+### Fixed
+
+- `cobo dev` rebuilds when `.ecr` templates or translation files under
+  `config/locales/` change; translations are compiled in, so editing them used
+  to need a manual restart.
+
 ## 3.5.0 - 2026-12-20
 
 ### Added
