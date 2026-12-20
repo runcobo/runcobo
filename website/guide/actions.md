@@ -58,7 +58,7 @@ A block containing only comments doesn't compile. Put at least one expression in
 | `request.route_params` | Raw, percent-decoded path parameters as `Hash(String, String)` |
 | `raw_body` | The request body as a `String`, read on first use (`nil` for multipart bodies — see [Uploads](/guide/uploads#reading-the-raw-body)) |
 | `upload(name)`, `uploads(name)` | Uploaded files (see [Uploads](/guide/uploads)) |
-| `request.remote_ip`, `request.base_url`, ... | Client and host information (see [Proxies](/guide/proxies)) |
+| `request.remote_ip`, `request.base_url`, `request.url`, ... | Client and host information (see [Proxies](/guide/proxies)) |
 | `request.request_id` | The request ID, also sent as `X-Request-Id` |
 
 Your base action adds its own methods. The blog's defines `store`, its typed database queries (see [Dependencies](#dependencies)).

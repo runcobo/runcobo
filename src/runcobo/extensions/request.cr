@@ -14,6 +14,14 @@ module HTTP
 
     delegate scheme, protocol, host, port, base_url, remote_ip, ssl?, to: request_info
 
+    # The full address the client asked for, query string included, with the
+    # scheme, host and port the client used (through trusted proxies):
+    # `"https://api.example.com/posts?page=2"`. `uri` from the standard library
+    # has only what reached this server, often an internal host behind a proxy.
+    def url : String
+      "#{base_url}#{resource}"
+    end
+
     # The locale in `available` that best matches the request's
     # `Accept-Language` header, or `default` when none does (or the header is
     # missing). The result is spelled as it is in `available`.

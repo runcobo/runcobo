@@ -2,8 +2,8 @@ require "./spec_helper"
 require "file_utils"
 
 private def metadata_request(headers = HTTP::Headers{"Host" => "app.test"}, *, peer : String? = "127.0.0.1",
-                             local : Socket::IPAddress? = nil, config = Runcobo::ProxyConfig.new)
-  request = HTTP::Request.new("GET", "/", headers)
+                             local : Socket::IPAddress? = nil, config = Runcobo::ProxyConfig.new, path = "/")
+  request = HTTP::Request.new("GET", path, headers)
   context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new),
     remote_address: peer.try { |value| Socket::IPAddress.new(value, 1234) }, local_address: local)
   Runcobo::RequestInfoHandler.new(config).call(context)
@@ -77,6 +77,13 @@ describe "effective request metadata" do
     request.host.should eq("public.test")
     request.port.should eq(9443)
     request.ssl?.should be_true
+  end
+
+  it "builds the full url from the client-facing base url, path and query" do
+    metadata_request(HTTP::Headers{"Host" => "app.test:8080"}, path: "/posts?page=2").url.should eq("http://app.test:8080/posts?page=2")
+    config = Runcobo::ProxyConfig.new(trusted_proxies: ["127.0.0.1"])
+    headers = HTTP::Headers{"Host" => "internal.test:3000", "X-Forwarded-Proto" => "https", "X-Forwarded-Host" => "api.example.com"}
+    metadata_request(headers, config: config, path: "/posts").url.should eq("https://api.example.com/posts")
   end
 
   it "normalizes default ports and brackets literal hosts" do

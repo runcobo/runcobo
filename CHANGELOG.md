@@ -4,6 +4,8 @@
 
 ### Added
 
+- `request.url` is the full address the client asked for, query string
+  included, with the scheme and host from trusted proxies.
 - Actions have `response`, like `request`: `response.headers["ETag"] = etag`
   instead of `context.response.headers[...]`.
 - `Runcobo::CursorPagination` pages by cursor (keyset) instead of `OFFSET`,
