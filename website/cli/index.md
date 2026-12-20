@@ -157,13 +157,13 @@ Runs the application and restarts it whenever you change it:
 4. Watches for changes and rebuilds.
 
 <Flow>
-  <FlowStep title="Save a file" code="src/**/*.cr" note="Also .jbuilder, .water and shard.lock." />
+  <FlowStep title="Save a file" code="src/**/*.cr" note="Also .jbuilder, .water, .ecr, config/locales and shard.lock." />
   <FlowStep title="Build" code="crystal build src/main.cr" note="The old server keeps running meanwhile." />
   <FlowStep title="Swap" note="Stop the old server gracefully, start the new one." />
 </Flow>
 
 - **A change that doesn't compile** prints the error and leaves the previous server running. Fix it and save again.
-- **What's watched:** `.cr`, `.jbuilder` and `.water` files under `src/`, and `shard.lock`. Files in `public/` are read from disk, so changes there need no restart. After changing `db/queries/`, run [`cobo generate`](/cli/codegen); the generated code is in `src/`, so the server restarts.
+- **What's watched:** `.cr`, `.jbuilder`, `.water` and `.ecr` files under `src/`, translation files under `config/locales/`, and `shard.lock`. Files in `public/` are read from disk, so changes there need no restart. After changing `db/queries/`, run [`cobo generate`](/cli/codegen); the generated code is in `src/`, so the server restarts.
 - **Not applied automatically:** new migrations (run `bin/cobo db migrate`) and changes to `runcobo.yml` or `sqlc.yaml` (`cobo dev` tells you to restart it).
 - **If the server exits on its own,** `cobo dev` waits for the next change.
 - **Ctrl-C** stops the server gracefully, then `cobo dev`.

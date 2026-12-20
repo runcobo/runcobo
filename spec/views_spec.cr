@@ -98,6 +98,22 @@ class ViewNotes::WaterChoice < ViewFixture
   end
 end
 
+class ViewNotes::EcrChoice < ViewFixture
+  get "/views/ecr"
+  call do
+    message = "<b>ecr</b>"
+    render :show, engine: :ecr, layout: nil
+  end
+end
+
+class ViewNotes::EcrLayout < ViewFixture
+  get "/views/ecr_layout"
+  call do
+    message = "ecr"
+    render :show, engine: :ecr, layout: "application"
+  end
+end
+
 class ViewNotes::Nested < ViewFixture
   get "/views/nested"
   call do
@@ -190,5 +206,15 @@ describe "native rendering conventions" do
     response = client.get("/views/water")
     response.content_type.should eq("text/html")
     response.body.should eq("<span>water</span>")
+  end
+
+  it "renders ECR as HTML, escaping with h" do
+    response = client.get("/views/ecr")
+    response.content_type.should eq("text/html")
+    response.body.should eq("<p>&lt;b&gt;ecr&lt;/b&gt;</p>")
+  end
+
+  it "prints an ECR page in its layout's yield_content" do
+    client.get("/views/ecr_layout").body.should eq("<main><p>ecr</p></main>")
   end
 end

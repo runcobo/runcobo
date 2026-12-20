@@ -23,6 +23,17 @@ describe Runcobo::Tasks::Watcher do
     end
   end
 
+  it "reports ECR templates and translation files" do
+    Runcobo::Tasks.temporary_directory("watcher-spec-") do |root|
+      Dir.mkdir_p(root / "src/actions/home")
+      Dir.mkdir_p(root / "config/locales")
+      watcher = Runcobo::Tasks::Watcher.new(root)
+      File.write(root / "src/actions/home/show_home.ecr", "")
+      File.write(root / "config/locales/app.en.yml", "")
+      watcher.changes.should eq(%w(config/locales/app.en.yml src/actions/home/show_home.ecr))
+    end
+  end
+
   it "watches configuration files separately" do
     Runcobo::Tasks.temporary_directory("watcher-spec-") do |root|
       watcher = Runcobo::Tasks::Watcher.new(root, Runcobo::Tasks::Watcher::CONFIGS)

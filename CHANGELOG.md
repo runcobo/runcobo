@@ -4,6 +4,9 @@
 
 ### Added
 
+- `render engine: :ecr` renders Crystal's ECR templates (`.ecr`) as HTML,
+  with layouts that print the page with `<%= yield_content %>`. Actions get
+  `h(value)` to escape HTML, since ECR prints values as they are.
 - `cobo db new NAME` writes `db/migrations/<UTC time>_NAME.sql` with empty
   `migrate:up` and `migrate:down` sections.
 
@@ -12,6 +15,12 @@
 - `cobo add queue` stamps the migrations it copies with UTC time, like
   `cobo db new` and dbmate. The docs and the blog example use realistic
   migration times instead of `…000001`-style names.
+
+### Fixed
+
+- `cobo dev` rebuilds when `.ecr` templates or translation files under
+  `config/locales/` change; translations are compiled in, so editing them used
+  to need a manual restart.
 
 ## 3.5.0 - 2026-12-20
 
