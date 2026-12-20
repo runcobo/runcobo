@@ -15,6 +15,9 @@ Inside an action, `request` exposes the effective connection details:
 | `request.port` | `443` | Port |
 | `request.protocol` | `"https://"` | Scheme with `://` |
 | `request.base_url` | `"https://api.example.com"` | Scheme, host and port — handy for building absolute URLs |
+| `request.url` | `"https://api.example.com/posts?page=2"` | The full address the client asked for: `base_url`, path and query string |
+
+Use `request.url`, not the standard library's `request.uri` or `request.host_with_port`, for an address the client can open, such as a callback or canonical link: those two describe only what reached this server, which behind a proxy is often an internal host.
 
 `remote_ip` is `nil` when the connection has no peer address — over a Unix socket, or for a request built in a spec with [`dispatch`](/guide/testing#setup). Handle that case, for example with `request.remote_ip || "unknown"` as a rate-limit key.
 
