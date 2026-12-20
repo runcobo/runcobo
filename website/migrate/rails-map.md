@@ -50,7 +50,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `request.request_id`, `request.remote_ip` | Request IDs in logs; `request.remote_ip` with [trusted proxies](/guide/proxies) | Built in |
 | `force_ssl` | TLS at the proxy, or the server's [TLS options](/guide/server#tls) | Built in |
 | `rack-cors` | [`Runcobo::CORSHandler`](/guide/security#cors) | Built in |
-| `rack-attack` | Rate limits at the proxy, or a `before` filter ([rate limiting](/guide/security#rate-limiting)) | Yours |
+| `rack-attack`, `rate_limit` | `rate_limit to:, within:, by:` on an action ([rate limiting](/guide/security#rate-limiting)), or limits at the proxy | Built in |
 | `public/` files | [`Runcobo::StaticFiles`](/guide/static-files) | Built in |
 
 ## Controllers (Action Controller)

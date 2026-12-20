@@ -7,6 +7,11 @@
 - `render engine: :ecr` renders Crystal's ECR templates (`.ecr`) as HTML,
   with layouts that print the page with `<%= yield_content %>`. Actions get
   `h(value)` to escape HTML, since ECR prints values as they are.
+- `rate_limit to: 10, within: 1.minute` limits how often a client may call an
+  action, by `request.remote_ip` or a `by:` expression, with `name:` for more
+  than one limit. A request over it gets `rate_limited`, a `429` with
+  `Retry-After` that actions can override. Counts are kept in memory per
+  process. See Security.
 - `cobo task run NAME`, `cobo runner FILE`, `cobo console`, `cobo db seed` and
   `cobo db console` take `staging` or `production` to run against that database
   through `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`, from a machine
