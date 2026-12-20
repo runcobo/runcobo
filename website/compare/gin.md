@@ -242,8 +242,8 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| Session | gin-contrib/sessions with a cookie store | `Runcobo::EncryptedCookie`, no server store |
-| Set a cookie | `c.SetCookie(...)` | `SESSION_COOKIE.write(context, value)` |
+| Session | gin-contrib/sessions with a cookie store | `session.set` / `get?`, in an encrypted cookie |
+| Set a cookie | `c.SetCookie(...)` | `cookies.set :name, value` |
 | Signed token | Your own HMAC, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own | `Runcobo::MessageEncryptor` |
 

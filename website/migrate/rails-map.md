@@ -70,8 +70,10 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `send_file` / `send_data` | `render_file(path, content_type:)` / `render_body(body, content_type:)` | Built in |
 | `ActionController::Live`, SSE | `stream do \|events\| … end` ([Real-time](/guide/realtime)) | Built in |
 | `cookies` | `context.request.cookies`, `context.response.cookies` | Stdlib |
-| `cookies.encrypted`, `cookies.signed` | [`Runcobo::EncryptedCookie`](/guide/cookies#encrypted-cookies), declared once per cookie | Built in |
-| `session`, `flash` | No session object; an [`EncryptedCookie`](/guide/cookies#encrypted-cookies) read in a `before` filter | Built in |
+| `cookies[:theme] = "dark"`, `cookies[:theme]` | `cookies.set :theme, "dark"`, `cookies.get?(:theme)` ([Cookies](/guide/cookies#cookies)) | Built in |
+| `cookies.encrypted`, `cookies.signed` | `cookies.encrypted.set` / `get?`; no signed cookies | Built in |
+| `session[:user_id] = id`, `reset_session` | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, `session.clear` ([Session](/guide/cookies#session)); no `flash` | Built in |
+| `protect_from_forgery` | Automatic when an action uses `session` on a non-GET request | Built in |
 | `protect_from_forgery` | Not needed for header auth; for cookie forms, [check a token or Origin](/guide/security#csrf-and-cookies) | Yours |
 | `authenticate_with_http_token` | Read `Authorization` in a `before` filter on an abstract base action, like the blog's `Blog::AdminAction` ([Security](/guide/security#authenticate-before-reading-the-body)) | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
@@ -165,7 +167,7 @@ Gems that aren't covered in the sections above:
 | `faraday`, `httparty` | `HTTP::Client` | Stdlib |
 | `oj`, `json` | `JSON` | Stdlib |
 | `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
-| `devise` | Your own sign-in action, and a `before` filter that checks a token or an [encrypted cookie](/guide/cookies#encrypted-cookies) | Yours |
+| `devise` | Your own sign-in action, and a `before` filter that checks a token or the [session](/guide/cookies#session) | Yours |
 | `pundit`, `cancancan` | `before` filters, or checks in `call` | Yours |
 | `sidekiq`, `good_job` | [Slate](/guide/jobs), with no Redis; [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) if you already run Redis | Shard |
 | `redis` | [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |

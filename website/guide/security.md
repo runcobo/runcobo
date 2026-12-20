@@ -97,13 +97,14 @@ JSON from [Jbuilder](/guide/views#jbuilder) or `render_json` is always properly 
 
 ## CSRF and cookies
 
-Runcobo has no built-in sessions, so there's nothing to forge by default. An API authenticated with a header (`Authorization: Bearer ...`) isn't exposed to cross-site request forgery, because browsers don't attach that header automatically.
+An API authenticated with a header (`Authorization: Bearer ...`) isn't exposed to cross-site request forgery, because browsers don't attach that header automatically.
 
-If you authenticate HTML forms with a cookie, protect state-changing requests yourself:
+If you sign users in with [`session`](/guide/cookies#session), forms are protected for you:
 
-- keep the session in a [`Runcobo::EncryptedCookie`](/guide/cookies#encrypted-cookies), which sets `HttpOnly`, `Secure` and `SameSite=Lax` for you,
-- accept changes only through `POST`, `PATCH`, `PUT` and `DELETE`, never `GET`,
-- and check a CSRF token, or the `Origin` header, in a `before` filter.
+- the session cookie is `HttpOnly`, `Secure` over HTTPS and `SameSite=Lax`,
+- and on a request other than `GET`, `HEAD` or `OPTIONS`, the first use of `session` checks `Sec-Fetch-Site` (or `Origin` from older browsers) and answers a cross-site request with a `403`.
+
+Accept changes only through `POST`, `PATCH`, `PUT` and `DELETE`, never `GET`: `GET` requests aren't checked. If you keep a sign-in in a cookie of your own instead, check `Origin` in a `before` filter yourself.
 
 To hand any other value to a client and trust it when it comes back — a password-reset link, a signed URL — sign or encrypt it with [`MessageVerifier` or `MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages), so a client can't forge or change it. See [Cookies & Signed Messages](/guide/cookies) for both.
 
@@ -190,6 +191,6 @@ Counts are kept in memory in fixed windows, per process: with several processes 
 - [ ] Authentication is a `before` filter on a base class, and fails closed.
 - [ ] Records are scoped to the user who may access them.
 - [ ] Untrusted values never go into Water attributes or `text` unescaped.
-- [ ] Cookie-authenticated forms check a CSRF token or `Origin`.
+- [ ] Cookie-authenticated forms use `session`, or check `Origin` themselves.
 - [ ] Only real proxies are trusted; production is HTTPS only.
 - [ ] Secrets come from the environment and never reach the log.

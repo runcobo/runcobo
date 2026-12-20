@@ -7,6 +7,7 @@ require "./actions/filters"
 require "./actions/live"
 require "./actions/rescuable"
 require "./actions/rate_limit"
+require "./cookies"
 
 module Runcobo
   abstract class Action
@@ -40,6 +41,20 @@ module Runcobo
 
     def initialize(@context : HTTP::Server::Context)
       @request = @context.request
+    end
+
+    @session : Session? = nil
+    @cookies : Cookies? = nil
+
+    # The visitor's session; see `Runcobo::Session`. Nothing is read until the
+    # first call, so actions that don't use it pay nothing.
+    def session : Session
+      @session ||= Session.new(@context)
+    end
+
+    # The request's cookies; see `Runcobo::Cookies`.
+    def cookies : Cookies
+      @cookies ||= Cookies.new(@context)
     end
 
     # Escapes a value for HTML. ECR's `<%= %>` prints values as they are, so write

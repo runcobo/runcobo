@@ -234,8 +234,8 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| Session | `HttpSession`, or Spring Session | `Runcobo::EncryptedCookie`, no server store |
-| Set a cookie | `ResponseCookie` | `SESSION_COOKIE.write(context, value)` |
+| Session | `HttpSession`, or Spring Session | `session.set` / `get?`, in an encrypted cookie |
+| Set a cookie | `ResponseCookie` | `cookies.set :name, value` |
 | Signed token | Your own HMAC, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own | `Runcobo::MessageEncryptor` |
 

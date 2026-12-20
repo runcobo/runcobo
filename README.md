@@ -29,6 +29,7 @@ template beside it in the same folder.
 - **SQL-first ORM** — [crsql](https://github.com/shootingfly/sqlc-gen-crystal) generates typed query methods from the SQL you write, for PostgreSQL, MySQL and SQLite.
 - **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and staging/production migration commands.
 - **Production server** — request IDs, structured logging, error handling with `rescue_from`, uploads, static files, trusted proxies, TLS and graceful shutdown.
+- **Sessions and cookies** — `session.set :user_id, user.id` and `session.get?(:user_id, Int64)` in an encrypted cookie, read only by actions that use it, with cross-site form submissions refused.
 - **Real-time** — server-sent events and WebSockets, with filters and validation before the connection opens.
 - **Background jobs** — [Slate](https://github.com/runcobo/slate) keeps the queue in your own database, so a job enqueued in a transaction is stored only if it commits; `cobo add queue` sets up the worker and a dashboard at `/jobs`.
 - **Translations** — `I18n.t` with plurals, date and number formats, and each request's language from `Accept-Language`; keys are checked at compile time.

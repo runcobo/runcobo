@@ -123,10 +123,12 @@ Use `context.response` for anything the render methods don't cover. Set headers 
 ```crystal
 call do
   context.response.headers["Cache-Control"] = "private, max-age=60"
-  context.response.cookies << HTTP::Cookie.new("theme", "dark", http_only: true)
+  cookies.set :theme, "dark"
   render_json({ok: true})
 end
 ```
+
+See [Cookies & Sessions](/guide/cookies) for `cookies` and `session`.
 
 ## Summary
 

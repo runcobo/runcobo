@@ -237,8 +237,8 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| Session | `session(...)`, stored in a driver such as the database | `Runcobo::EncryptedCookie`, no server store |
-| Set a cookie | `->cookie('name', $value)`, encrypted by default | `SESSION_COOKIE.write(context, value)` |
+| Session | `session(...)`, stored in a driver such as the database | `session.set` / `get?`, in an encrypted cookie |
+| Set a cookie | `->cookie('name', $value)`, encrypted by default | `cookies.set :name, value`, or `cookies.encrypted.set` |
 | Signed token | Signed URLs, or your own HMAC | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | `Crypt::encryptString(...)` | `Runcobo::MessageEncryptor` |
 

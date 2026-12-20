@@ -128,7 +128,7 @@ They can use the local variables of `call` (`post` and `comments` above) — the
 
 - **No environments in the app.** Configuration comes from environment variables, which `cobo dev`, `cobo test` and your deploy set — see [`runcobo.yml`](/cli/configuration).
 - **No autoloading.** `src/app.cr` requires the app; `require "./actions/**"` picks up every action.
-- **No session store or CSRF tokens built in.** Runcobo is API-first; keep a session in an [`EncryptedCookie`](/guide/cookies#encrypted-cookies), and see [Security](/guide/security#csrf-and-cookies) if you render forms.
+- **`session` and `cookies` use `get`/`set`.** `session.set :user_id, user.id` and `session.get?(:user_id, Int64)`, stored in an encrypted cookie only. There are no CSRF tokens: using `session` on a form submission refuses cross-site requests by `Sec-Fetch-Site`, as Rails now does by default. See [Cookies & Sessions](/guide/cookies).
 - **Exceptions aren't control flow.** Lookups return `nil`; render the `404` yourself.
 - **Compile, then run.** `cobo dev` rebuilds on every save and keeps the old version running if the new one doesn't compile.
 

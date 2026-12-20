@@ -239,8 +239,8 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| Session | `PrivateCookieJar` from axum-extra, or tower-sessions | `Runcobo::EncryptedCookie`, no server store |
-| Set a cookie | Return `jar.add(Cookie::new(...))` | `SESSION_COOKIE.write(context, value)` |
+| Session | `PrivateCookieJar` from axum-extra, or tower-sessions | `session.set` / `get?`, in an encrypted cookie |
+| Set a cookie | Return `jar.add(Cookie::new(...))` | `cookies.set :name, value` |
 | Signed token | `SignedCookieJar`, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own | `Runcobo::MessageEncryptor` |
 
