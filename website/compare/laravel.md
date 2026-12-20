@@ -161,7 +161,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
 | Tool | Laravel migrations, in PHP | dbmate, through `bin/cobo db` |
-| File | `database/migrations/2026_12_04_000002_create_comments_table.php` | `db/migrations/20261204000002_create_comments.sql` |
+| File | `database/migrations/2026_12_04_000002_create_comments_table.php` | `db/migrations/20261204093547_create_comments.sql` |
 | Rollback | `down()` in the same file; `php artisan migrate:rollback` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `php artisan migrate:status` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |

@@ -60,7 +60,7 @@ See [runcobo.yml](/cli/configuration) and [Code Generation](/cli/codegen) for ev
 
 Write one migration per table:
 
-```sql [db/migrations/20261204000001_create_posts.sql]
+```sql [db/migrations/20261204093012_create_posts.sql]
 -- migrate:up
 CREATE TABLE posts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -74,7 +74,7 @@ CREATE TABLE posts (
 DROP TABLE posts;
 ```
 
-```sql [db/migrations/20261204000002_create_comments.sql]
+```sql [db/migrations/20261204093547_create_comments.sql]
 -- migrate:up
 CREATE TABLE comments (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

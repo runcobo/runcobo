@@ -59,8 +59,8 @@ examples/blog/
     locales/                    # English and Chinese text for the home page
   db/
     migrations/
-      20261204000001_create_posts.sql
-      20261204000002_create_comments.sql
+      20261204093012_create_posts.sql
+      20261204093547_create_comments.sql
     queries/
       posts.sql
       comments.sql
@@ -119,7 +119,7 @@ require "./actions/**"
 
 Each migration is plain SQL, applied by `bin/cobo db migrate` (and automatically by `cobo dev` and `cobo test --prepare`):
 
-```sql [db/migrations/20261204000001_create_posts.sql]
+```sql [db/migrations/20261204093012_create_posts.sql]
 -- migrate:up
 CREATE TABLE posts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -133,7 +133,7 @@ CREATE TABLE posts (
 DROP TABLE posts;
 ```
 
-```sql [db/migrations/20261204000002_create_comments.sql]
+```sql [db/migrations/20261204093547_create_comments.sql]
 -- migrate:up
 CREATE TABLE comments (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

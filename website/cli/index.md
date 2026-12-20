@@ -101,7 +101,7 @@ Writes `config/openapi/openapi.yml` and the `swagger/` directory, and appends an
 bin/cobo add queue
 ```
 
-Copies the migrations of the installed [Slate](https://github.com/runcobo/slate) shard for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current time, and writes `src/worker.cr`. Add the shard to `shard.yml` and run `shards install` first. Run it again after updating the shard to add its newer migrations; existing files are kept. See [Background Jobs](/guide/jobs).
+Copies the migrations of the installed [Slate](https://github.com/runcobo/slate) shard for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current UTC time, and writes `src/worker.cr`. Add the shard to `shard.yml` and run `shards install` first. Run it again after updating the shard to add its newer migrations; existing files are kept. See [Background Jobs](/guide/jobs).
 
 ## `cobo openapi`
 

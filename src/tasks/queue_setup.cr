@@ -12,7 +12,7 @@ module Runcobo::Tasks
     JOB    = {{ read_file("#{__DIR__}/templates/queue/job.cr.template") }}
     BOARD  = {{ read_file("#{__DIR__}/templates/queue/dashboard.cr.template") }}
 
-    def initialize(@config : Config, @output : IO = STDOUT, @now : Time = Time.local)
+    def initialize(@config : Config, @output : IO = STDOUT, @now : Time = Time.utc)
     end
 
     def run
@@ -32,7 +32,7 @@ module Runcobo::Tasks
           @output.puts "  skip    #{@config.migration_directory}/#{name} (exists)"
           next
         end
-        write("#{@config.migration_directory}/#{(@now + written.seconds).to_s("%Y%m%d%H%M%S")}#{suffix}", content)
+        write("#{@config.migration_directory}/#{(@now + written.seconds).to_utc.to_s("%Y%m%d%H%M%S")}#{suffix}", content)
         written += 1
       end
       write("src/worker.cr", worker(engine))

@@ -20,6 +20,7 @@ module Runcobo::Tasks
         db migrate|rollback|status|wait|seed|console [development|test|staging|production]
         db verify                   Verify dbmate rollback and replay in the test database
         db snapshot                 Export a read-only structure reference from migrations
+        db new NAME                 Write a new migration named with the current UTC time
         db --help                   Show database commands and environment options
         task list                   List project tasks
         task run NAME [ENV] [-- arguments...]   Run a configured project task
@@ -39,6 +40,7 @@ module Runcobo::Tasks
       Usage: cobo [--root PATH] db COMMAND [ENV] [options]
 
       Database commands:
+        new NAME          Write db/migrations/<UTC time>_NAME.sql with empty up and down sections
         ensure [ENV]      Create the selected database on its server if needed
         prepare [ENV]     Run ensure, then apply pending migrations
         migrate [ENV]     Apply pending migrations to an existing database
@@ -110,6 +112,11 @@ module Runcobo::Tasks
         end
         if %w(migrate rollback status wait).includes?(operation)
           return run_migration_command(operation, args, root)
+        elsif operation == "new"
+          name = args.shift? || raise ArgumentError.new("Usage: cobo db new NAME")
+          raise ArgumentError.new("Unexpected arguments") unless args.empty?
+          path = Database.new(Config.load(root)).new_migration(name)
+          return STDOUT.puts("  create  #{path.relative_to(root)}")
         elsif %w(verify snapshot).includes?(operation)
           raise ArgumentError.new("Unexpected arguments") unless args.empty?
         else

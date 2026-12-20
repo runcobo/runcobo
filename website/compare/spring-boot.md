@@ -158,7 +158,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
 | Tool | Flyway or Liquibase | dbmate, through `bin/cobo db` |
-| File | `db/migration/V2__create_comments.sql` | `db/migrations/20261204000002_create_comments.sql` |
+| File | `db/migration/V2__create_comments.sql` | `db/migrations/20261204093547_create_comments.sql` |
 | Rollback | A new migration | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `flyway info` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |

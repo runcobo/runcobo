@@ -159,7 +159,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
 | Tool | Alembic | dbmate, through `bin/cobo db` |
-| File | `alembic/versions/<rev>_create_comments.py` | `db/migrations/20261204000002_create_comments.sql` |
+| File | `alembic/versions/<rev>_create_comments.py` | `db/migrations/20261204093547_create_comments.sql` |
 | Rollback | `downgrade()` in the same file; `alembic downgrade -1` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `alembic current` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |

@@ -43,6 +43,7 @@ Local URLs must name the `<prefix>_development` or `<prefix>_test` database, and
 ## Everyday commands
 
 ```sh
+bin/cobo db new create_posts   # write db/migrations/<UTC time>_create_posts.sql
 bin/cobo db prepare            # create blog_development if missing, then migrate
 bin/cobo db prepare test       # same for blog_test
 bin/cobo db migrate            # apply pending migrations to an existing database
@@ -71,9 +72,9 @@ Run `bin/cobo db --help`, or `bin/cobo db migrate --help` for per-command option
 
 ## Writing migrations
 
-Migrations are SQL files in `db/migrations/`, named `YYYYMMDDHHMMSS_description.sql`. Put the forward and backward steps in one file:
+Migrations are SQL files in `db/migrations/`, named `YYYYMMDDHHMMSS_description.sql` with the UTC time they were written. `bin/cobo db new description` writes one with empty sections. Put the forward and backward steps in one file:
 
-```sql [db/migrations/20261204000002_create_comments.sql]
+```sql [db/migrations/20261204093547_create_comments.sql]
 -- migrate:up
 CREATE TABLE comments (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
