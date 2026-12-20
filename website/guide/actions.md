@@ -54,12 +54,17 @@ A block containing only comments doesn't compile. Put at least one expression in
 | `render`, `render_json`, `redirect`, ... | Send the response (see [Responses](/guide/responses)) |
 | `byebye` | Halt the request from a filter (see [Filters](/guide/filters#halting-a-request)) |
 | `request` | The `HTTP::Request` |
-| `context` | The `HTTP::Server::Context` — the response, and dependencies set by your route handler |
+| `response` | The `HTTP::Server::Response` — set headers here, such as `response.headers["ETag"] = etag`, then render as usual |
+| `context` | The `HTTP::Server::Context`, which carries the dependencies set by your route handler |
+| `session`, `cookies` | The visitor's encrypted session and the request's cookies (see [Cookies & Sessions](/guide/cookies)) |
+| `h(value)` | Escape a value for HTML in an ECR template (see [Views](/guide/views#ecr)) |
 | `request.route_params` | Raw, percent-decoded path parameters as `Hash(String, String)` |
 | `raw_body` | The request body as a `String`, read on first use (`nil` for multipart bodies — see [Uploads](/guide/uploads#reading-the-raw-body)) |
 | `upload(name)`, `uploads(name)` | Uploaded files (see [Uploads](/guide/uploads)) |
 | `request.remote_ip`, `request.base_url`, `request.url`, ... | Client and host information (see [Proxies](/guide/proxies)) |
 | `request.request_id` | The request ID, also sent as `X-Request-Id` |
+
+At class level, next to the route, an action can also declare [filters](/guide/filters), a [`rate_limit`](/guide/security#rate-limiting) and [`rescue_from`](/guide/errors#known-exceptions-rescue-from) handlers; all three are inherited by subclasses.
 
 Your base action adds its own methods. The blog's defines `store`, its typed database queries (see [Dependencies](#dependencies)).
 

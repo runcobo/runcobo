@@ -48,8 +48,8 @@ For a password or anything else, set a full URL in `DEVELOPMENT_DATABASE_URL` an
 | Key | Default | Description |
 | --- | --- | --- |
 | `seed_command` | none | Command run by `cobo dev` and `cobo db seed` |
-| `development_environment` | `{}` | Variables for `dev`, `console`, `runner` and `task`. Values already set in your shell win. |
-| `secret_environment` | none | Variable name to fill with a random secret. Generated once and stored in `.local/development-secret`, so sessions survive restarts. |
+| `development_environment` | `{}` | Variables for `dev`, `console`, `runner` and `task` in development. Values already set in your shell win. |
+| `secret_environment` | none | Variable name to fill with a random secret, such as `SESSION_SECRET` for [sessions and cookies](/guide/cookies#secrets). Generated once and stored in `.local/development-secret`, so sessions survive restarts. |
 | `public_base_environment` | none | Variable name to fill with `http://$HOST:$PORT`, unless already set |
 | `application_entry` | `src/app.cr` | File loaded by `console` and `runner`. `routes` and `openapi` don't read it — see [how they find the app](/cli/#how-routes-and-openapi-find-the-app). |
 | `tasks` | `{}` | Named commands for `cobo task` — each with `command` (array) and optional `description` |
@@ -77,8 +77,8 @@ If you change generator paths, keep `sqlc.yaml` consistent with them.
 | --- | --- | --- |
 | `DEVELOPMENT_DATABASE_URL` | local `db` commands, `dev`, `console`, `runner`, `task` | Override the development database. Must still be `<prefix>_development` on `localhost`/`127.0.0.1`. |
 | `TEST_DATABASE_URL` | local `db` commands, `test` | Same, for `<prefix>_test` |
-| `STAGING_DATABASE_URL` | `db migrate/status/wait/rollback staging` | Staging connection |
-| `PRODUCTION_DATABASE_URL` | `db migrate/status/wait production` | Production connection |
+| `STAGING_DATABASE_URL` | `db migrate/rollback/status/wait/seed/console staging`, `console`, `runner` and `task run` with `staging` | Staging connection |
+| `PRODUCTION_DATABASE_URL` | The same commands with `production` | Production connection |
 
 `cobo` deliberately **ignores `DATABASE_URL`** when choosing a database, and strips connection-redirecting variables such as `PGHOST`, `PGPORT`, `PGDATABASE` and `PGSERVICE`. A stray variable in your shell can't point a destructive command at the wrong database.
 

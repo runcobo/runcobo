@@ -4,7 +4,7 @@ description: What Runcobo is — a compiled web framework for Crystal, typed fro
 
 # What is Runcobo?
 
-Runcobo is a **compiled web framework for [Crystal](https://crystal-lang.org)**, typed from the request to the SQL. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
+Runcobo is a **compiled web framework for [Crystal](https://crystal-lang.org)**, typed from the request to the SQL. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, sessions, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
 
 It's built around one idea: **everything about an endpoint lives together** — its route, the input it accepts, its logic and its response, side by side in one folder.
 
@@ -85,8 +85,11 @@ Middleware is a plain array you can read and reorder. Dependencies reach actions
 | Uploads | [Multipart uploads](/guide/uploads) with size, file and field limits, atomic saving and automatic cleanup |
 | Output | [JSON, text, files, redirects, empty responses](/guide/responses) |
 | Real-time | [Server-sent events and WebSockets](/guide/realtime), with filters and validation before the connection opens, and clean shutdown |
-| Views | Compile-time [Jbuilder](https://github.com/shootingfly/jbuilder) (JSON) and [Water](https://github.com/shootingfly/water) (HTML) templates, with layouts and partials |
-| [Server](/guide/server) | Request IDs, structured logging, error handling, static files, graceful shutdown, TLS, trusted proxies |
+| Views | Compile-time [Jbuilder](https://github.com/shootingfly/jbuilder) (JSON), [Water](https://github.com/shootingfly/water) and [ECR](/guide/views#ecr) (HTML) templates, with layouts and partials |
+| Sessions | [Typed sessions and cookies](/guide/cookies) in encrypted cookies, with cross-site checks |
+| [Security](/guide/security) | Per-action [rate limiting](/guide/security#rate-limiting), request body limits, CORS |
+| [Server](/guide/server) | Request IDs, structured logging, [error handling](/guide/errors) with `rescue_from` and a circuit breaker, static files, graceful shutdown, TLS, trusted proxies |
+| More | [Translations](/guide/i18n), [OpenAPI documents](/guide/openapi), [pagination](/guide/pagination) by page or cursor, [background jobs](/guide/jobs) with Slate |
 | Database tooling | Local databases for PostgreSQL, MySQL and SQLite, SQL migrations with [verified rollbacks](/cli/database#verifying-migrations), staging/production migration commands |
 | Data access | [crsql](/guide/database): typed query methods [generated](/cli/codegen) from SQL for PostgreSQL, MySQL and SQLite, with a CI check |
 | [Tooling](/cli/) | One CLI, `cobo`: dev server, console, script runner, project tasks, test runner |

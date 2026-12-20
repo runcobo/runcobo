@@ -29,6 +29,7 @@ See [Installation](/guide/installation).
 | Generate data-access code | Spring Data derives repositories at startup | `bin/cobo generate` |
 | Open a console | JShell, outside the app | `bin/cobo console`, app loaded |
 | Run a script with the app | A `CommandLineRunner` | `bin/cobo runner FILE` |
+| Run a project task | A Gradle or Maven task | `bin/cobo task run NAME`, from `runcobo.yml` |
 
 See the [CLI reference](/cli/).
 
@@ -54,6 +55,7 @@ See [Project Structure](/guide/project-structure).
 | Raw body | `@RequestBody String body` | `raw_body` |
 | Get a service | Constructor injection | `store` and other methods on the base action |
 | Request ID | Add your own filter or tracing | `request.request_id`, also sent as `X-Request-Id` |
+| Full URL | `ServletUriComponentsBuilder.fromCurrentRequest()` | `request.url`, with the scheme and host from trusted proxies |
 
 ```java
 // Spring Boot
@@ -159,6 +161,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | --- | --- | --- |
 | Tool | Flyway or Liquibase | dbmate, through `bin/cobo db` |
 | File | `db/migration/V2__create_comments.sql` | `db/migrations/20261204093547_create_comments.sql` |
+| New migration | A new `V2__create_comments.sql`, named by hand | `bin/cobo db new create_comments` |
 | Rollback | A new migration | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `flyway info` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |
@@ -171,7 +174,9 @@ See [Migrations](/cli/database).
 | --- | --- | --- |
 | JSON shape | Response DTO + Jackson annotations | A `.jbuilder` file beside the action |
 | Reuse a shape | A shared DTO | `json.partial! "posts/partials/post", post: post` |
-| HTML | Thymeleaf | Water (`.water`), compiled in |
+| HTML | Thymeleaf | ECR (`.ecr`) or Water (`.water`), compiled in |
+| HTML partial | A Thymeleaf fragment with `th:replace` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
+| Escape HTML | `th:text` escapes | Water escapes text; in ECR write `<%= h(post.title) %>` |
 | Layout | Thymeleaf Layout Dialect | `layout "application"` and `yield_content` |
 | Missing template | Error at request time | Compile error |
 
@@ -214,6 +219,7 @@ See [Background Jobs](/guide/jobs).
 | Read page input | `Pageable pageable` | `optional :page, Int32` + `optional :per_page, Int32` |
 | Query | `repo.findAll(pageable)` → `Page<Post>` | `store.list_posts(row_limit:, row_offset:)` |
 | Offset math | Done for you | `Runcobo::Pagination.new(input.page, input.per_page)` |
+| Cursor pages | Spring Data's `ScrollPosition.keyset()` and `Window` | `Runcobo::CursorPagination.new(input.cursor, input.per_page)`, then `cursor.get?(:id, Int64)` and `cursor.next(rows) { \|row\| {id: row.id} }` |
 | Total | `page.getTotalElements()` | A `COUNT(*)` query |
 
 See [Pagination](/guide/pagination).
@@ -226,7 +232,7 @@ See [Pagination](/guide/pagination).
 | Generate | At runtime, from controllers | `bin/cobo openapi`, no app or database needed |
 | Describe a field | `@Schema(description = "...")` | `field :title, desc: "...", eg: "..."` in an `openapi` block |
 | Describe an endpoint | `@Operation(summary = "...")` | `summary "..."` in the action's `openapi` block |
-| Swagger UI | `/swagger-ui.html` | `/docs` under `bin/cobo dev` |
+| Swagger UI | `/swagger-ui.html` | `/docs`, while OpenAPI is on |
 
 See [OpenAPI Documents](/guide/openapi).
 
@@ -234,8 +240,9 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| Session | `HttpSession`, or Spring Session | `session.set` / `get?`, in an encrypted cookie |
+| Session | `HttpSession`, or Spring Session | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, in an encrypted cookie |
 | Set a cookie | `ResponseCookie` | `cookies.set :name, value` |
+| Read a cookie | `@CookieValue("name")` | `cookies.get?(:name)`, or `cookies.encrypted.get?(:name)` |
 | Signed token | Your own HMAC, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own | `Runcobo::MessageEncryptor` |
 
@@ -247,9 +254,10 @@ See [Cookies & Sessions](/guide/cookies).
 | --- | --- | --- |
 | Authentication | Spring Security filter chain | A `before` filter on a base action |
 | CORS | `@CrossOrigin` or `addCorsMappings` | `Runcobo::CORSHandler.new(origins: [...])` |
-| CSRF | On by default in Spring Security | Check a token or `Origin` in a `before` filter |
+| CSRF | On by default in Spring Security | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Spring Security defaults | Set them in a `before` filter |
 | Behind a proxy | `server.forward-headers-strategy` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
+| Rate limiting | Not built in; a library such as Bucket4j | `rate_limit to: 10, within: 1.minute` on an action |
 
 See [Security](/guide/security).
 
@@ -263,6 +271,7 @@ See [Security](/guide/security).
 | Dependency injection | The application context | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
 | Map an exception to a status | `@ExceptionHandler` in a controller or `@ControllerAdvice` | `rescue_from` in a base action |
 | Unhandled error | `/error` | `Runcobo::ErrorHandler`, optionally with a block |
+| Failing service | Resilience4j's `@CircuitBreaker` | `Runcobo::CircuitBreaker.new("payments").call { ... }` |
 | Static files | `src/main/resources/static` | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `logging.level.*` | `Log.setup_from_env` + `LOG_LEVEL` |
 
@@ -289,6 +298,7 @@ See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
 | Native image | GraalVM, with build-time reflection setup | The normal build |
 | Deploy scripts | Your own, or Buildpacks | `bin/cobo add deploy`, or `--docker` |
 | Migrate in production | Flyway on startup | `bin/cobo db migrate production` |
+| Console or task in production | The jar with the production profile | `bin/cobo console production`, `bin/cobo task run NAME production` |
 
 See [Deployment](/guide/deployment).
 

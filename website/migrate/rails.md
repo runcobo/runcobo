@@ -108,7 +108,7 @@ CREATE TABLE posts (
 DROP TABLE posts;
 ```
 
-There's no `schema.rb`: the migrations are the schema, and code generation reads them directly. See [Migrations](/cli/database).
+`bin/cobo db new create_posts` writes an empty one named with the current UTC time. There's no `schema.rb`: the migrations are the schema, and code generation reads them directly. See [Migrations](/cli/database).
 
 ## Views
 
@@ -122,7 +122,21 @@ json.array!("comments", comments) do |json, comment|
 end
 ```
 
-They can use the local variables of `call` (`post` and `comments` above) — there are no `@instance` variables to pass. HTML uses [Water](/guide/views#water) instead of ERB. A missing template or a typo in a variable is a compile error.
+They can use the local variables of `call` (`post` and `comments` above) — there are no `@instance` variables to pass. A missing template or a typo in a variable is a compile error.
+
+For HTML, [ECR](/guide/views#ecr) is Crystal's ERB, rendered with `render engine: :ecr`. Unlike ERB it doesn't escape `<%= %>`, so wrap user input in `h(...)`, and a partial sees the template's variables instead of taking locals:
+
+```erb [src/actions/posts/list_posts.ecr]
+<% posts.each do |post| %>
+  <%= partial "posts/partials/post" %>
+<% end %>
+```
+
+```erb [src/actions/posts/partials/post.ecr]
+<article><h2><%= h(post.title) %></h2></article>
+```
+
+[Water](/guide/views#water) is the other HTML option: templates written in Crystal, with text escaped for you.
 
 ## What's different
 

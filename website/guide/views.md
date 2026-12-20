@@ -71,7 +71,7 @@ render "card", dir: "src/components"   # look in another directory
 | --- | --- |
 | `status_code:` | Response status (default `200`) |
 | `layout:` | A layout name, or `nil` for none (default: inherited, see below) |
-| `engine:` | `:jbuilder` or `:water` (default: the configured engine) |
+| `engine:` | `:jbuilder`, `:water` or `:ecr` (default: the configured engine) |
 | `dir:` | Look up the template in this directory instead |
 | `layout_dir:` | Look up the layout in this directory instead |
 
@@ -88,7 +88,7 @@ Runcobo.views "src/actions", engine: :water   # an HTML site: render uses Water
 | Argument | Default | Description |
 | --- | --- | --- |
 | root | `src/actions` | Where templates are looked up |
-| `engine:` | `:jbuilder` | The engine `render` uses unless told otherwise |
+| `engine:` | `:jbuilder` | The engine `render` uses unless told otherwise: `:jbuilder`, `:water` or `:ecr` |
 | `layout_dir:` | `<root>/layouts` | Where layouts are looked up |
 
 Paths are relative to the project root (where you run `crystal build`). A second call is a compile error.

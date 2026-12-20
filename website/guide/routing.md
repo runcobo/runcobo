@@ -74,14 +74,16 @@ end
 
 Name a segment with `:name`, and list it in the action's contract to receive it typed:
 
-```crystal
+```crystal [src/actions/users/show_user_contract.cr]
 class Users::ShowUserContract < RequestValidation::Contract
   schema do
     required :org, String
     required :id, Int64, gt: 0
   end
 end
+```
 
+```crystal [src/actions/users/show_user.cr]
 class Users::ShowUser < Blog::BaseAction
   get "/orgs/:org/users/:id"
 

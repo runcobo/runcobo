@@ -28,11 +28,11 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `config/environments/*.rb` | Environment variables; `cobo dev`/`cobo test` set them from [`runcobo.yml`](/cli/configuration) | Built in |
 | Credentials, `secret_key_base` | Environment variables; `secret_environment` generates one for development | Built in |
 | `rails server`, code reloading | `bin/cobo dev`: rebuilds and restarts on save | Built in |
-| `rails console`, `rails runner` | `bin/cobo console`, `bin/cobo runner FILE` | Built in |
-| `rails dbconsole` | `bin/cobo db console` | Built in |
+| `rails console`, `rails runner` | `bin/cobo console`, `bin/cobo runner FILE`; add `staging` or `production` to use that database | Built in |
+| `rails dbconsole` | `bin/cobo db console`, or `bin/cobo db console production` | Built in |
 | Rake tasks | Project tasks in `runcobo.yml`, run with `bin/cobo task run NAME [production]` | Built in |
 | `rails routes` | `bin/cobo routes` | Built in |
-| `rails generate` | No code generators; `cobo init`, `cobo add deploy` and `cobo add openapi` set up a project | — |
+| `rails generate` | No code generators; `cobo init`, `cobo add deploy`, `cobo add openapi` and `cobo add queue` set up a project, and `cobo db new NAME` writes a migration | — |
 | Bootsnap | Not needed: the app is compiled | — |
 | `GET /up` health check | `GET /healthcheck` | Built in |
 | Puma, workers | Built-in server; one process per core with `REUSE_PORT=true` | Built in |
@@ -73,8 +73,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `cookies[:theme] = "dark"`, `cookies[:theme]` | `cookies.set :theme, "dark"`, `cookies.get?(:theme)` ([Cookies](/guide/cookies#cookies)) | Built in |
 | `cookies.encrypted`, `cookies.signed` | `cookies.encrypted.set` / `get?`; no signed cookies | Built in |
 | `session[:user_id] = id`, `reset_session` | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, `session.clear` ([Session](/guide/cookies#session)); no `flash` | Built in |
-| `protect_from_forgery` | Automatic when an action uses `session` on a non-GET request | Built in |
-| `protect_from_forgery` | Not needed for header auth; for cookie forms, [check a token or Origin](/guide/security#csrf-and-cookies) | Yours |
+| `protect_from_forgery` | Automatic when an action uses `session` on a non-GET request; not needed for header auth; with a cookie of your own, [check `Origin`](/guide/security#csrf-and-cookies) in a `before` filter | Built in |
 | `authenticate_with_http_token` | Read `Authorization` in a `before` filter on an abstract base action, like the blog's `Blog::AdminAction` ([Security](/guide/security#authenticate-before-reading-the-body)) | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
 | `kaminari`, `pagy` | [`Runcobo::Pagination`](/guide/pagination); `Runcobo::CursorPagination` for pagy `:keyset` | Built in |
@@ -87,9 +86,11 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `jbuilder` | [Jbuilder](/guide/views#jbuilder), compiled; templates sit next to their action | Built in |
 | `@instance` variables in views | The action's local variables | Built in |
 | Partials with `locals:` | `json.partial! "posts/partials/post", post: post`, declared with `# locals:` | Built in |
-| ERB, layouts | [Water](/guide/views#water) templates and layouts | Built in |
+| ERB, layouts | [ECR](/guide/views#ecr) templates (`render engine: :ecr`) with layouts that print `<%= yield_content %>`, or [Water](/guide/views#water) | Built in |
+| `render partial:` in ERB | `<%= partial "posts/partials/post" %>`; it sees the template's variables, so no `locals:` | Built in |
+| ERB's auto-escaping, `h` | `<%= h(post.title) %>`: ECR prints values as they are; Water escapes text | Built in |
 | View helpers | Plain methods, or locals computed in `call` | Yours |
-| Form helpers | Write the HTML in Water | Yours |
+| Form helpers | Write the HTML in ECR or Water | Yours |
 | Asset pipeline, importmap | Build assets with your front-end tools; serve them as static files | Yours |
 | `t(...)`, `l(...)` in views | [`I18n.t("full.key")`](/guide/i18n), `I18n.l_date` / `l_time` / `l_number`; no relative keys (`t(".title")`) | Built in |
 
@@ -112,9 +113,10 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `has_secure_password`, `bcrypt` | `Crypto::Bcrypt::Password` | Stdlib |
 | Encrypted attributes | Encrypt with [`MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages) in the action before saving | Built in |
 | `db/migrate/*.rb` | SQL files in `db/migrations/` with `-- migrate:up` / `-- migrate:down` | Built in |
+| `rails generate migration` | `bin/cobo db new create_comments`: an empty migration named with the UTC time | Built in |
 | `rails db:create db:migrate` | `bin/cobo db prepare` | Built in |
 | `rails db:migrate` | `bin/cobo db migrate` | Built in |
-| `db:rollback` | `bin/cobo db rollback`; `bin/cobo db verify` replays every rollback | Built in |
+| `db:rollback` | `bin/cobo db rollback`, or `bin/cobo db rollback production`; `bin/cobo db verify` replays every rollback | Built in |
 | `schema.rb` | The migrations; `bin/cobo db snapshot` writes a read-only reference | Built in |
 | `db/seeds.rb` | `seed_command` in `runcobo.yml`, run by `bin/cobo db seed` | Built in |
 
@@ -129,7 +131,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `enqueue_after_transaction_commit` | `Job.enqueue(tx, ...)` inside `store.transaction`: the job is stored only if the transaction commits | Shard |
 | `retry_on`, `discard_on`, `limits_concurrency` | `retry 5`, `retry_on Error, attempts:, wait:`, `discard_on Error`; `unique` keeps one job per key; a worker group with `concurrency: 1` | Shard |
 | Mission Control – Jobs | The `/jobs` dashboard that `cobo add queue` mounts, `bin/worker status`, `failed`, `retry ID...`, `prune --older-than 7d`, or plain SQL on the `slate_jobs` table | Shard |
-| Recurring jobs, `config/recurring.yml`, `whenever`, `sidekiq-cron` | Slate's `setup.recurring` in `src/worker.cr`, with `every:` or `cron:`; each run is enqueued once however many workers run. Not `cobo task`, which always uses the development database | Shard |
+| Recurring jobs, `config/recurring.yml`, `whenever`, `sidekiq-cron` | Slate's `setup.recurring` in `src/worker.cr`, with `every:` or `cron:`; each run is enqueued once however many workers run. Not `cobo task`, which runs only when you call it | Shard |
 | Action Mailer, `mail` | An SMTP shard, called from a [Slate job](/guide/jobs): [`luckyframework/carbon`](https://github.com/luckyframework/carbon) (its SMTP adapter not updated since 2024) or [`arcage/crystal-email`](https://github.com/arcage/crystal-email) (not updated since 2024) | Shard |
 | Action Mailbox, Action Text | Not provided | — |
 | `Rails.cache` | Not provided; a Redis client such as [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |
@@ -167,6 +169,7 @@ Gems that aren't covered in the sections above:
 | `faraday`, `httparty` | `HTTP::Client` | Stdlib |
 | `oj`, `json` | `JSON` | Stdlib |
 | `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
+| `circuitbox`, `stoplight` | [`Runcobo::CircuitBreaker`](/guide/errors#a-failing-service-circuit-breaker) | Built in |
 | `devise` | Your own sign-in action, and a `before` filter that checks a token or the [session](/guide/cookies#session) | Yours |
 | `pundit`, `cancancan` | `before` filters, or checks in `call` | Yours |
 | `sidekiq`, `good_job` | [Slate](/guide/jobs), with no Redis; [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) if you already run Redis | Shard |

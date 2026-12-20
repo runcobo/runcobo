@@ -9,7 +9,9 @@ Runcobo distinguishes these kinds of failure:
 | Situation | Default response | Customize with |
 | --- | --- | --- |
 | Invalid input | `422`/`400`/`413`/`415` with a JSON `errors` list | `render_validation_errors` — see [Request Contracts](/guide/contracts#customizing-the-response) |
+| A cross-site form that uses [`session`](/guide/security#csrf-and-cookies) | `403` with a `cross_site_request` error in the same list | `render_validation_errors` |
 | A known exception | `500`, like any unhandled exception | `rescue_from` in a base action |
+| Over a [rate limit](/guide/security#rate-limiting) | `429` with `Retry-After` | override `rate_limited` |
 | Unhandled exception | `500` with `500 Internal Server Error` as plain text | `Runcobo::ErrorHandler.new { ... }` |
 | No matching route | `404` with body `404` | `Runcobo::RouteNotFoundHandler.new { ... }` |
 
@@ -32,7 +34,8 @@ Errors that are part of your API — "not found", "already taken", "not allowed"
 call do
   input = validate(ShowPostContract)
   if post = store.get_post?(id: input.id)
-    render_json({id: post.id, title: post.title})
+    comments = store.list_comments_for_post(post_id: post.id)
+    render
   else
     render_json({error: "post_not_found"}, status_code: 404)
   end
@@ -41,7 +44,7 @@ end
 
 Where you can, let the query express the error. The blog's `CreateComment` inserts only when the post exists, so `store.create_comment?` returns `nil` for a missing post and the action answers `404` — no foreign key error to catch.
 
-When a constraint can only be checked by the database, rescue the exception inside `call` and check the PostgreSQL error code. Here, a newsletter signup (not part of the blog) stores each address once, in a `subscribers` table whose `email` column is `UNIQUE`:
+When a constraint can only be checked by the database, rescue the exception inside `call` and ask the generated store what it was: `Blog::Store.unique_violation?(error)`, `deadlock?(error)` and `lock_timeout?(error)` check the database's error code. Here, a newsletter signup (not part of the blog) stores each address once, in a `subscribers` table whose `email` column is `UNIQUE`:
 
 ```sql [db/queries/subscribers.sql]
 -- name: CreateSubscriber :one
@@ -64,12 +67,16 @@ class Subscribers::CreateSubscriber < Blog::BaseAction
   call do
     input = validate(CreateSubscriberContract)
     subscriber = store.create_subscriber(email: input.email)
-    render_json({id: subscriber.id}, status_code: 201)
+    render status_code: 201
   rescue error : PQ::PQError
-    raise error unless error.field_message(:code) == "23505"   # unique_violation
+    raise error unless Blog::Store.unique_violation?(error)
     render_json({error: "already_subscribed"}, status_code: 409)
   end
 end
+```
+
+```crystal [src/actions/subscribers/create_subscriber.jbuilder]
+json.id subscriber.id
 ```
 
 Re-raise everything you don't handle, so real failures still reach the error handler below.
@@ -82,7 +89,7 @@ When the same exception can come out of many actions, such as a permission check
 class Blog::Forbidden < Exception
 end
 
-abstract class Blog::BaseAction < Runcobo::Action
+abstract class Blog::BaseAction < ::BaseAction
   rescue_from Blog::Forbidden, with: forbidden
 
   private def forbidden(error : Blog::Forbidden)
@@ -113,7 +120,7 @@ class Blog::NotFound < Exception
   end
 end
 
-abstract class Blog::BaseAction < Runcobo::Action
+abstract class Blog::BaseAction < ::BaseAction
   rescue_from Blog::NotFound, with: not_found
 
   private def not_found(error : Blog::NotFound)
@@ -126,7 +133,8 @@ end
 call do
   input = validate(ShowPostContract)
   post = store.get_post?(id: input.id) || raise Blog::NotFound.new("post")
-  render                      # post is a GetPostRow here, not nil
+  comments = store.list_comments_for_post(post_id: post.id)   # post is a GetPostRow here, not nil
+  render
 end
 ```
 
@@ -155,7 +163,7 @@ Blog::PAYMENTS.call { HTTP::Client.post(url, body: payload) }
 Answer an open breaker with a `503` in a base action:
 
 ```crystal [src/actions/base_action.cr]
-abstract class Blog::BaseAction < Runcobo::Action
+abstract class Blog::BaseAction < ::BaseAction
   rescue_from Runcobo::CircuitBreaker::Open, with: service_unavailable
 
   private def service_unavailable(error : Runcobo::CircuitBreaker::Open)

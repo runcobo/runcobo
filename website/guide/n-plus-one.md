@@ -16,7 +16,7 @@ posts.map do |post|
 end
 ```
 
-The same applies to templates: a `store` call inside a Jbuilder `array!` block or a Water `each` loop runs once per item.
+The same applies to templates: a `store` call inside a Jbuilder `array!` block or a Water or ECR `each` loop runs once per item.
 
 There are two fixes. Pick by what you need from the related rows.
 

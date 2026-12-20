@@ -72,7 +72,7 @@ Run `bin/cobo db --help`, or `bin/cobo db migrate --help` for per-command option
 
 ## Writing migrations
 
-Migrations are SQL files in `db/migrations/`, named `YYYYMMDDHHMMSS_description.sql` with the UTC time they were written. `bin/cobo db new description` writes one with empty sections. Put the forward and backward steps in one file:
+Migrations are SQL files in `db/migrations/`, named `YYYYMMDDHHMMSS_description.sql` with the UTC time they were written. `bin/cobo db new description` writes one with empty sections; the name is lowercase letters, digits and `_`, and must not repeat an existing migration's. Put the forward and backward steps in one file:
 
 ```sql [db/migrations/20261204093547_create_comments.sql]
 -- migrate:up

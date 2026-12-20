@@ -29,6 +29,7 @@ See [Installation](/guide/installation).
 | Generate data-access code | — (Eloquent reads the schema at runtime) | `bin/cobo generate` |
 | Open a console | `php artisan tinker` | `bin/cobo console` |
 | Run a script with the app | An Artisan command | `bin/cobo runner FILE` |
+| Run a project task | `php artisan NAME`, an Artisan command | `bin/cobo task run NAME`, from `runcobo.yml` |
 
 See the [CLI reference](/cli/).
 
@@ -54,6 +55,7 @@ See [Project Structure](/guide/project-structure).
 | Raw body | `$request->getContent()` | `raw_body` |
 | Get a service | Type-hint it; the service container injects it | `store` and other methods on the base action |
 | Request ID | Your own middleware | `request.request_id`, also sent as `X-Request-Id` |
+| Full URL | `$request->fullUrl()` | `request.url`, with the scheme and host from trusted proxies |
 
 ```php
 // Laravel
@@ -162,6 +164,7 @@ See [Database Access](/guide/database) and [Avoiding N+1 Queries](/guide/n-plus-
 | --- | --- | --- |
 | Tool | Laravel migrations, in PHP | dbmate, through `bin/cobo db` |
 | File | `database/migrations/2026_12_04_000002_create_comments_table.php` | `db/migrations/20261204093547_create_comments.sql` |
+| New migration | `php artisan make:migration create_comments_table` | `bin/cobo db new create_comments` |
 | Rollback | `down()` in the same file; `php artisan migrate:rollback` | `-- migrate:down` in the same file; `bin/cobo db rollback` |
 | Status | `php artisan migrate:status` | `bin/cobo db status` |
 | Check rollbacks | — | `bin/cobo db verify` |
@@ -174,7 +177,9 @@ See [Migrations](/cli/database).
 | --- | --- | --- |
 | JSON shape | An API Resource's `toArray()` | A `.jbuilder` file beside the action |
 | Reuse a shape | Nest one Resource in another | `json.partial! "posts/partials/post", post: post` |
-| HTML | Blade | Water (`.water`), compiled in |
+| HTML | Blade | ECR (`.ecr`) or Water (`.water`), compiled in |
+| HTML partial | `@include('posts.post')`, or a Blade component | `<%= partial "posts/partials/post" %>`, sees the template's variables |
+| Escape HTML | Blade escapes echoed values | Water escapes text; in ECR write `<%= h(post.title) %>` |
 | Layout | Blade components, or `@extends` | `layout "application"` and `yield_content` |
 | Missing template | Error at request time | Compile error |
 
@@ -217,6 +222,7 @@ See [Background Jobs](/guide/jobs).
 | Read page input | `?page=` is read for you | `optional :page, Int32` + `optional :per_page, Int32` |
 | Query | `Post::paginate(15)` | `store.list_posts(row_limit:, row_offset:)` |
 | Offset math | Done for you | `Runcobo::Pagination.new(input.page, input.per_page)` |
+| Cursor pages | `cursorPaginate()` | `Runcobo::CursorPagination.new(input.cursor, input.per_page)`, then `cursor.get?(:id, Int64)` and `cursor.next(rows) { \|row\| {id: row.id} }` |
 | Total | Included by `paginate()` | A `COUNT(*)` query |
 
 See [Pagination](/guide/pagination).
@@ -229,7 +235,7 @@ See [Pagination](/guide/pagination).
 | Generate | From code or annotations, by the package | `bin/cobo openapi`, no app or database needed |
 | Describe a field | Docblocks or attributes | `field :title, desc: "...", eg: "..."` in an `openapi` block |
 | Describe an endpoint | Docblocks or attributes | `summary "..."` in the action's `openapi` block |
-| Swagger UI | Served by the package | `/docs` under `bin/cobo dev` |
+| Swagger UI | Served by the package | `/docs`, while OpenAPI is on |
 
 See [OpenAPI Documents](/guide/openapi).
 
@@ -237,8 +243,9 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| Session | `session(...)`, stored in a driver such as the database | `session.set` / `get?`, in an encrypted cookie |
+| Session | `session(...)`, stored in a driver such as the database | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, in an encrypted cookie |
 | Set a cookie | `->cookie('name', $value)`, encrypted by default | `cookies.set :name, value`, or `cookies.encrypted.set` |
+| Read a cookie | `$request->cookie('name')` | `cookies.get?(:name)`, or `cookies.encrypted.get?(:name)` |
 | Signed token | Signed URLs, or your own HMAC | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | `Crypt::encryptString(...)` | `Runcobo::MessageEncryptor` |
 
@@ -250,9 +257,10 @@ See [Cookies & Sessions](/guide/cookies).
 | --- | --- | --- |
 | Authentication | Sanctum, or a starter kit | A `before` filter on a base action |
 | CORS | `config/cors.php` | `Runcobo::CORSHandler.new(origins: [...])` |
-| CSRF | On by default for `web` routes | Check a token or `Origin` in a `before` filter |
+| CSRF | On by default for `web` routes | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Your own middleware | Set them in a `before` filter |
 | Behind a proxy | `$middleware->trustProxies(at: [...])` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
+| Rate limiting | The `throttle` middleware and `RateLimiter::for` | `rate_limit to: 10, within: 1.minute` on an action |
 
 See [Security](/guide/security).
 
@@ -266,6 +274,7 @@ See [Security](/guide/security).
 | Dependency injection | The service container | A property on `HTTP::Server::Context`, set in `RouteHandler#build_action` |
 | Map an exception to a status | `$exceptions->render(fn (NotFound $e) => ...)` in `withExceptions` | `rescue_from` in a base action |
 | Unhandled error | `withExceptions` in `bootstrap/app.php` | `Runcobo::ErrorHandler`, optionally with a block |
+| Failing service | Not built in; a package | `Runcobo::CircuitBreaker.new("payments").call { ... }` |
 | Static files | `public/`, served by the web server | `Runcobo::StaticFiles.new("/assets", directory: "public")` |
 | Log level | `LOG_LEVEL` | `Log.setup_from_env` + `LOG_LEVEL` |
 
@@ -292,6 +301,7 @@ See [Real-time](/guide/realtime) and [Uploads](/guide/uploads).
 | Container | PHP, extensions and a web server | A small image with one binary |
 | Deploy scripts | Laravel Cloud, Forge, or your own | `bin/cobo add deploy`, or `--docker` |
 | Migrate in production | `php artisan migrate --force` | `bin/cobo db migrate production` |
+| Console or task in production | `php artisan tinker` on a server | `bin/cobo console production`, `bin/cobo task run NAME production` |
 
 See [Deployment](/guide/deployment).
 

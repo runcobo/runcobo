@@ -231,7 +231,7 @@ end
 ```
 
 ```crystal [src/actions/comments/create_comment.cr]
-if comment = store.create_comment?(post_id: input.post_id, author: input.author, body: input.body)
+if comment = store.create_comment?(post_id: input.post_id, author: input.author.strip, body: input.body)
   hub.publish("post:#{input.post_id}", {author: comment.author, body: comment.body}.to_json)
   render status_code: 201
 end
@@ -241,7 +241,7 @@ When the client disconnects or the server stops, the stream closes, `on_close` u
 
 ### Across processes
 
-With several processes or servers, a message published in one must reach subscribers in all of them. PostgreSQL's `LISTEN`/`NOTIFY` does this without extra infrastructure. Each process listens and feeds its hub, in `main.cr` after creating it:
+With several processes, such as the two web processes `cobo add deploy` runs, a message published in one must reach subscribers in all of them. PostgreSQL's `LISTEN`/`NOTIFY` does this without extra infrastructure. Each process listens and feeds its hub, in `main.cr` after creating it:
 
 ```crystal [src/main.cr]
 PG.connect_listen(ENV["DATABASE_URL"], "blog_events") do |notification|

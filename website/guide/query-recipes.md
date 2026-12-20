@@ -135,7 +135,7 @@ class Posts::UpdatePost < Blog::AdminAction
     if post
       render
     else
-      render_json({error: "post_not_found"}, status_code: 404)
+      not_found "post"   # a helper in Blog::BaseAction
     end
   end
 end

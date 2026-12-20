@@ -114,7 +114,7 @@ end
 
 ## Templates
 
-`render` renders a Jbuilder or Water template chosen by naming convention. See [Views](/guide/views).
+`render` renders a Jbuilder, Water or ECR template chosen by naming convention. See [Views](/guide/views).
 
 ## Headers, cookies and status
 
