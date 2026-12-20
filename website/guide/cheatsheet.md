@@ -475,6 +475,7 @@ Add to the list as needed: `Runcobo::CORSHandler`, `Runcobo::StaticFiles.new("/a
 | A dependency on every request | A `property!` on `HTTP::Server::Context`, set in your `RouteHandler#build_action`, read through a method on the base action |
 | A known exception as a `403`, `404` or `409` | `rescue_from Blog::Forbidden, with: forbidden` in a base action |
 | A rate limit | `rate_limit to: 10, within: 1.minute` on an action; `by:` and `name:` for more |
+| Stop calling a failing service | `Runcobo::CircuitBreaker.new("payments", failures: 5, cool_down: 30.seconds).call { ... }`; `rescue_from Runcobo::CircuitBreaker::Open` |
 | A custom `500` body | `Runcobo::ErrorHandler.new { \|context, error\| ... }` |
 | A custom `404` body | `Runcobo::RouteNotFoundHandler.new { \|context\| ... }` |
 | Query logs | `Blog::Store.open(url, observer: Runcobo::QueryLog.observer(Blog::Store))` |
