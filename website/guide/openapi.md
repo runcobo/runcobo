@@ -167,7 +167,7 @@ bin/cobo openapi --check                     # CI: fails on a failed check or an
 bin/cobo openapi --explain posts.createPost  # where each part of an operation comes from
 ```
 
-With OpenAPI on, `bin/cobo test` also checks every request the specs make: rendered templates must match their declarations, statuses must be declared, the validated contract must be the documented one, fields must be where the document puts them, and uploads must be declared. Mismatches are listed after the summary and fail the run.
+With OpenAPI on, `bin/cobo test` also checks every request the specs make: rendered templates must match their declarations, statuses must be declared (except the framework's own answers to a request it can't read, a bad pagination cursor, a cross-site session request or a rate limit), the validated contract must be the documented one, fields must be where the document puts them, and uploads must be declared. Mismatches are listed after the summary and fail the run.
 
 ## Configuration
 

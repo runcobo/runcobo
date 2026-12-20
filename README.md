@@ -62,29 +62,36 @@ See [Installation](https://runcobo.github.io/runcobo/guide/installation) for det
 
 ## Example
 
-```crystal
-require "runcobo"
+Each endpoint is an action, its contract and its template, side by side in one business area:
 
-class CreateNoteContract < RequestValidation::Contract
+```crystal
+# src/actions/notes/create_note_contract.cr
+class Notes::CreateNoteContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
   end
 end
+```
 
-class CreateNote < BaseAction
+```crystal
+# src/actions/notes/create_note.cr
+class Notes::CreateNote < Blog::BaseAction
   post "/notes"
 
   call do
     input = validate(CreateNoteContract)
-    render_json({title: input.title}, status_code: 201)
+    render status_code: 201
   end
 end
+```
 
-Runcobo.start
+```ruby
+# src/actions/notes/create_note.jbuilder
+json.title input.title
 ```
 
 ```sh
-crystal run src/notes.cr
+bin/cobo dev
 curl localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":"Hello"}'
 # {"title":"Hello"}
 ```

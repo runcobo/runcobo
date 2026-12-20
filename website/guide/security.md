@@ -186,9 +186,11 @@ class Sessions::CreateSession < BaseAction
 end
 ```
 
-`by` is evaluated in the action and defaults to `request.remote_ip` (a `nil` value counts as one shared client), so configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
+`by` is evaluated in the action and defaults to `request.remote_ip`; a request for which it is `nil` isn't counted by that limit. Configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
 
 Counts are kept in memory in fixed windows, per process: with several processes, each counts on its own, and a restart starts over. For one limit across processes, limit at the proxy instead.
+
+In specs, counts start from zero in every example, and the OpenAPI checks don't ask you to declare the `429`. A request made with `dispatch` has no client address, so test a limit through a `by:` value the request carries, such as its `X-Api-Key` header.
 
 ## Checklist
 

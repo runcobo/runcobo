@@ -6,7 +6,7 @@ description: Keep a visitor's session, set plain and encrypted cookies from acti
 
 Every action has `session` for a signed-in visitor and `cookies` for any other cookie. Both are read only when an action first calls them, so actions that don't use them pay nothing. To hand any other value to a client and trust it when it comes back, [sign or encrypt it](#signed-and-encrypted-messages).
 
-They need a secret in `SESSION_SECRET` (see [Secrets](#secrets)). With `secret_environment: SESSION_SECRET` in `runcobo.yml`, `cobo dev` sets one for development.
+They need a secret in `SESSION_SECRET` (see [Secrets](#secrets)). `cobo dev` sets one for development.
 
 The examples assume an app with users, such as the blog with sign-in added.
 
@@ -145,7 +145,7 @@ A token can be revoked only by expiring or by rotating the secret. To make a pas
 
 ## Secrets
 
-Secrets must be at least 32 bytes of random data. For development, add `secret_environment: SESSION_SECRET` to `runcobo.yml` and `cobo dev` generates one (see [Configuration](/cli/configuration)); generate a production one with:
+Secrets must be at least 32 bytes of random data. `cobo dev` generates one for development, through the `secret_environment: SESSION_SECRET` that `cobo init` writes to [`runcobo.yml`](/cli/configuration); generate a production one with:
 
 ```sh
 crystal eval 'puts Random::Secure.urlsafe_base64(48)'

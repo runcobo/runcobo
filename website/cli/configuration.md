@@ -49,7 +49,7 @@ For a password or anything else, set a full URL in `DEVELOPMENT_DATABASE_URL` an
 | --- | --- | --- |
 | `seed_command` | none | Command run by `cobo dev` and `cobo db seed` |
 | `development_environment` | `{}` | Variables for `dev`, `console`, `runner` and `task` in development. Values already set in your shell win. |
-| `secret_environment` | none | Variable name to fill with a random secret, such as `SESSION_SECRET` for [sessions and cookies](/guide/cookies#secrets). Generated once and stored in `.local/development-secret`, so sessions survive restarts. |
+| `secret_environment` | none | Variable name to fill with a random secret; `cobo init` sets it to `SESSION_SECRET`, for [sessions and cookies](/guide/cookies#secrets). Generated once and stored in `.local/development-secret`, so sessions survive restarts. |
 | `public_base_environment` | none | Variable name to fill with `http://$HOST:$PORT`, unless already set |
 | `application_entry` | `src/app.cr` | File loaded by `console` and `runner`. `routes` and `openapi` don't read it — see [how they find the app](/cli/#how-routes-and-openapi-find-the-app). |
 | `tasks` | `{}` | Named commands for `cobo task` — each with `command` (array) and optional `description` |
