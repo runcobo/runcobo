@@ -4,6 +4,8 @@
 
 ### Added
 
+- `<%= partial "posts/partials/post" %>` renders an ECR partial from the view
+  root; it sees the template's variables.
 - `Runcobo::CircuitBreaker` stops calling a failing service: after
   `failures` errors in a row `call` raises `CircuitBreaker::Open` until
   `cool_down` has passed, then lets one call through to try again. See Errors.
