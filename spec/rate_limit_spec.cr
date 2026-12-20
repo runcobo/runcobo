@@ -29,17 +29,19 @@ class RateLimitSpecSecond < RateLimitSpecBase
   end
 end
 
-private def limited_request(action_class, headers = HTTP::Headers.new) : HTTP::Client::Response
+private def limited_request(action_class, headers = HTTP::Headers.new, peer : String? = "127.0.0.1") : HTTP::Client::Response
   output = IO::Memory.new
-  context = HTTP::Server::Context.new(HTTP::Request.new("GET", "/", headers), HTTP::Server::Response.new(output))
+  request = HTTP::Request.new("GET", "/", headers)
+  request.runcobo_request_info = Runcobo::RequestInfo.new(request, peer: peer.try { |value| Socket::IPAddress.new(value, 1234) })
+  context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(output))
   action_class.new(context).call
   context.response.close
   HTTP::Client::Response.from_io(IO::Memory.new(output.to_s))
 end
 
+# Every example starts with no requests counted: runcobo resets the counts before
+# each example when it's loaded after spec.
 describe "rate_limit" do
-  before_each { Runcobo::RateLimit.reset }
-
   it "answers 429 with Retry-After once a client is over the limit" do
     headers = HTTP::Headers{"X-Api-Key" => "a"}
     limited_request(RateLimitSpecAction, headers).status_code.should eq(200)
@@ -52,7 +54,7 @@ describe "rate_limit" do
   it "counts each limit by its own key" do
     limited_request(RateLimitSpecAction, HTTP::Headers{"X-Api-Key" => "a"}).status_code.should eq(200)
     limited_request(RateLimitSpecAction, HTTP::Headers{"X-Api-Key" => "b"}).status_code.should eq(200)
-    # Both requests came from the same (unknown) address, so the default limit of 2 is now used up.
+    # Both requests came from the same address, so the default limit of 2 is now used up.
     limited_request(RateLimitSpecAction, HTTP::Headers{"X-Api-Key" => "c"}).status_code.should eq(429)
   end
 
@@ -63,6 +65,10 @@ describe "rate_limit" do
     over = limited_request(RateLimitSpecSecond)
     over.status_code.should eq(429)
     over.body.should eq(%({"error":"slow down"}))
+  end
+
+  it "doesn't count a request whose key is nil" do
+    3.times { limited_request(RateLimitSpecFirst, peer: nil).status_code.should eq(200) }
   end
 
   it "starts a new window once the period has passed" do

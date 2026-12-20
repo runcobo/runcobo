@@ -172,6 +172,7 @@ module Runcobo::Tasks
       <<-YAML
         name: #{@name}
         database_prefix: #{prefix}   # databases: #{prefix}_development, #{prefix}_test
+        secret_environment: SESSION_SECRET   # cobo dev fills it with a development secret
 
         YAML
     end
