@@ -169,7 +169,19 @@ HTML applications should also set a `Content-Security-Policy`.
 
 ## Rate limiting
 
-Runcobo doesn't limit request rates. Do it at the proxy or load balancer, or in a `before` filter keyed by `request.remote_ip` (with [trusted proxies](/guide/proxies) configured) or by the authenticated user.
+`rate_limit` caps how often a client may call an action. Like filters, it's inherited, and each action counts on its own:
+
+```crystal
+class Sessions::CreateSession < BaseAction
+  post "/sessions"
+  rate_limit to: 10, within: 1.minute
+  rate_limit to: 1000, within: 1.day, by: current_user_id, name: "user"
+end
+```
+
+`by` is evaluated in the action and defaults to `request.remote_ip`, so configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
+
+Counts are kept in memory in fixed windows, per process: with several processes or servers, each counts on its own, and a restart starts over. For a limit shared across servers, limit at the proxy or load balancer instead.
 
 ## Checklist
 

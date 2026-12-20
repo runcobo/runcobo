@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `rate_limit to: 10, within: 1.minute` limits how often a client may call an
+  action, by `request.remote_ip` or a `by:` expression, with `name:` for more
+  than one limit. A request over it gets `rate_limited`, a `429` with
+  `Retry-After` that actions can override. Counts are kept in memory per
+  process. See Security.
+
 ## 3.5.0 - 2026-12-20
 
 ### Added
