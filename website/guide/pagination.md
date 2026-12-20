@@ -1,5 +1,5 @@
 ---
-description: Turn page and per_page input into offsets and limits with a contract, Runcobo::Pagination and a LIMIT/OFFSET query, and return the total count.
+description: Turn page and per_page input into offsets and limits with Runcobo::Pagination and a LIMIT/OFFSET query, or page by cursor with Runcobo::CursorPagination.
 ---
 
 # Pagination
@@ -94,3 +94,89 @@ Runcobo::Pagination.new(input.page, input.per_page, default_per_page: 50, max_pe
 pagination = Runcobo::Pagination.new(2, 10)
 pagination.slice((1..35).to_a)   # => [11, 12, ..., 20]
 ```
+
+## Cursor pagination
+
+Page numbers get slow deep into a large table, because the database still reads and skips every row before the `OFFSET`, and rows inserted between requests shift the pages. Cursor (keyset) pagination starts each page after the last row of the one before, by the values of the columns it's sorted on. It can only move forward one page at a time: there's no page number, no previous page and no total.
+
+The order must be unique, so end it with the primary key, and give the table an index on the same columns in the same direction:
+
+```sql [db/queries/posts.sql]
+-- name: ListPostsByCursor :many
+SELECT id, title, body, created_at FROM posts
+WHERE sqlc.narg(after_id)::bigint IS NULL
+   OR (created_at, id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::bigint)
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+```
+
+The contract takes the cursor as a string:
+
+```crystal [src/actions/posts/list_posts_contract.cr]
+class Posts::ListPostsContract < RequestValidation::Contract
+  schema do
+    optional :cursor, String
+    optional :per_page, Int32, gteq: 1, lteq: 100
+  end
+end
+```
+
+`Runcobo::CursorPagination` reads the values out of the cursor with `get?`, by name and type, and `next` writes the cursor for the following page from the last row:
+
+```crystal [src/actions/posts/list_posts.cr]
+call do
+  input = validate(ListPostsContract)
+  cursor = Runcobo::CursorPagination.new(input.cursor, input.per_page)
+  posts = store.list_posts_by_cursor(
+    after_created_at: cursor.get?(:created_at, Time),
+    after_id: cursor.get?(:id, Int64),
+    row_limit: cursor.per_page)
+  next_cursor = cursor.next(posts) { |post| {created_at: post.created_at, id: post.id} }
+  render
+end
+```
+
+```crystal [src/actions/posts/list_posts.jbuilder]
+json.array!("posts", posts) do |json, post|
+  json.partial! "posts/partials/post", post: post
+end
+json.meta do |json|
+  json.per_page cursor.per_page
+  json.next_cursor next_cursor
+end
+```
+
+```json
+{"posts": [...], "meta": {"per_page": 20, "next_cursor": "eyJjcmVhdGVkX2F0Ijoi..."}}
+```
+
+The client sends `next_cursor` back as `?cursor=` for the next page.
+
+- **`get?`** returns `nil` on the first page, when there's no cursor, so the query's `IS NULL` branch returns the first rows. Values are `String`, `Int32`, `Int64`, `Float64`, `Bool` or `Time`.
+- **`next`** returns `nil` when the page is shorter than `per_page`. A last page that happens to be full gets a cursor, and the request after it returns an empty list.
+- **The cursor** is the Base64 of those values as JSON. A cursor that can't be read, lacks a value `get?` asks for, or holds the wrong type is a `422`, like invalid input. It isn't signed: changing it only moves where the page starts, inside what the query's `WHERE` allows.
+- **Page size** follows the same rules as `Pagination`, with `default_per_page:` and `max_per_page:`.
+
+Sorting by the primary key alone takes one value:
+
+```sql
+WHERE sqlc.narg(after_id)::bigint IS NULL OR id < sqlc.narg(after_id)
+ORDER BY id DESC
+```
+
+```crystal
+posts = store.list_posts_by_cursor(after_id: cursor.get?(:id, Int64), row_limit: cursor.per_page)
+next_cursor = cursor.next(posts) { |post| {id: post.id} }
+```
+
+### Mixed directions
+
+`(a, b) < (?, ?)` compares the columns together, so it works only when they're sorted the same way. PostgreSQL, MySQL and SQLite all support it. When they're not — names A to Z, then newest first — write the comparison out:
+
+```sql
+WHERE sqlc.narg(after_id)::bigint IS NULL
+   OR name > sqlc.narg(after_name)::text
+   OR (name = sqlc.narg(after_name)::text AND id < sqlc.narg(after_id)::bigint)
+ORDER BY name ASC, id DESC
+```
+

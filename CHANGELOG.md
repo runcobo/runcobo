@@ -4,6 +4,10 @@
 
 ### Added
 
+- `Runcobo::CursorPagination` pages by cursor (keyset) instead of `OFFSET`,
+  sorted on one column or several: `cursor.get?(:id, Int64)` reads the
+  previous page's last values for the query, and `cursor.next(rows) { ... }`
+  writes the next cursor. A cursor it can't read is a `422`. See Pagination.
 - Actions have `session` and `cookies`. `session.set :user_id, user.id` and
   `session.get?(:user_id, Int64)` keep typed values in one encrypted cookie;
   `cookies.set`, `get?`, `delete`, `clear` and `cookies.encrypted` handle the

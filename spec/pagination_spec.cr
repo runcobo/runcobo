@@ -59,3 +59,53 @@ describe Runcobo::Pagination do
     end
   end
 end
+
+private record CursorSpecRow, created_at : Time, id : Int64
+
+describe Runcobo::CursorPagination do
+  rows = (1..3).map { |id| CursorSpecRow.new(Time.utc(2026, 12, 20, 8, 0, id, nanosecond: 123_456_000), id.to_i64) }
+
+  it "starts on the first page and shares the page size rules" do
+    cursor = Runcobo::CursorPagination.new(nil, 500)
+    cursor.after?.should be_false
+    cursor.get?(:id, Int64).should be_nil
+    cursor.per_page.should eq(100)
+    Runcobo::CursorPagination.new("", 0).per_page.should eq(20)
+  end
+
+  it "round-trips the last row's sort values through the next cursor" do
+    first = Runcobo::CursorPagination.new(nil, 3)
+    token = first.next(rows) { |row| {created_at: row.created_at, id: row.id} }.not_nil!
+    token.should match(/\A[A-Za-z0-9_-]+\z/)
+
+    second = Runcobo::CursorPagination.new(token, 3)
+    second.after?.should be_true
+    second.get?(:created_at, Time).should eq(rows.last.created_at)
+    second.get?(:id, Int64).should eq(3_i64)
+    second.get?("id", Int32).should eq(3)
+  end
+
+  it "has no next cursor after a page that isn't full" do
+    Runcobo::CursorPagination.new(nil, 4).next(rows) { |row| {id: row.id} }.should be_nil
+    Runcobo::CursorPagination.new(nil, 4).next([] of CursorSpecRow) { |row| {id: row.id} }.should be_nil
+  end
+
+  it "keeps strings, booleans and floats" do
+    token = Runcobo::CursorPagination.new(nil, 1).next([1]) { {name: "Zoë", pinned: true, score: 1.5} }.not_nil!
+    cursor = Runcobo::CursorPagination.new(token)
+    cursor.get?(:name, String).should eq("Zoë")
+    cursor.get?(:pinned, Bool).should be_true
+    cursor.get?(:score, Float64).should eq(1.5)
+  end
+
+  it "answers a cursor it can't read with a 422" do
+    ["%%%", "bm90IGpzb24", Base64.urlsafe_encode("[1]")].each do |bad|
+      error = expect_raises(Runcobo::Validation::RequestError) { Runcobo::CursorPagination.new(bad) }
+      error.status_code.should eq(422)
+    end
+    token = Runcobo::CursorPagination.new(nil, 1).next([1]) { {id: "x"} }.not_nil!
+    cursor = Runcobo::CursorPagination.new(token)
+    expect_raises(Runcobo::Validation::RequestError) { cursor.get?(:id, Int64) }
+    expect_raises(Runcobo::Validation::RequestError) { cursor.get?(:created_at, Time) }
+  end
+end

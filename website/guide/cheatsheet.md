@@ -395,6 +395,10 @@ See [Background Jobs](/guide/jobs) and the [Slate README](https://github.com/run
 ```crystal
 pagination = Runcobo::Pagination.new(input.page, input.per_page)   # defaults: page 1, 20 per page
 posts = store.list_posts(row_limit: pagination.per_page, row_offset: pagination.offset)
+
+cursor = Runcobo::CursorPagination.new(input.cursor, input.per_page)   # by cursor, no OFFSET
+posts = store.list_posts_by_cursor(after_id: cursor.get?(:id, Int64), row_limit: cursor.per_page)
+next_cursor = cursor.next(posts) { |post| {id: post.id} }
 ```
 
 See [Pagination](/guide/pagination).

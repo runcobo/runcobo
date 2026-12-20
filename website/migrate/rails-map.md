@@ -77,7 +77,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `protect_from_forgery` | Not needed for header auth; for cookie forms, [check a token or Origin](/guide/security#csrf-and-cookies) | Yours |
 | `authenticate_with_http_token` | Read `Authorization` in a `before` filter on an abstract base action, like the blog's `Blog::AdminAction` ([Security](/guide/security#authenticate-before-reading-the-body)) | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
-| `kaminari`, `pagy` | [`Runcobo::Pagination`](/guide/pagination) | Built in |
+| `kaminari`, `pagy` | [`Runcobo::Pagination`](/guide/pagination); `Runcobo::CursorPagination` for pagy `:keyset` | Built in |
 | Body size limits (Rack) | [Body size limit](/guide/uploads#body-size-limit) and upload limits | Built in |
 
 ## Views (Action View)
