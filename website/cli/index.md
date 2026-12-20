@@ -150,7 +150,7 @@ Runs the application and restarts it whenever you change it:
 
 1. Ensures the local development database exists and applies pending migrations (`db prepare development`).
 2. Runs `seed_command`, if configured.
-3. Builds `src/main.cr` (with `-Druncobo_dev` while OpenAPI is on, which adds [Swagger UI at `/docs`](/guide/openapi#swagger-ui)) and starts it with the development environment:
+3. Builds `src/main.cr` and starts it with the development environment:
    - `DATABASE_URL` pointing at the local development database,
    - each `development_environment` variable that isn't already set,
    - optionally a generated secret and a public base URL (see [configuration](/cli/configuration)).
@@ -173,18 +173,20 @@ A project without a `sqlc.yaml` has no database: `cobo dev` skips step 1 and set
 ## `cobo console`
 
 ```sh
-bin/cobo console
+bin/cobo console              # development
+bin/cobo console production   # with DATABASE_URL from PRODUCTION_DATABASE_URL
 ```
 
-Opens the Crystal interpreter (`crystal i`) with your application entry loaded and the development environment set. Requires a Crystal build that includes the interpreter. The entry is [`application_entry`](/cli/configuration#development-server) from `runcobo.yml`, or `src/app.cr` if present; with neither, the console starts without the app.
+Opens the Crystal interpreter (`crystal i`) with your application entry loaded and the development environment set. `staging` and `production` connect through `STAGING_DATABASE_URL` and `PRODUCTION_DATABASE_URL` instead, from the machine you run it on, so that machine needs Crystal and access to the database. Requires a Crystal build that includes the interpreter. The entry is [`application_entry`](/cli/configuration#development-server) from `runcobo.yml`, or `src/app.cr` if present; with neither, the console starts without the app.
 
 ## `cobo runner`
 
 ```sh
 bin/cobo runner scripts/backfill.cr -- --dry-run
+bin/cobo runner scripts/backfill.cr production
 ```
 
-Compiles and runs a Crystal script after loading your application entry (found as for [`console`](#cobo-console)), with the development environment. Arguments after `--` are passed to the script. The database is not prepared or seeded.
+Compiles and runs a Crystal script after loading your application entry (found as for [`console`](#cobo-console)), with the development environment, or against `staging` or `production` as for `console`. Arguments after `--` are passed to the script. The database is not prepared or seeded.
 
 ## `cobo task`
 
@@ -200,9 +202,10 @@ tasks:
 ```sh
 bin/cobo task list
 bin/cobo task run rebuild-search -- books
+bin/cobo task run rebuild-search production -- books
 ```
 
-Tasks run from the project root with the development environment: in a project with a database, `DATABASE_URL` is always the local development database, whatever your shell sets. They're for development chores; run production work as a [worker](/guide/deployment#workers) or a compiled program instead. Each element of `command` and each extra argument is passed as a separate argument — no shell is involved.
+Tasks run from the project root with the development environment: in a project with a database, `DATABASE_URL` is the local development database, whatever your shell sets. Name `staging` or `production` after the task to run it against that database through `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`, as for [`console`](#cobo-console). Each element of `command` and each extra argument is passed as a separate argument — no shell is involved.
 
 ## `cobo test`
 

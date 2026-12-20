@@ -16,17 +16,18 @@ module Runcobo::Tasks
         add queue                   Copy the Slate shard's migrations and write src/worker.cr
       Project commands (configured in runcobo.yml):
         dev                         Prepare the database, then build, run and rebuild on changes
-        db ensure|prepare|seed|console [development|test]
-        db migrate|status|wait [development|test|staging|production]
-        db rollback [development|test|staging]
+        db ensure|prepare [development|test]
+        db migrate|rollback|status|wait|seed|console [development|test|staging|production]
         db verify                   Verify dbmate rollback and replay in the test database
         db snapshot                 Export a read-only structure reference from migrations
         db --help                   Show database commands and environment options
         task list                   List project tasks
-        task run NAME [-- arguments...]   Run a configured project task
+        task run NAME [ENV] [-- arguments...]   Run a configured project task
         test [--prepare] [arguments...]  Run Crystal specs with the local test database settings
-        runner FILE [-- arguments...]    Run a Crystal script in the development environment
-        console                     Open an interactive Crystal development console
+        runner FILE [ENV] [-- arguments...]    Run a Crystal script with the application loaded
+        console [ENV]               Open an interactive Crystal console with the application loaded
+        ENV for task, runner and console is development (default), staging or production;
+        staging and production connect through STAGING_DATABASE_URL and PRODUCTION_DATABASE_URL.
         generate                    Generate typed queries with crsql
         generate --check            Compare generated queries without rewriting project files
         crsql [arguments...]        Run the bundled development generator
@@ -45,14 +46,14 @@ module Runcobo::Tasks
         rollback [ENV]    Roll back the most recent migration
         wait [ENV]        Wait for the database server to become available
         seed [ENV]        Run the configured seed command
-        console [ENV]     Open psql, mysql or sqlite3 on the selected local database
+        console [ENV]     Open psql, mysql or sqlite3 on the selected database
         verify            Check rollback and replay in a temporary schema, database or file
         snapshot          Export a read-only structure snapshot from migrations using the test database
 
       The engine (postgresql, mysql or sqlite) comes from sqlc.yaml.
       ENV defaults to development. All commands with ENV accept development or test.
-      migrate, status, rollback and wait also accept staging. Use STAGING_DATABASE_URL.
-      migrate, status and wait also accept production. Use PRODUCTION_DATABASE_URL.
+      migrate, rollback, status, wait, seed and console also accept staging and production.
+      Use STAGING_DATABASE_URL and PRODUCTION_DATABASE_URL.
       verify and snapshot always use test.
       Local databases live on a server you run (a file for SQLite).
       Use prepare to create a local database and migrate it.
@@ -114,7 +115,8 @@ module Runcobo::Tasks
         else
           raise ArgumentError.new("Unknown database operation: #{operation}") unless %w(ensure prepare seed console).includes?(operation)
           kind = args.shift? || "development"
-          raise ArgumentError.new("Unsupported local database kind") unless Database::LOCAL_KINDS.includes?(kind)
+          kinds = operation.in?("seed", "console") ? Database::LOCAL_KINDS + Database::DEPLOYMENT_KINDS : Database::LOCAL_KINDS
+          raise ArgumentError.new("Unsupported database environment for db #{operation}: #{kind}") unless kinds.includes?(kind)
           raise ArgumentError.new("Unexpected arguments") unless args.empty?
         end
         database = Database.new(Config.load(root))
@@ -140,12 +142,14 @@ module Runcobo::Tasks
         args.shift if prepare
         project(root).test(args, prepare: prepare)
       when "runner"
-        file = args.shift? || raise ArgumentError.new("Usage: cobo runner FILE [-- arguments...]")
+        file = args.shift? || raise ArgumentError.new("Usage: cobo runner FILE [ENV] [-- arguments...]")
+        kind = take_environment(args)
         args.shift if args.first? == "--"
-        project(root).runner(file, args)
+        project(root).runner(file, args, kind)
       when "console"
+        kind = take_environment(args)
         raise ArgumentError.new("Unexpected arguments") unless args.empty?
-        project(root).console
+        project(root).console(kind)
       when "generate"
         raise ArgumentError.new("Unexpected arguments") unless args.empty? || args == ["--check"]
         generator = Codegen.new(Config.load(root))
@@ -164,7 +168,7 @@ module Runcobo::Tasks
       command_args = [] of String
       wait = false
       show_help = false
-      environments = operation == "rollback" ? "development|test|staging" : "development|test|staging|production"
+      environments = "development|test|staging|production"
       parser = OptionParser.parse(args) do |options|
         options.banner = "Usage: cobo [--root PATH] db #{operation} [#{environments}] [options]"
         unless operation == "wait"
@@ -211,6 +215,11 @@ module Runcobo::Tasks
       end
     end
 
+    # An environment named right after the command, before any `--`.
+    private def self.take_environment(args : Array(String)) : String
+      ProjectCommands::KINDS.includes?(args.first?) ? args.shift : "development"
+    end
+
     private def self.project(root : Path) : ProjectCommands
       ProjectCommands.new(Database.new(Config.load(root)))
     end
@@ -219,14 +228,15 @@ module Runcobo::Tasks
       case operation = args.shift?
       when "--help", "-h", "help"
         raise ArgumentError.new("Unexpected arguments") unless args.empty?
-        STDOUT.puts("Usage: cobo task list | cobo task run NAME [-- arguments...]")
+        STDOUT.puts("Usage: cobo task list | cobo task run NAME [development|staging|production] [-- arguments...]")
       when "list"
         raise ArgumentError.new("Unexpected arguments") unless args.empty?
         project(root).list_tasks
       when "run"
         name = args.shift? || raise ArgumentError.new("task run requires a task name")
+        kind = take_environment(args)
         args.shift if args.first? == "--"
-        project(root).run_task(name, args)
+        project(root).run_task(name, args, kind)
       else
         raise ArgumentError.new("Unknown task operation: #{operation || "(missing)"}; see cobo task --help")
       end

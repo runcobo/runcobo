@@ -229,6 +229,6 @@ Keys are `<Component>.<field path>`, `operations.<operationId>` (with `.desc`, `
 
 ## Swagger UI
 
-`bin/cobo dev` serves Swagger UI at `/docs` with every document and locale `cobo openapi` wrote. Only that development build contains it. It loads Swagger UI from jsDelivr; where the CDN is slow, `bin/cobo openapi --vendor-ui` saves the assets to `swagger/ui/`.
+The app serves Swagger UI at `/docs` with every document and locale `cobo openapi` wrote, in development and in production, while `config/openapi/openapi.yml` exists. `cobo add deploy`'s scripts ship `config/openapi/` and `swagger/` with each release. An application route at `/docs` takes precedence. It loads Swagger UI from jsDelivr; where the CDN is slow, `bin/cobo openapi --vendor-ui` saves the assets to `swagger/ui/`.
 
 `cobo add openapi` also appends these conventions to an existing `AGENTS.md`, so AI assistants write `openapi` blocks the same way.

@@ -38,7 +38,7 @@ describe Runcobo::Tasks::Command do
         help.should match(/^\s{2}#{operation}\b/m)
       end
       help.should contain("ENV defaults to development")
-      help.should contain("migrate, status and wait also accept production")
+      help.should contain("migrate, rollback, status, wait, seed and console also accept staging and production")
       help.should contain("prepare [ENV]     Run ensure, then apply pending migrations")
       help.should contain("migrate [ENV]     Apply pending migrations to an existing database")
       Dir.children(root).should be_empty
@@ -47,7 +47,7 @@ describe Runcobo::Tasks::Command do
 
   it "rejects invalid operations, kinds and trailing arguments before loading configuration or creating state" do
     Runcobo::Tasks.temporary_directory("task-command-") do |root|
-      [["db", "start"], ["db", "stop"], ["db", "rollback", "production"], ["db", "prepare", "staging"], ["db", "console", "production"], ["task", "run"], ["db", "unknown"], ["db", "snapshot", "development"],
+      [["db", "start"], ["db", "stop"], ["db", "prepare", "staging"], ["db", "ensure", "production"], ["db", "seed", "nowhere"], ["task", "run"], ["console", "test"], ["db", "unknown"], ["db", "snapshot", "development"],
        ["db", "migrate", "staging", "20261125001234"], ["db", "migrate", "staging", "--url", "ignored"], ["db", "wait", "--wait-timeout"],
        ["generate", "--bad"], ["dev", "extra"], ["crsql-build", "extra"], ["unknown"]].each do |args|
         error = expect_raises(ArgumentError) { Runcobo::Tasks::Command.run(args, root) }
@@ -67,7 +67,6 @@ describe Runcobo::Tasks::Command do
       help.should contain("runcobo.yml")
       runner.run(executable, ["--version"], chdir: root, capture: true).output.should contain("Runcobo")
       runner.run(executable, ["db", "migrate", "--help"], chdir: root, capture: true).output.should contain("--migration-lock-timeout")
-      runner.run(executable, ["--root", root.to_s, "db", "rollback", "production"], capture: true, check: false).exit_code.should eq(1)
       runner.run(executable, ["unknown"], chdir: root, capture: true, check: false).exit_code.should eq(1)
       Dir.children(root).should be_empty
     end

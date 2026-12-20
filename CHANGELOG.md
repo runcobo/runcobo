@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `cobo task run NAME`, `cobo runner FILE`, `cobo console`, `cobo db seed` and
+  `cobo db console` take `staging` or `production` to run against that database
+  through `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`, from a machine
+  with Crystal.
+
+### Changed
+
+- `cobo db rollback production` is allowed.
+- Swagger UI at `/docs` is in every build while OpenAPI is on, production
+  included; `cobo dev` no longer adds `-Druncobo_dev`, and the deploy scripts
+  ship `config/openapi/` and `swagger/`.
+
 ## 3.5.0 - 2026-12-20
 
 ### Added

@@ -111,8 +111,8 @@ cobo routes       Print the application's route table
 cobo db ...       Manage local databases and migrations
 cobo generate     Generate typed queries (--check to verify them in CI)
 cobo test         Run the specs against the test database
-cobo console      Open an interactive Crystal console
-cobo runner FILE  Run a script in the development environment
+cobo console      Open an interactive Crystal console (add production to use that database)
+cobo runner FILE  Run a script with the app loaded
 cobo openapi      Write an OpenAPI document from actions, contracts and templates
 cobo add openapi  Turn on OpenAPI documents
 cobo add queue    Set up Slate background jobs: migrations, worker and the /jobs dashboard

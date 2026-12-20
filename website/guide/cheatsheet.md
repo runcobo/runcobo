@@ -38,7 +38,7 @@ See [Installation](/guide/installation).
 | `bin/cobo db prepare` / `prepare test` | Create the database if missing, then migrate |
 | `bin/cobo db migrate` | Apply pending migrations |
 | `bin/cobo db status` | Applied, pending and missing migrations |
-| `bin/cobo db rollback` | Undo the latest migration (not in production) |
+| `bin/cobo db rollback` | Undo the latest migration |
 | `bin/cobo db seed` | Load sample data |
 | `bin/cobo db console` | Open `psql`, `mysql` or `sqlite3` |
 | `bin/cobo db verify` | Check every migration rolls back and replays cleanly |
