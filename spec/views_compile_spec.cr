@@ -19,7 +19,7 @@ describe "view configuration diagnostics" do
     output = IO::Memory.new
     result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/render/unknown_engine.cr"], output: output, error: output)
     result.success?.should be_false
-    output.to_s.should contain("View engine must be :jbuilder or :water")
+    output.to_s.should contain("View engine must be :jbuilder, :water or :ecr")
   end
 
   it "rejects dynamic template" do
