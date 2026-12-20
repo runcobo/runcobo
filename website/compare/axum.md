@@ -127,7 +127,7 @@ See [Request Contracts](/guide/contracts).
 | File | `ServeFile` from tower-http, or a body with headers | `render_file path, content_type:, filename:` |
 | Redirect | `Redirect::to("/posts")` | `redirect "/posts"` |
 | No body | `StatusCode::NO_CONTENT` | `render_empty status_code: 204` |
-| Header | Return `(headers, body)`, or `AppendHeaders` | `context.response.headers[...]`, before rendering |
+| Header | Return `(headers, body)`, or `AppendHeaders` | `response.headers[...]`, before rendering |
 
 See [Responses](/guide/responses).
 

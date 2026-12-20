@@ -46,6 +46,16 @@ module Runcobo
     @session : Session? = nil
     @cookies : Cookies? = nil
 
+    # The response, like `request`: set headers and the content type here, then
+    # render as usual.
+    #
+    # ```
+    # response.headers["ETag"] = etag
+    # ```
+    def response : HTTP::Server::Response
+      @context.response
+    end
+
     # The visitor's session; see `Runcobo::Session`. Nothing is read until the
     # first call, so actions that don't use it pay nothing.
     def session : Session

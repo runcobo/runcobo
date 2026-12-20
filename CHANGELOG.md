@@ -4,6 +4,8 @@
 
 ### Added
 
+- Actions have `response`, like `request`: `response.headers["ETag"] = etag`
+  instead of `context.response.headers[...]`.
 - `Runcobo::CursorPagination` pages by cursor (keyset) instead of `OFFSET`,
   sorted on one column or several: `cursor.get?(:id, Int64)` reads the
   previous page's last values for the query, and `cursor.next(rows) { ... }`

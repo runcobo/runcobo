@@ -123,7 +123,7 @@ See [Request Contracts](/guide/contracts).
 | File | `FileResponse(path, filename=...)` | `render_file path, content_type:, filename:` |
 | Redirect | `RedirectResponse("/posts")` | `redirect "/posts"` |
 | No body | `Response(status_code=204)` | `render_empty status_code: 204` |
-| Header | A `response: Response` parameter, then `response.headers[...]` | `context.response.headers[...]`, before rendering |
+| Header | A `response: Response` parameter, then `response.headers[...]` | `response.headers[...]`, before rendering |
 
 See [Responses](/guide/responses).
 

@@ -166,7 +166,7 @@ Status codes: `422` invalid input, `400` unreadable body, `413` too large, `415`
 | `render_empty` | No body | 200 |
 | `redirect(url)` | A redirect | 302 |
 
-Each of them takes `status_code:`. Set headers with `context.response.headers` before rendering. See [Responses](/guide/responses).
+Each of them takes `status_code:`. Set headers with `response.headers` before rendering. See [Responses](/guide/responses).
 
 ## Filters
 
@@ -304,8 +304,8 @@ I18n.with_locale("zh-CN") { ... }               # for workers, mailers, spawned 
 
 # in a before filter on the base action
 I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)
-context.response.headers["Content-Language"] = I18n.locale
-context.response.headers.add("Vary", "Accept-Language")
+response.headers["Content-Language"] = I18n.locale
+response.headers.add("Vary", "Accept-Language")
 ```
 
 - A missing key, a key missing from one locale, a missing plural form or a wrong argument is a compile error.

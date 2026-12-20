@@ -158,7 +158,7 @@ abstract class Blog::BaseAction < ::BaseAction
   before security_headers
 
   private def security_headers
-    headers = context.response.headers
+    headers = response.headers
     headers["X-Content-Type-Options"] = "nosniff"
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     headers["X-Frame-Options"] = "DENY"

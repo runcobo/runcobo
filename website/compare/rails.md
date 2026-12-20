@@ -125,7 +125,7 @@ See [Request Contracts](/guide/contracts).
 | File | `send_file path, filename: ...` | `render_file path, content_type:, filename:` |
 | Redirect | `redirect_to posts_path` | `redirect "/posts"` |
 | No body | `head :no_content` | `render_empty status_code: 204` |
-| Header | `response.headers[...]` | `context.response.headers[...]`, before rendering |
+| Header | `response.headers[...]` | `response.headers[...]`, before rendering |
 
 See [Responses](/guide/responses).
 
