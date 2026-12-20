@@ -4,6 +4,10 @@
 
 ### Added
 
+- Jobs keep the request's ID and locale. With Slate 0.4, a job's log lines
+  carry the `request_id` of the request that enqueued it, and the `src/jobs/job.cr`
+  that `cobo add queue` writes captures `I18n.locale` and runs each job in it.
+  `cobo add queue` and the docs add Slate `~> 0.4.0`. See Background Jobs.
 - `request.url` is the full address the client asked for, query string
   included, with the scheme and host from trusted proxies.
 - Actions have `response`, like `request`: `response.headers["ETag"] = etag`

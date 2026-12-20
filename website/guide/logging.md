@@ -87,6 +87,21 @@ class Posts::CreatePost < Blog::AdminAction
 end
 ```
 
+### In spawned fibers and jobs
+
+The ID lives in the log context of the fiber that handles the request, and `LogHandler` clears it when the request ends, so the next request on a kept-alive connection starts without it. A fiber you `spawn` starts with an empty context, so pass the ID along:
+
+```crystal
+request_id = request.request_id
+spawn do
+  Log.with_context(request_id: request_id) do
+    Posts::Log.info { "thumbnail_started id=#{post.id}" }
+  end
+end
+```
+
+Background jobs need nothing: with Slate 0.4, a job enqueued during a request runs with that request's ID in its log context. See [The request's ID and locale](/guide/jobs#the-request-s-id-and-locale).
+
 ## Configuring output
 
 Use the standard `Log.setup` in `src/main.cr`, before starting the server. Pick one of these — a later `Log.setup` replaces an earlier one:
