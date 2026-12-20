@@ -149,7 +149,7 @@ export default defineConfig({
           { text: 'Real-time: Events & WebSockets', link: '/guide/realtime' },
           { text: 'Background Jobs', link: '/guide/jobs' },
           { text: 'Security', link: '/guide/security' },
-          { text: 'Cookies & Signed Messages', link: '/guide/cookies' },
+          { text: 'Cookies & Sessions', link: '/guide/cookies' },
         ],
       },
       {

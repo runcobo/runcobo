@@ -66,7 +66,7 @@ Yes, and server-sent events too. Declare a route with `ws "/path"` and accept th
 
 ### Are there sessions or cookie authentication?
 
-There's no built-in session store. Keep a session in a [`Runcobo::EncryptedCookie`](/guide/cookies#encrypted-cookies), or read and write cookies through `context.response.cookies` ([Responses](/guide/responses#headers-cookies-and-status)), and authenticate in a `before` filter. If you use cookies for HTML forms, add CSRF protection — see [Security](/guide/security#csrf-and-cookies).
+Every action has `session`, kept in an encrypted cookie, and `cookies` for other cookies; authenticate in a `before` filter. Using `session` on a form submission also refuses cross-site requests. See [Cookies & Sessions](/guide/cookies). For a sign-in you can end from the server, keep sign-ins in a table ([A sign-in you can revoke](/guide/cookies#a-sign-in-you-can-revoke)).
 
 ### Background jobs?
 

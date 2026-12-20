@@ -4,6 +4,14 @@
 
 ### Added
 
+- Actions have `session` and `cookies`. `session.set :user_id, user.id` and
+  `session.get?(:user_id, Int64)` keep typed values in one encrypted cookie;
+  `cookies.set`, `get?`, `delete`, `clear` and `cookies.encrypted` handle the
+  rest. Both are read on first use and written only when changed. A non-GET
+  request that uses `session` is checked with `Sec-Fetch-Site` (or `Origin`),
+  and a cross-site one gets a `403`. They use `SESSION_SECRET`;
+  `Runcobo.session expires_in:` changes the 14-day default. See Cookies &
+  Sessions.
 - `<%= partial "posts/partials/post" %>` renders an ECR partial from the view
   root; it sees the template's variables.
 - `Runcobo::CircuitBreaker` stops calling a failing service: after
@@ -27,6 +35,8 @@
 ### Changed
 
 - `cobo db rollback production` is allowed.
+- `EncryptedCookie#read?` sees a value written earlier in the same request,
+  and a deleted one reads as `nil`.
 - Swagger UI at `/docs` is in every build while OpenAPI is on, production
   included; `cobo dev` no longer adds `-Druncobo_dev`, and the deploy scripts
   ship `config/openapi/` and `swagger/`.

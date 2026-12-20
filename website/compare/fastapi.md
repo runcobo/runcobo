@@ -235,8 +235,8 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| Session | Starlette `SessionMiddleware`, a signed cookie | `Runcobo::EncryptedCookie`, no server store |
-| Set a cookie | `response.set_cookie(...)` | `SESSION_COOKIE.write(context, value)` |
+| Session | Starlette `SessionMiddleware`, a signed cookie | `session.set` / `get?`, in an encrypted cookie |
+| Set a cookie | `response.set_cookie(...)` | `cookies.set :name, value` |
 | Signed token | itsdangerous, or JWT | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | Your own, for example Fernet | `Runcobo::MessageEncryptor` |
 

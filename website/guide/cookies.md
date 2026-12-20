@@ -1,51 +1,118 @@
 ---
-description: Keep a session in an encrypted cookie, and sign or encrypt values you hand to clients — password-reset links, signed URLs, invitations — with MessageVerifier and MessageEncryptor.
+description: Keep a visitor's session, set plain and encrypted cookies from actions, and sign or encrypt values you hand to clients — password-reset links, signed URLs, invitations — with MessageVerifier and MessageEncryptor.
 ---
 
-# Cookies & Signed Messages
+# Cookies & Sessions
 
-Runcobo has no session store. To remember a signed-in user, keep their ID in an [encrypted cookie](#encrypted-cookies). To hand any other value to a client and trust it when it comes back, [sign or encrypt it](#signed-and-encrypted-messages). Both use a secret from the environment.
+Every action has `session` for a signed-in visitor and `cookies` for any other cookie. Both are read only when an action first calls them, so actions that don't use them pay nothing. To hand any other value to a client and trust it when it comes back, [sign or encrypt it](#signed-and-encrypted-messages).
 
-For plain cookies, read `context.request.cookies` and write `context.response.cookies` ([Responses](/guide/responses#headers-cookies-and-status)). If you authenticate HTML forms with a cookie, also protect them against CSRF — see [Security](/guide/security#csrf-and-cookies).
+They need a secret in `SESSION_SECRET` (see [Secrets](#secrets)). `cobo dev` sets one for development.
 
 The examples assume an app with users, such as the blog with sign-in added.
 
-## Encrypted cookies
+## Session
 
-Declare each cookie once, with its name, secret and lifetime, and read, write and delete it by that name:
-
-```crystal [src/app.cr]
-module Blog
-  SESSION_COOKIE = Runcobo::EncryptedCookie.new("session", secret: ENV["SESSION_SECRET"], expires_in: 14.days)
-end
-```
+The session keeps a few values in one encrypted cookie, `_session`. Set a value and read it back with its type:
 
 ```crystal
-Blog::SESSION_COOKIE.write(context, user.id.to_s) # sign in
-Blog::SESSION_COOKIE.read?(context)               # in a before filter: "42", or nil
-Blog::SESSION_COOKIE.delete(context)              # sign out
+session.set :user_id, user.id          # sign in
+session.get?(:user_id, Int64)          # => Int64?
+session.get(:user_id, Int64)           # raises KeyError if it's missing
+session.get?(:locale)                  # without a type, String?
+session.delete :locale
+session.clear                          # sign out: deletes the cookie
 ```
 
-- **The value is encrypted** with a [`MessageEncryptor`](#signed-and-encrypted-messages): clients can't read or change it. `read?` returns `nil` when there's no cookie, or it was changed, has expired, or came from another cookie — the cookie's name is the encryption purpose.
-- **`expires_in`** sets both the cookie's `Max-Age` and the value's expiry, so they always agree. Without it, the cookie lasts until the browser closes and its value never expires.
-- **Attributes:** always `HttpOnly`; `Secure` when the request came over HTTPS (behind a proxy, list it in [trusted proxies](/guide/proxies)); `SameSite=Lax` unless you pass `same_site: :strict` or `:none` (which always adds `Secure`); `Path=/` unless you pass `path:`, and `domain:` if you need one.
-- **`delete`** uses the same path and domain as `write`, so the browser really removes the cookie.
-- **Size:** `write` raises if the cookie would be over 4 KB, which browsers drop without an error. Keep an ID in the cookie, not a whole record.
-- **`old_secrets:`** rotates the secret, as for [`MessageEncryptor`](#rotating-a-secret).
+- **Values** are `String`, `Int32`, `Int64`, `Float64` or `Bool`. `get?` returns `nil` when the value is missing or has another type, and the compiler makes you handle that `nil`. Keep IDs in the session, not records: a cookie holds 4 KB.
+- **It is encrypted:** clients can neither read nor change it. A changed or expired cookie reads as an empty session.
+- **It lasts 14 days** from the last change. `Runcobo.session expires_in: 30.days` changes that, and `secret:` and `cookie_name:` the other defaults, once in `src/app.cr`.
+- **Cross-site requests are refused.** On a request other than `GET`, `HEAD` or `OPTIONS`, the first use of `session` checks that the browser sent it from your site, by `Sec-Fetch-Site` (sent by every current browser) or else `Origin`, and answers a cross-site one with a `403`. This is what protects forms against [CSRF](/guide/security#csrf-and-cookies). Clients that send neither header, such as a mobile app, aren't browsers and are let through.
 
-Wrap it in your base action once, so actions read like the domain:
+Read the session in one place, so the key is written once:
 
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
   private def current_user_id? : Int64?
-    Blog::SESSION_COOKIE.read?(context).try(&.to_i64?)
+    session.get?(:user_id, Int64)
   end
 end
 ```
 
+### A sign-in you can revoke
+
+Signing out deletes the cookie from the browser, but a copied cookie keeps working until it expires. To end a sign-in from the server — sign out everywhere, or after a password change — keep sign-ins in a table and only the row's ID in the session, as Rails 8's authentication generator does:
+
+```sql [db/migrations/20261220120000_create_sessions.sql]
+-- migrate:up
+CREATE TABLE sessions (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- migrate:down
+DROP TABLE sessions;
+```
+
+With queries `create_session`, `get_session?`, `delete_session` and `delete_user_sessions` written for it ([Database](/guide/database)):
+
+```crystal
+session.set :session_id, store.create_session(user_id: user.id).id    # sign in
+
+private def current_user_id? : Int64?                                  # in the base action
+  if id = session.get?(:session_id, Int64)
+    store.get_session?(id: id).try(&.user_id)
+  end
+end
+
+store.delete_session(id: session.get(:session_id, Int64))              # sign out here
+session.clear
+store.delete_user_sessions(user_id: user.id)                           # sign out everywhere
+```
+
+## Cookies
+
+`cookies` sets and reads other cookies:
+
+```crystal
+cookies.set :theme, "dark"                             # until the browser closes
+cookies.set :theme, "dark", expires_in: 365.days
+cookies.get?(:theme)                                   # => "dark", or nil
+cookies.get(:theme)                                    # raises KeyError if it's missing
+cookies.delete :theme
+cookies.clear                                          # every cookie the request sent
+
+cookies.encrypted.set :cart, cart.id.to_s, expires_in: 7.days
+cookies.encrypted.get?(:cart)
+```
+
+- **Attributes:** `HttpOnly` unless you pass `http_only: false` for a value JavaScript reads; `Secure` when the request came over HTTPS (behind a proxy, list it in [trusted proxies](/guide/proxies)); `SameSite=Lax` unless you pass `same_site: :strict` or `:none` (which always adds `Secure`); `Path=/` unless you pass `path:`, and `domain:` if you need one.
+- **`get?` sees what this request set**, so a value set in a `before` filter reads back in `call`.
+- **`delete` needs the same `path` and `domain`** the cookie was set with, or the browser keeps it.
+- **`clear` deletes only what it can see.** A request carries cookie names and values, not their path or domain, so `clear` deletes each with the default `Path=/`. It also deletes the session and any cookie that other scripts on your domain set. To sign out, use `session.clear`.
+- **`cookies.encrypted`** encrypts with `SESSION_SECRET`, so clients can neither read nor change the value, and `set` raises if the cookie would be over 4 KB, which browsers drop without an error.
+
+## Encrypted cookies outside an action
+
+`session` and `cookies` belong to actions. To read or write an encrypted cookie anywhere else you have an `HTTP::Server::Context`, such as a handler, declare it once with `Runcobo::EncryptedCookie`:
+
+```crystal [src/app.cr]
+module Blog
+  PREVIEW_COOKIE = Runcobo::EncryptedCookie.new("preview", secret: ENV["SESSION_SECRET"], expires_in: 1.hour)
+end
+```
+
+```crystal
+Blog::PREVIEW_COOKIE.write(context, "draft-7")
+Blog::PREVIEW_COOKIE.read?(context)        # => "draft-7", or nil
+Blog::PREVIEW_COOKIE.delete(context)
+```
+
+It has the same attributes as `cookies.encrypted`, with `expires_in:`, `path:`, `domain:`, `same_site:` and `old_secrets:` on `new`. The cookie's name is its encryption purpose, so a value can't be moved from one cookie to another.
+
 ## Signed and encrypted messages
 
-To hand a value to a client and trust it when it comes back — a password-reset link, a signed download URL, an invitation — sign or encrypt it with a secret. (For a cookie, use [`EncryptedCookie`](#encrypted-cookies), which is built on these.)
+To hand a value to a client and trust it when it comes back — a password-reset link, a signed download URL, an invitation — sign or encrypt it with a secret. (For a cookie, use [`session`](#session) or [`cookies.encrypted`](#cookies), which are built on these.)
 
 | | Client can read it | Client can change it |
 | --- | --- | --- |

@@ -424,15 +424,18 @@ end
 
 ```crystal [src/app.cr]
 module Blog
-  SESSION_COOKIE = Runcobo::EncryptedCookie.new("session", secret: ENV["SESSION_SECRET"], expires_in: 14.days)
-  RESET_LINKS    = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
+  RESET_LINKS = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
 end
 ```
 
 ```crystal
-Blog::SESSION_COOKIE.write(context, user.id.to_s)   # sign in
-Blog::SESSION_COOKIE.read?(context)                 # "42", or nil
-Blog::SESSION_COOKIE.delete(context)                # sign out
+session.set :user_id, user.id                       # sign in
+session.get?(:user_id, Int64)                       # => Int64?
+session.clear                                       # sign out
+
+cookies.set :theme, "dark", expires_in: 365.days
+cookies.get?(:theme)                                # "dark", or nil
+cookies.encrypted.set :cart, cart.id.to_s
 
 token = Blog::RESET_LINKS.generate(user.id.to_s, purpose: "password_reset", expires_in: 30.minutes)
 Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")   # the value, or nil
@@ -445,7 +448,7 @@ Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")   # the value,
 | Concern | What to write |
 | --- | --- |
 | CORS (Cross-Origin Resource Sharing) | `Runcobo::CORSHandler.new(origins: ["https://app.example.com"])` in the handlers |
-| CSRF (Cross-Site Request Forgery) | With cookie sessions, check a token or the `Origin` header in a `before` filter |
+| CSRF (Cross-Site Request Forgery) | Automatic for `session` on non-GET requests (`Sec-Fetch-Site`, then `Origin`); otherwise check `Origin` in a `before` filter |
 | Behind a proxy | `Runcobo.start(proxy_config: Runcobo::ProxyConfig.new(trusted_proxies: ["10.0.0.0/8"]))`, then `request.remote_ip` |
 | Headers | Set `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` in a `before` filter |
 | HTML | Text in Water is escaped; escape attribute values yourself with `HTML.escape` |

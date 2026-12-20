@@ -36,7 +36,15 @@ module Runcobo
     #   `nil` makes a browser-session cookie whose value never expires.
     # - `path`, `domain`: where browsers send the cookie.
     # - `same_site`: `:lax` by default; `:none` always adds `Secure`.
-    def initialize(@name : String, *, secret : String, old_secrets : Enumerable(String) = [] of String,
+    def self.new(name : String, *, secret : String, old_secrets : Enumerable(String) = [] of String,
+                 expires_in : Time::Span? = nil, path : String = "/", domain : String? = nil,
+                 same_site : HTTP::Cookie::SameSite = :lax)
+      new(name, encryptor: MessageEncryptor.new(secret, old_secrets: old_secrets),
+        expires_in: expires_in, path: path, domain: domain, same_site: same_site)
+    end
+
+    # Shares an encryptor between cookies, so its keys are derived once.
+    def initialize(@name : String, *, @encryptor : MessageEncryptor,
                    @expires_in : Time::Span? = nil, @path : String = "/", @domain : String? = nil,
                    @same_site : HTTP::Cookie::SameSite = :lax)
       begin
@@ -47,14 +55,13 @@ module Runcobo
       if (span = expires_in) && span <= Time::Span.zero
         raise ArgumentError.new("expires_in must be positive")
       end
-      @encryptor = MessageEncryptor.new(secret, old_secrets: old_secrets)
     end
 
     # The value in the request's cookie, or `nil` if there is none, or it was
     # changed, has expired or was made for another cookie.
     def read?(context : HTTP::Server::Context) : String?
-      cookie = context.request.cookies[name]?
-      @encryptor.decrypt?(cookie.value, purpose: name) if cookie
+      cookie = context.response.cookies[name]? || context.request.cookies[name]?
+      @encryptor.decrypt?(cookie.value, purpose: name) if cookie && !cookie.value.empty?
     end
 
     # Sets the cookie to `value` on the response. Raises `ArgumentError` if the

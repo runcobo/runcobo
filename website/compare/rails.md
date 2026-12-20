@@ -237,8 +237,8 @@ See [OpenAPI Documents](/guide/openapi).
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| Session | `session[...]`, an encrypted cookie | `Runcobo::EncryptedCookie`, no server store |
-| Set a cookie | `cookies.encrypted[:name] = value` | `SESSION_COOKIE.write(context, value)` |
+| Session | `session[:user_id] = id`, an encrypted cookie | `session.set :user_id, id`, an encrypted cookie |
+| Set a cookie | `cookies.encrypted[:name] = value` | `cookies.encrypted.set :name, value` |
 | Signed token | `ActiveSupport::MessageVerifier` | `Runcobo::MessageVerifier#generate` / `verify?` |
 | Encrypted token | `ActiveSupport::MessageEncryptor` | `Runcobo::MessageEncryptor` |
 
