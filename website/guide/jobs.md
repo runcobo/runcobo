@@ -14,7 +14,7 @@ Add the shard, install it and let `cobo` copy its migrations:
 dependencies:
   slate:
     github: runcobo/slate
-    version: ~> 0.3.0
+    version: ~> 0.4.0
 ```
 
 ```sh
@@ -38,6 +38,8 @@ require "./jobs/**"
 `src/jobs/job.cr` gives jobs the store the way the `RouteHandler` gives it to actions: `Blog::Job` holds it, and `Blog::Worker#build_job`, which `src/worker.cr` passes to Slate, sets it before each job runs.
 
 ```crystal [src/jobs/job.cr]
+Slate.capture_context { |context| context["locale"] = I18n.locale }
+
 abstract class Blog::Job < Slate::Job
   getter! store : Blog::Store::Queries
 
@@ -53,10 +55,23 @@ class Blog::Worker < Slate::Worker
   def build_job(job : Slate::Job) : Slate::Job
     job.is_a?(Blog::Job) ? job.inject(@store) : job
   end
+
+  def around_perform(job : Slate::Job, & : -> Nil) : Nil
+    I18n.with_locale(job.context["locale"]? || I18n.default_locale) { yield }
+  end
 end
 ```
 
-Add other dependencies, such as a mailer, the same way. `Blog::Worker` is also where `around_perform`, `on_failed` and `on_shutdown` go.
+Add other dependencies, such as a mailer, the same way. `Blog::Worker` is also where `on_failed` and `on_shutdown` go.
+
+### The request's ID and locale
+
+A job runs later, in the worker, so it would start with no request ID in its logs and in the default locale. Slate stores a small context with each job instead:
+
+- **The request ID** in the log context at enqueue is set again while the job runs, so the job's log lines carry the ID of the request that enqueued it. Slate does this by itself.
+- **The locale** is captured by `Slate.capture_context` and restored by `around_perform` above, so an email the job sends uses the reader's language.
+
+Add other values, such as a tenant ID, to the same block, and read them with `job.context["tenant_id"]?`.
 
 ## Use it
 
