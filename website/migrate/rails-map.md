@@ -30,7 +30,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `rails server`, code reloading | `bin/cobo dev`: rebuilds and restarts on save | Built in |
 | `rails console`, `rails runner` | `bin/cobo console`, `bin/cobo runner FILE` | Built in |
 | `rails dbconsole` | `bin/cobo db console` | Built in |
-| Rake tasks | Project tasks in `runcobo.yml`, run with `bin/cobo task run NAME` — development only: they always use the development database | Built in |
+| Rake tasks | Project tasks in `runcobo.yml`, run with `bin/cobo task run NAME [production]` | Built in |
 | `rails routes` | `bin/cobo routes` | Built in |
 | `rails generate` | No code generators; `cobo init`, `cobo add deploy` and `cobo add openapi` set up a project | — |
 | Bootsnap | Not needed: the app is compiled | — |

@@ -16,10 +16,14 @@ module Runcobo::Tasks
       end
     end
 
-    def run_task(name : String, arguments : Array(String))
+    # Where task, runner and console run: development, or staging and production
+    # through STAGING_DATABASE_URL and PRODUCTION_DATABASE_URL, as migrations do.
+    KINDS = %w(development staging production)
+
+    def run_task(name : String, arguments : Array(String), kind : String = "development")
       task = @database.settings.tasks[name]? || raise ArgumentError.new("Unknown project task: #{name}")
       command = task.command.first?.try(&.presence) || raise ArgumentError.new("Project task #{name} has no command")
-      run_development(command, task.command[1..] + arguments)
+      run_development(command, task.command[1..] + arguments, environment_for(kind))
     end
 
     def test(arguments : Array(String), *, prepare : Bool)
@@ -36,29 +40,38 @@ module Runcobo::Tasks
         input: Process::Redirect::Inherit)
     end
 
-    def runner(file : String, arguments : Array(String))
+    def runner(file : String, arguments : Array(String), kind : String = "development")
       script = source_file(file)
+      environment = environment_for(kind)
       if entry = application_entry
         with_script([entry, script]) do |path|
-          run_development("crystal", ["run", path, "--"] + arguments)
+          run_development("crystal", ["run", path, "--"] + arguments, environment)
         end
       else
-        run_development("crystal", ["run", script.to_s, "--"] + arguments)
+        run_development("crystal", ["run", script.to_s, "--"] + arguments, environment)
       end
     end
 
-    def console
+    def console(kind : String = "development")
       if entry = application_entry
         with_script([entry], prelude: true) do |path|
-          environment = development_environment
+          environment = environment_for(kind)
           result = @database.runner.run("crystal", ["env", "CRYSTAL_PATH"], env: environment,
             chdir: @database.settings.root, capture: true)
           environment["CRYSTAL_PATH"] = [File.dirname(path), result.output.strip].join(Process::PATH_DELIMITER)
           run_development("crystal", ["i", "--prelude", File.basename(path, ".cr")], environment)
         end
       else
-        run_development("crystal", ["i"])
+        run_development("crystal", ["i"], environment_for(kind))
       end
+    end
+
+    private def environment_for(kind : String) : Hash(String, String)
+      raise ArgumentError.new("Expected an environment: #{KINDS.join(", ")}") unless KINDS.includes?(kind)
+      return development_environment if kind == "development"
+      environment = @database.connection_environment
+      environment["DATABASE_URL"] = @database.migration_database_url(kind, "migrate") if @database.settings.engine?
+      environment
     end
 
     private def development_environment

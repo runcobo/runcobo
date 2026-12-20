@@ -473,16 +473,13 @@ describe "OpenAPI checks in tests" do
 end
 
 describe "Swagger UI" do
-  it "serves /docs only in development builds" do
+  it "serves /docs in every build while OpenAPI is on" do
     Runcobo::Tasks.temporary_directory("openapi-docs-") do |root|
       OpenAPITaskSpec.project(root)
       OpenAPITaskSpec.cobo(root, ["openapi"]).exit_code.should eq(0)
-      result = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "-Druncobo_dev", "spec/docs.cr"],
-        chdir: root, capture: true, check: false)
+      # Every build serves /docs, a release build included.
+      result = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "spec/docs.cr"], chdir: root, capture: true, check: false)
       result.exit_code.should eq(0), result.output + result.error
-      production = Runcobo::Tasks::Runner.new.run("crystal", ["spec", "spec/docs.cr"], chdir: root, capture: true, check: false)
-      production.exit_code.should_not eq(0)
-      (production.output + production.error).should contain("got: 404")
     end
   end
 

@@ -64,6 +64,39 @@ describe Runcobo::Tasks::ProjectCommands do
     end
   end
 
+  it "runs tasks against staging or production through their database URLs" do
+    Runcobo::Tasks.temporary_directory("cobo-project-") do |root|
+      File.write(root / "runcobo.yml", <<-YAML)
+        name: example
+        database_prefix: example
+        database_user: tester
+        database_port: 55439
+        tasks:
+          report:
+            command: [sh, report.sh]
+        YAML
+      FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
+      runner = TaskSpec::FakeRunner.new
+      database = ProjectTestDatabase.new(Runcobo::Tasks::Config.load(root), runner)
+      project = Runcobo::Tasks::ProjectCommands.new(database)
+      production = "postgresql://app@db.example/app?sslmode=require"
+      ENV["PRODUCTION_DATABASE_URL"] = production
+      begin
+        project.run_task("report", ["now"], "production")
+        call = runner.calls.last
+        call[:env].not_nil!["DATABASE_URL"].should eq(production)
+        call[:args].should eq(["report.sh", "now"])
+        project.run_task("report", [] of String)
+        runner.calls.last[:env].not_nil!["DATABASE_URL"].should eq(database.database_url("development"))
+        expect_raises(ArgumentError, "Expected an environment: development, staging, production") do
+          project.run_task("report", [] of String, "test")
+        end
+      ensure
+        ENV.delete("PRODUCTION_DATABASE_URL")
+      end
+    end
+  end
+
   it "optionally prepares the test database before running specs and forwards their arguments" do
     runner = TaskSpec::FakeRunner.new
     database = ProjectTestDatabase.new(TaskSpec.settings(TaskSpec::PROJECT), runner)
