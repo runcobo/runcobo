@@ -40,6 +40,12 @@ module Runcobo
       @request = @context.request
     end
 
+    # Escapes a value for HTML. ECR's `<%= %>` prints values as they are, so write
+    # `<%= h(post.title) %>` for anything that comes from a user.
+    protected def h(value) : String
+      HTML.escape(value.to_s)
+    end
+
     macro call(&body)
       # :nodoc:
       def self.openapi_source_file : String?

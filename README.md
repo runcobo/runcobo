@@ -25,7 +25,7 @@ template beside it in the same folder.
 
 - **Typed input** — request contracts for path, query, form and JSON input; invalid requests get a structured `422` automatically.
 - **OpenAPI documents** — `cobo openapi` writes them from the actions, contracts and templates themselves, and the specs check responses against them.
-- **Compile-time views** — Jbuilder (JSON) and Water (HTML) templates, layouts and partials checked by the compiler.
+- **Compile-time views** — Jbuilder (JSON), Water and ECR (HTML) templates, layouts and partials checked by the compiler.
 - **SQL-first ORM** — [crsql](https://github.com/shootingfly/sqlc-gen-crystal) generates typed query methods from the SQL you write, for PostgreSQL, MySQL and SQLite.
 - **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and staging/production migration commands.
 - **Production server** — request IDs, structured logging, error handling with `rescue_from`, uploads, static files, trusted proxies, TLS and graceful shutdown.
