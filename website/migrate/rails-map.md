@@ -69,7 +69,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `redirect_to` | `redirect(url)` | Built in |
 | `send_file` / `send_data` | `render_file(path, content_type:)` / `render_body(body, content_type:)` | Built in |
 | `ActionController::Live`, SSE | `stream do \|events\| … end` ([Real-time](/guide/realtime)) | Built in |
-| `cookies` | `context.request.cookies`, `context.response.cookies` | Stdlib |
+| `request`, `response`, `response.headers[...]` | `request`, `response`, `response.headers[...]` | Built in |
 | `cookies[:theme] = "dark"`, `cookies[:theme]` | `cookies.set :theme, "dark"`, `cookies.get?(:theme)` ([Cookies](/guide/cookies#cookies)) | Built in |
 | `cookies.encrypted`, `cookies.signed` | `cookies.encrypted.set` / `get?`; no signed cookies | Built in |
 | `session[:user_id] = id`, `reset_session` | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, `session.clear` ([Session](/guide/cookies#session)); no `flash` | Built in |

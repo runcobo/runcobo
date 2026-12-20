@@ -96,9 +96,9 @@ class Posts::ExportPost < Blog::BaseAction
     if post = store.get_post?(id: input.id)
       body = "#{post.title}\n"
       etag = %("#{Digest::SHA1.hexdigest(body)}")
-      context.response.headers["ETag"] = etag
+      response.headers["ETag"] = etag
       if request.method == "HEAD"
-        context.response.content_length = body.bytesize
+        response.content_length = body.bytesize
         render_empty content_type: "text/plain"
       elsif request.headers["If-None-Match"]? == etag
         render_empty status_code: 304
@@ -118,11 +118,11 @@ end
 
 ## Headers, cookies and status
 
-Use `context.response` for anything the render methods don't cover. Set headers **before** rendering — once the body starts, headers are sent:
+Use `response`, the action's `context.response`, for anything the render methods don't cover. Set headers **before** rendering — once the body starts, headers are sent:
 
 ```crystal
 call do
-  context.response.headers["Cache-Control"] = "private, max-age=60"
+  response.headers["Cache-Control"] = "private, max-age=60"
   cookies.set :theme, "dark"
   render_json({ok: true})
 end

@@ -125,7 +125,7 @@ See [Request Contracts](/guide/contracts).
 | File | `response()->download($path, $name)` | `render_file path, content_type:, filename:` |
 | Redirect | `redirect('/posts')` | `redirect "/posts"` |
 | No body | `response()->noContent()` | `render_empty status_code: 204` |
-| Header | `->header('X-Key', ...)` | `context.response.headers[...]`, before rendering |
+| Header | `->header('X-Key', ...)` | `response.headers[...]`, before rendering |
 
 See [Responses](/guide/responses).
 

@@ -159,7 +159,7 @@ abstract class Blog::BaseAction < Runcobo::Action
   rescue_from Runcobo::CircuitBreaker::Open, with: service_unavailable
 
   private def service_unavailable(error : Runcobo::CircuitBreaker::Open)
-    context.response.headers["Retry-After"] = error.retry_after.total_seconds.ceil.to_i.to_s
+    response.headers["Retry-After"] = error.retry_after.total_seconds.ceil.to_i.to_s
     render_json({error: "service_unavailable"}, status_code: 503)
   end
 end

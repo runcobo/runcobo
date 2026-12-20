@@ -9,8 +9,8 @@ abstract class Blog::BaseAction < ::BaseAction
   # Accept-Language header.
   private def set_locale
     I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)
-    context.response.headers["Content-Language"] = I18n.locale
-    context.response.headers.add("Vary", "Accept-Language")
+    response.headers["Content-Language"] = I18n.locale
+    response.headers.add("Vary", "Accept-Language")
   end
 
   private def not_found(resource : String)

@@ -130,7 +130,7 @@ See [Request Contracts](/guide/contracts).
 | File | `c.FileAttachment(path, name)` | `render_file path, content_type:, filename:` |
 | Redirect | `c.Redirect(http.StatusFound, "/posts")` | `redirect "/posts"` |
 | No body | `c.Status(http.StatusNoContent)` | `render_empty status_code: 204` |
-| Header | `c.Header(...)` | `context.response.headers[...]`, before rendering |
+| Header | `c.Header(...)` | `response.headers[...]`, before rendering |
 
 See [Responses](/guide/responses).
 

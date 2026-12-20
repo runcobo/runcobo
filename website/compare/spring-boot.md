@@ -122,7 +122,7 @@ See [Request Contracts](/guide/contracts).
 | File | `ResponseEntity<Resource>` | `render_file path, content_type:, filename:` |
 | Redirect | `"redirect:/posts"` or a `302` `ResponseEntity` | `redirect "/posts"` |
 | No body | `ResponseEntity.noContent().build()` | `render_empty status_code: 204` |
-| Header | `ResponseEntity.ok().header(...)` | `context.response.headers[...]`, before rendering |
+| Header | `ResponseEntity.ok().header(...)` | `response.headers[...]`, before rendering |
 
 See [Responses](/guide/responses).
 
