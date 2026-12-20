@@ -4,6 +4,9 @@
 
 ### Added
 
+- `render engine: :ecr` renders Crystal's ECR templates (`.ecr`) as HTML,
+  with layouts that print the page with `<%= yield_content %>`. Actions get
+  `h(value)` to escape HTML, since ECR prints values as they are.
 - The deploy scripts read the config file named in `DEPLOY_CONFIG` (default
   `deploy/config.sh`), and the config sets `NGINX_CONF`, so one codebase can be
   deployed as several services, each with its own `WEB_MAIN`. The Project
@@ -13,6 +16,12 @@
 
 - `cobo add deploy` writes `deploy/web@.service` and `deploy/worker@.service`;
   `setup.sh` installs them as `APP@.service` and `APP-worker@.service`.
+
+### Fixed
+
+- `cobo dev` rebuilds when `.ecr` templates or translation files under
+  `config/locales/` change; translations are compiled in, so editing them used
+  to need a manual restart.
 
 ## 3.5.0 - 2026-12-20
 
