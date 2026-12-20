@@ -7,7 +7,8 @@
 # each process in turn. If a migration fails, the running release keeps serving.
 set -eo pipefail
 cd "$(dirname "$0")/.."
-source deploy/config.sh
+CONFIG=${DEPLOY_CONFIG:-deploy/config.sh}
+source "$CONFIG"
 
 RELEASE=$(date +%Y%m%d%H%M%S)
 BUILD=.local/deploy/$RELEASE
@@ -73,5 +74,6 @@ else
 fi
 
 # The server always runs the deploy scripts and settings from this checkout.
-scp -q "${SSH_OPTIONS[@]}" deploy/config.sh deploy/server.sh "$SERVER:$APP_DIR/deploy/"
+scp -q "${SSH_OPTIONS[@]}" deploy/server.sh "$SERVER:$APP_DIR/deploy/"
+scp -q "${SSH_OPTIONS[@]}" "$CONFIG" "$SERVER:$APP_DIR/deploy/config.sh"
 remote "$APP_DIR/deploy/server.sh activate $RELEASE"

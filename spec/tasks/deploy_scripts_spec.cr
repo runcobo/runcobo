@@ -18,7 +18,7 @@ describe Runcobo::Tasks::DeployScripts do
       DeployScriptsSpec.project(root)
       output = DeployScriptsSpec.run(root)
 
-      %w(config.sh setup.sh deploy.sh rollback.sh server.sh nginx.conf blog@.service blog-worker@.service).each do |file|
+      %w(config.sh setup.sh deploy.sh rollback.sh server.sh nginx.conf web@.service worker@.service).each do |file|
         File.exists?(root / "deploy" / file).should be_true, file
         output.should contain("  create  deploy/#{file}")
       end
@@ -32,7 +32,9 @@ describe Runcobo::Tasks::DeployScripts do
       config.should contain("APP_DIR=/opt/blog ")
       config.should contain("MODE=binary\n")
       File.read(root / "deploy/nginx.conf").should contain("upstream blog {")
-      File.read(root / "deploy/blog@.service").should contain("ExecStart=@APP_DIR@/current/bin/web")
+      File.read(root / "deploy/web@.service").should contain("ExecStart=@APP_DIR@/current/bin/web")
+      File.read(root / "deploy/web@.service").should contain("Description=@APP@ web on port %i")
+      config.should contain("NGINX_CONF=deploy/nginx.conf")
 
       setup = File.read(root / "deploy/setup.sh")
       setup.should match(/^DBMATE_VERSION=\d+\.\d+\.\d+$/m)
@@ -54,7 +56,7 @@ describe Runcobo::Tasks::DeployScripts do
       dockerfile = File.read(root / "deploy/Dockerfile")
       dockerfile.should match(/amd64\) digest=[0-9a-f]{64}/)
       dockerfile.should_not contain("{{")
-      File.exists?(root / "deploy/blog@.service").should be_false
+      File.exists?(root / "deploy/web@.service").should be_false
     end
   end
 

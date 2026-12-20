@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepares the server once, before the first deploy. Safe to run again after changing
-# deploy/config.sh, deploy/nginx.conf or the service files:
+# deploy/config.sh (or the file DEPLOY_CONFIG names), its NGINX_CONF or the service files:
 #
 #   deploy/setup.sh
 #
@@ -21,12 +21,13 @@ DBMATE_SHA256_ARM64={{dbmate_arm64}}
 
 local_setup() {
   cd "$(dirname "$0")/.."
-  source deploy/config.sh
+  local config=${DEPLOY_CONFIG:-deploy/config.sh}
+  source "$config"
   local stage="/tmp/${APP}-setup"
-  local files=(deploy/setup.sh deploy/config.sh deploy/server.sh deploy/nginx.conf)
+  local files=(deploy/setup.sh deploy/server.sh)
 
   if [ "$MODE" = binary ]; then
-    files+=("deploy/${APP}@.service" "deploy/${APP}-worker@.service")
+    files+=(deploy/web@.service deploy/worker@.service)
     # cobo db migrate runs dbmate on the server; fetch it here so the server needs no internet.
     if [ -f sqlc.yaml ]; then
       local arch=amd64 digest=$DBMATE_SHA256_AMD64
@@ -44,6 +45,8 @@ local_setup() {
 
   ssh "$SERVER" "rm -rf '$stage' && mkdir -p '$stage'"
   scp -q "${files[@]}" "$SERVER:$stage/"
+  scp -q "$config" "$SERVER:$stage/config.sh"
+  scp -q "${NGINX_CONF:-deploy/nginx.conf}" "$SERVER:$stage/nginx.conf"
   ssh -t "$SERVER" "sudo bash '$stage/setup.sh' --on-server \"\$(id -un)\"; status=\$?; rm -rf '$stage'; exit \$status"
 }
 
@@ -76,8 +79,11 @@ server_setup() {
       [ -f "$dbmate" ] && install -o "$user" -g "$user" -m 755 "$dbmate" "$APP_DIR/shared/bin/dbmate"
     done
     echo "Installing systemd services ${APP}@ and ${APP}-worker@"
-    for unit in "${APP}@.service" "${APP}-worker@.service"; do
-      sed -e "s#@USER@#$user#g" -e "s#@APP_DIR@#$APP_DIR#g" "$unit" >"/etc/systemd/system/$unit"
+    local template unit
+    for template in web worker; do
+      unit="${APP}-${template}@.service"
+      [ "$template" = web ] && unit="${APP}@.service"
+      sed -e "s#@APP@#$APP#g" -e "s#@USER@#$user#g" -e "s#@APP_DIR@#$APP_DIR#g" "$template@.service" >"/etc/systemd/system/$unit"
       chmod 644 "/etc/systemd/system/$unit"
     done
     systemctl daemon-reload

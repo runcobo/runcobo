@@ -165,6 +165,38 @@ Keep the two separate. Several tools load your routes and classes **without** st
 
 If `app.cr` started the server, each of these would block on `Runcobo.start`.
 
+## One codebase, several services
+
+Routes are collected at compile time, so a binary answers only the actions its entry file requires. Keep each part of the application in its own area folders and you can ship it as one service or several, without changing an action.
+
+One binary for everything is `src/main.cr` as above. For a service with only some areas, give it its own app file and entry:
+
+```crystal [src/services/billing_app.cr]
+require "runcobo"
+require "pg"
+require "../persistence/generated/queries"
+Runcobo.i18n(default: :en, available: [:en, :"zh-CN"])
+require "../actions/base_action"
+require "../web/handlers"
+require "../actions/invoices/**"
+require "../actions/payments/**"
+```
+
+```crystal [src/services/billing.cr]
+require "./billing_app"
+
+Blog::Store.open(ENV["DATABASE_URL"]) do |store|
+  Runcobo.start(handlers: [
+    Runcobo::LogHandler.new,
+    Runcobo::ErrorHandler.new,
+    Blog::RouteHandler.new(store),
+    Runcobo::RouteNotFoundHandler.new,
+  ] of HTTP::Handler)
+end
+```
+
+The services share the code in `persistence/`, `shared/` and `integrations/`. Where one area needs another's work, call a method in `shared/` rather than another area's action, so the call works the same in one binary and in several; when the other side runs elsewhere, that method is where an HTTP call to it goes. Deploy each service with its own deploy config ([Several services](/guide/deployment#several-services)).
+
 ## `Blog::BaseAction`
 
 Every action inherits from one abstract base class, named after the application. It's the place for what all actions share — filters, helpers, and access to dependencies:

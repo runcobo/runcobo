@@ -41,8 +41,8 @@ module Runcobo::Tasks
         "deploy/nginx.conf"  => render("nginx.conf"),
       }
       if @mode == "binary"
-        files["deploy/#{@name}@.service"] = render("web.service")
-        files["deploy/#{@name}-worker@.service"] = render("worker.service")
+        files["deploy/web@.service"] = render("web.service")
+        files["deploy/worker@.service"] = render("worker.service")
       else
         files["deploy/Dockerfile"] = render("Dockerfile")
       end

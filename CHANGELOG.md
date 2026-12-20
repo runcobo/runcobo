@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The deploy scripts read the config file named in `DEPLOY_CONFIG` (default
+  `deploy/config.sh`), and the config sets `NGINX_CONF`, so one codebase can be
+  deployed as several services, each with its own `WEB_MAIN`. The Project
+  Structure and Deployment guides show how.
+
+### Changed
+
+- `cobo add deploy` writes `deploy/web@.service` and `deploy/worker@.service`;
+  `setup.sh` installs them as `APP@.service` and `APP-worker@.service`.
+
 ## 3.5.0 - 2026-12-20
 
 ### Added

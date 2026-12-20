@@ -1,8 +1,8 @@
-# Installed by deploy/setup.sh as /etc/systemd/system/{{app}}-worker@.service.
-# setup.sh replaces the @-marked placeholders with the ssh user and APP_DIR from deploy/config.sh.
-# One instance per entry in WORKERS, e.g. {{app}}-worker@worker runs bin/worker.
+# Installed by deploy/setup.sh as /etc/systemd/system/@APP@-worker@.service.
+# setup.sh replaces the @-marked placeholders with APP, the ssh user and APP_DIR from the deploy config.
+# One instance per entry in WORKERS, e.g. @APP@-worker@worker runs bin/worker.
 [Unit]
-Description={{app}} %i
+Description=@APP@ %i
 After=network-online.target
 Wants=network-online.target
 

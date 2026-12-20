@@ -28,7 +28,7 @@ This writes plain shell scripts into `deploy/`. They're yours from then on: read
 | `rollback.sh` | Returns to an earlier release |
 | `server.sh` | Runs on the server; the other scripts call it, and you can too |
 | `nginx.conf` | The nginx site, balancing between the web processes |
-| `APP@.service`, `APP-worker@.service` | systemd services (binary mode) |
+| `web@.service`, `worker@.service` | systemd services (binary mode), installed as `APP@.service` and `APP-worker@.service` |
 | `Dockerfile` | The image (docker mode) — see [In a container](#in-a-container) |
 
 ### How it runs
@@ -70,6 +70,25 @@ WORKERS=(worker:src/worker.cr)
 ```
 
 Each builds into `bin/NAME` and runs as `APP-worker@NAME` (or the container `APP-NAME`), with the same `shared/production.env` as the web processes. They aren't exposed through nginx. On each deploy they get `SIGTERM` and up to 60 seconds (35 in docker) to finish what they're doing. The [job queue](/guide/jobs) worker waits 30 seconds by default and then puts unfinished jobs back, inside both limits.
+
+### Several services
+
+To deploy one codebase as more than one service, copy `deploy/config.sh` for each, with its own `APP`, `APP_DIR`, `WEB_MAIN`, `WEB_PORTS` and `NGINX_CONF`, and name the file in `DEPLOY_CONFIG`:
+
+```sh [deploy/billing.sh]
+APP=blog-billing
+APP_DIR=/opt/blog-billing
+WEB_MAIN=src/services/billing.cr
+WEB_PORTS=(3101 3102)
+NGINX_CONF=deploy/billing-nginx.conf
+```
+
+```sh
+DEPLOY_CONFIG=deploy/billing.sh deploy/setup.sh
+DEPLOY_CONFIG=deploy/billing.sh deploy/deploy.sh
+```
+
+Each service gets its own releases, systemd services or containers, and nginx site. Without `DEPLOY_CONFIG` the scripts use `deploy/config.sh`, so the whole application stays one service. See [One codebase, several services](/guide/project-structure#one-codebase-several-services) for the entry files.
 
 ### First deploy
 

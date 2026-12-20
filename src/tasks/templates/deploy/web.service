@@ -1,8 +1,8 @@
-# Installed by deploy/setup.sh as /etc/systemd/system/{{app}}@.service.
-# setup.sh replaces the @-marked placeholders with the ssh user and APP_DIR from deploy/config.sh.
-# One instance per web port: {{app}}@3001, {{app}}@3002.
+# Installed by deploy/setup.sh as /etc/systemd/system/@APP@@.service.
+# setup.sh replaces the @-marked placeholders with APP, the ssh user and APP_DIR from the deploy config.
+# One instance per web port: @APP@@3001, @APP@@3002.
 [Unit]
-Description={{app}} web on port %i
+Description=@APP@ web on port %i
 After=network-online.target
 Wants=network-online.target
 

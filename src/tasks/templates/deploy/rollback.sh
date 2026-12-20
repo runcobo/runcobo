@@ -8,7 +8,7 @@
 # The database stays as it is; ship a corrective migration if the schema must change back.
 set -eo pipefail
 cd "$(dirname "$0")/.."
-source deploy/config.sh
+source "${DEPLOY_CONFIG:-deploy/config.sh}"
 
 if [ "${1:-}" = --list ]; then
   exec ssh -o BatchMode=yes "$SERVER" "$APP_DIR/deploy/server.sh releases"
