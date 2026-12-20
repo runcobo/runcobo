@@ -35,8 +35,10 @@
 - `rate_limit to: 10, within: 1.minute` limits how often a client may call an
   action, by `request.remote_ip` or a `by:` expression, with `name:` for more
   than one limit. A request over it gets `rate_limited`, a `429` with
-  `Retry-After` that actions can override. Counts are kept in memory per
-  process. See Security.
+  `Retry-After` that actions can override, and that the OpenAPI checks in
+  specs don't ask you to declare. A request whose `by:` value is nil isn't
+  counted. Counts are kept in memory per process, and start from zero in every
+  spec example. See Security.
 - `cobo task run NAME`, `cobo runner FILE`, `cobo console`, `cobo db seed` and
   `cobo db console` take `staging` or `production` to run against that database
   through `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`, from a machine
@@ -46,6 +48,8 @@
 
 ### Changed
 
+- `cobo init` writes `secret_environment: SESSION_SECRET` to `runcobo.yml`, so
+  `cobo dev` sets the secret that `session` and `cookies` need.
 - `cobo db rollback production` is allowed.
 - `EncryptedCookie#read?` sees a value written earlier in the same request,
   and a deleted one reads as `nil`.

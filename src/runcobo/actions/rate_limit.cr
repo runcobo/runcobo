@@ -9,9 +9,10 @@ module Runcobo
   # end
   # ```
   #
-  # `by` is evaluated in the action and defaults to the client's IP address. A
-  # request over the limit gets `rate_limited`, a `429` with `Retry-After`; override
-  # it to change the response. Counts are kept in memory per process and action,
+  # `by` is evaluated in the action and defaults to the client's IP address; a
+  # request for which it is nil isn't counted by that limit. A request over the
+  # limit gets `rate_limited`, a `429` with `Retry-After`; override it to change
+  # the response. Counts are kept in memory per process and action,
   # in fixed windows, so with several processes each one counts on its own.
   module RateLimiting
     macro rate_limit(to, within, by = nil, name = nil)
@@ -20,9 +21,13 @@ module Runcobo
         {% raise "rate_limit: #{@type} already has a limit named #{(name || "default").id}; give each one a different name:" %}
       {% end %}
       protected def {{filter}}
-        %client = {{by || "request.remote_ip".id}} || "unknown"
+        %client = {{by || "request.remote_ip".id}}
+        return if %client.nil?
         %key = "#{self.class.name}/{{(name || "default").id}}/#{%client}"
         if %retry_after = ::Runcobo::RateLimit.hit(%key, {{to}}, {{within}})
+          {% if flag?(:runcobo_test) %}
+            ::Runcobo::OpenAPI::Testing.framework_error(@request)
+          {% end %}
           rate_limited(%retry_after)
           return byebye
         end
@@ -66,3 +71,8 @@ module Runcobo
     end
   end
 end
+
+# In specs, every example starts with no requests counted.
+{% if @top_level.has_constant?("Spec") %}
+  Spec.before_each { Runcobo::RateLimit.reset }
+{% end %}

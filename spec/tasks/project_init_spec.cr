@@ -104,6 +104,7 @@ describe Runcobo::Tasks::ProjectInit do
       InitSpec.crystal_project(root, "my-app")
       InitSpec.run(root, "sqlite")
       File.read(root / "runcobo.yml").should start_with("name: my-app\ndatabase_prefix: my_app")
+      File.read(root / "runcobo.yml").should contain("secret_environment: SESSION_SECRET")
       File.read(root / "src/web/handlers.cr").should contain("property! my_app_store : MyApp::Store::Queries")
       File.read(root / "sqlc.yaml").should contain("engine: sqlite")
     end

@@ -13,7 +13,8 @@ module Runcobo::Tasks
       Add files to a project:
         add deploy [--docker]       Write deploy/ scripts: binaries under systemd (default) or docker, behind nginx
         add openapi                 Write config/openapi/openapi.yml and swagger/ to turn on OpenAPI documents
-        add queue                   Copy the Slate shard's migrations and write src/worker.cr
+        add queue                   Copy the Slate shard's migrations, write src/worker.cr and src/jobs/,
+                                    and mount the jobs dashboard in src/main.cr
       Project commands (configured in runcobo.yml):
         dev                         Prepare the database, then build, run and rebuild on changes
         db ensure|prepare [development|test]
