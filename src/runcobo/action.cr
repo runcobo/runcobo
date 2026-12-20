@@ -6,6 +6,7 @@ require "./actions/render"
 require "./actions/filters"
 require "./actions/live"
 require "./actions/rescuable"
+require "./actions/rate_limit"
 
 module Runcobo
   abstract class Action
@@ -21,6 +22,7 @@ module Runcobo
     include Runcobo::Validation
     include Runcobo::Live
     include Runcobo::Rescuable
+    include Runcobo::RateLimiting
 
     abstract def call
 
