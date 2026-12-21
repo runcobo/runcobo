@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Spring Boot → Runcobo Cheat Sheet
 
-Every row is one job, the Spring Boot way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Spring Boot 4 with Spring MVC, Runcobo 3.5.
+Every row is one job, the Spring Boot way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Spring Boot 4 with Spring MVC, Runcobo 3.6.
 
 ## New project
 

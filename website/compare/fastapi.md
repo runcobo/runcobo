@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # FastAPI → Runcobo Cheat Sheet
 
-Every row is one job, the FastAPI way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: FastAPI 0.16x with Pydantic 2, SQLAlchemy 2 and Alembic, Runcobo 3.5.
+Every row is one job, the FastAPI way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: FastAPI 0.16x with Pydantic 2, SQLAlchemy 2 and Alembic, Runcobo 3.6.
 
 ## New project
 

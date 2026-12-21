@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Gin → Runcobo Cheat Sheet
 
-Every row is one job, the Gin way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Gin 1.12 on Go, Runcobo 3.5.
+Every row is one job, the Gin way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Gin 1.12 on Go, Runcobo 3.6.
 
 ## New project
 

@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Axum → Runcobo Cheat Sheet
 
-Every row is one job, the Axum way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Axum 0.8 with Tokio, tower-http and sqlx, Runcobo 3.5.
+Every row is one job, the Axum way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Axum 0.8 with Tokio, tower-http and sqlx, Runcobo 3.6.
 
 ## New project
 
