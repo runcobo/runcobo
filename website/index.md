@@ -6,7 +6,7 @@ titleTemplate: false
 hero:
   name: Runcobo
   text: Request to SQL. All typed.
-  tagline: A compiled web framework for Crystal. Typed request contracts, checked SQL and OpenAPI docs from the same types.
+  tagline: Rails-style productivity at compiled speed. Typed actions, Jbuilder views, Swagger UI from your code and type-safe SQL, all checked by the compiler.
   image:
     src: /logo.svg
     alt: Runcobo
@@ -25,29 +25,29 @@ hero:
       link: https://github.com/runcobo/runcobo
 
 features:
-  - icon: { src: /icons/route.svg, width: 24, height: 24, wrap: true }
-    title: Routes live with actions
-    details: Each action declares its own route. No central routes file to keep in sync.
-    link: /guide/routing
   - icon: { src: /icons/shield.svg, width: 24, height: 24, wrap: true }
-    title: Typed input
-    details: One validate call checks the request. You get typed values; clients get a structured 422.
+    title: Typed actions
+    details: One class per endpoint, with its route and input contract in one place. Your code gets typed values; bad input gets a structured 422 automatically.
     link: /guide/contracts
   - icon: { src: /icons/layers.svg, width: 24, height: 24, wrap: true }
-    title: Compile-time views
-    details: JSON and HTML templates are compiled into your binary. A missing template is a build error.
+    title: Jbuilder views
+    details: Write JSON the way you do in Rails, and HTML with Water or ECR. Templates are compiled in, so a missing one fails the build, not a request.
     link: /guide/views
+  - icon: { src: /icons/book.svg, width: 24, height: 24, wrap: true }
+    title: Swagger UI from your code
+    details: OpenAPI is generated from your actions, contracts and templates, with Swagger UI at /docs. Your API docs can't drift from your code.
+    link: /guide/openapi
   - icon: { src: /icons/database.svg, width: 24, height: 24, wrap: true }
-    title: SQL-first data access
-    details: crsql turns the SQL you write into typed Crystal methods — on PostgreSQL, MySQL or SQLite.
+    title: Type-safe SQL
+    details: Write plain SQL and get typed Crystal methods for PostgreSQL, MySQL or SQLite. A misspelled column fails the build, not production.
     link: /guide/database
   - icon: { src: /icons/server.svg, width: 24, height: 24, wrap: true }
-    title: Production-ready server
-    details: Request IDs, logging, error handling, rate limits, uploads, server-sent events, WebSockets, TLS and graceful shutdown.
+    title: Production-ready
+    details: Request IDs, structured logs, error handling, rate limits, uploads, server-sent events, WebSockets, TLS and graceful shutdown, all built in.
     link: /guide/server
   - icon: { src: /icons/terminal.svg, width: 24, height: 24, wrap: true }
-    title: One CLI
-    details: cobo runs the dev server, database, migrations, code generation and tests.
+    title: One CLI, end to end
+    details: cobo sets up the app, runs a dev server that rebuilds on save, manages the database and migrations, generates code, runs tests and writes deploy scripts.
     link: /cli/
 ---
 
@@ -55,7 +55,7 @@ features:
 
 ## One endpoint, one folder
 
-<p class="home-lead">The route, the input it accepts, the logic and the response sit side by side — open one folder and the whole endpoint is in front of you.</p>
+<p class="home-lead">The route, the input, the logic and the response live side by side. Open one folder and you see the whole endpoint.</p>
 
 <div class="home-split">
 <div class="home-tree">
@@ -120,15 +120,49 @@ json.created_at post.created_at.to_rfc3339
 
 ## How a request flows
 
-<p class="home-lead">Every action reads the same way, top to bottom.</p>
+<p class="home-lead">Every action reads top to bottom, in the same order.</p>
 
 <Flow>
   <FlowStep title="Match the route" code='post "/posts"' />
-  <FlowStep title="Run before filters" code="before authenticate" note="No admin token? A 401 goes back and call never runs." />
-  <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid? A 422 goes back and call stops." />
+  <FlowStep title="Run before filters" code="before authenticate" note="No admin token? It answers 401 and call never runs." />
+  <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid input? It answers 422 and call stops." />
   <FlowStep title="Run your logic" code="store.create_post(...)" note="A typed method generated from SQL." />
   <FlowStep title="Render" code="create_post.jbuilder" note="Compiled into the binary." />
 </Flow>
+
+</div>
+
+<div class="home-section">
+
+## Small and fast
+
+<p class="home-lead">One native binary, with no VM or interpreter to warm up. Measured on the blog example.</p>
+
+<div class="home-stats">
+  <div class="home-stat"><div class="home-stat-label">Binary size</div><div class="home-stat-value">2.2 MB</div></div>
+  <div class="home-stat"><div class="home-stat-label">Startup time</div><div class="home-stat-value">~10 ms</div></div>
+  <div class="home-stat"><div class="home-stat-label">Idle memory</div><div class="home-stat-value">~5 MB</div></div>
+  <div class="home-stat"><div class="home-stat-label">Requests/s on one CPU core (2 SQL queries each)</div><div class="home-stat-value">~36K</div></div>
+</div>
+
+<p class="home-note">Release build with request logging on, Apple M4 (macOS). Startup is timed from launch until the server accepts a connection; throughput is measured with <code>ab -k</code> and 20 connections against PostgreSQL on the same machine. Your numbers will differ; these show the order of magnitude.</p>
+
+</div>
+
+<div class="home-section">
+
+## Coming from another framework?
+
+<p class="home-lead">Each cheat sheet puts the way you already know next to the Runcobo way.</p>
+
+<div class="home-frameworks">
+  <a href="./compare/rails">Rails</a>
+  <a href="./compare/laravel">Laravel</a>
+  <a href="./compare/fastapi">FastAPI</a>
+  <a href="./compare/spring-boot">Spring Boot</a>
+  <a href="./compare/gin">Gin</a>
+  <a href="./compare/axum">Axum</a>
+</div>
 
 </div>
 

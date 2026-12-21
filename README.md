@@ -14,26 +14,105 @@
 [![Docs](https://img.shields.io/badge/docs-online-blue.svg?style=flat-square)](https://runcobo.github.io/runcobo/)
 [![API docs](https://img.shields.io/badge/api_docs-online-brightgreen.svg?style=flat-square)](https://runcobo.github.io/runcobo/api/)
 
-Runcobo is a compiled web framework for [Crystal](https://crystal-lang.org), typed from the request to the SQL.
-Each endpoint is one action class that declares its route, validates its input
-against a typed contract and renders its response, with the contract and
-template beside it in the same folder.
+**Rails-style productivity at compiled speed.** Runcobo is a batteries-included web
+framework for [Crystal](https://crystal-lang.org). Write actions, Jbuilder views and plain
+SQL the way you would in Rails, and ship one small, fast binary in which every type, from
+the request to the SQL, is checked by the compiler.
+
+- **Typed actions** — one class per endpoint, with its route and input contract in one place. Your code gets typed values; bad input gets a structured `422` automatically.
+- **Jbuilder views** — write JSON the way you do in Rails, and HTML with Water or ECR. Templates are compiled in, so a missing one fails the build, not a request.
+- **Swagger UI from your code** — OpenAPI is generated from your actions, contracts and templates, with Swagger UI at `/docs`. Your API docs can't drift from your code.
+- **Type-safe SQL** — write plain SQL and get typed Crystal methods for PostgreSQL, MySQL or SQLite. A misspelled column fails the build, not production.
 
 **Documentation: <https://runcobo.github.io/runcobo/>**
 
-## Features
+## See it
+
+An endpoint is three small files side by side: the action, its contract and its template.
+
+```crystal
+# src/actions/notes/create_note_contract.cr
+class Notes::CreateNoteContract < RequestValidation::Contract
+  schema do
+    required :title, String, filled: true, max_size: 100
+  end
+end
+```
+
+```crystal
+# src/actions/notes/create_note.cr
+class Notes::CreateNote < Blog::BaseAction
+  post "/notes"
+
+  call do
+    input = validate(CreateNoteContract) # input.title is a String
+    render status_code: 201
+  end
+end
+```
+
+```ruby
+# src/actions/notes/create_note.jbuilder
+json.title input.title
+```
+
+```sh
+bin/cobo dev
+curl localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":"Hello"}'
+# 201 {"title":"Hello"}
+curl localhost:3000/notes -H 'Content-Type: application/json' -d '{}'
+# 422 {"errors":[{"source":"request","path":["title"],"code":"missing","params":{}}]}
+```
+
+Run `bin/cobo add openapi`, and the same endpoint shows up in Swagger UI at `/docs`, with its request body read from the contract and its response from the template.
+
+Continue with the [Quick Start](https://runcobo.github.io/runcobo/guide/quick-start), then
+[Project Structure](https://runcobo.github.io/runcobo/guide/project-structure) for how a full application is laid out.
+[`examples/blog`](examples/blog) is a complete application with posts, comments, authentication,
+JSON and HTML views and specs; the [tutorial](https://runcobo.github.io/runcobo/guide/example) walks through it.
+
+## Small and fast
+
+One native binary, with no VM or interpreter to warm up. Measured on the
+[blog example](examples/blog), built with `--release`, with request logging on and the
+server on a single CPU core (Crystal's default):
+
+| | |
+| --- | --- |
+| Binary size | 2.2 MB |
+| Startup time | ~10 ms |
+| Idle memory | ~5 MB (~15 MB under load) |
+| `GET /healthcheck` | ~120,000 requests/s |
+| `GET /posts/1` (2 PostgreSQL queries and a Jbuilder view) | ~36,000 requests/s |
+| `bin/cobo dev`, restart with no changes / rebuild after a save | ~0.2 s / ~2 s |
+
+Apple M4 (macOS). Startup is timed from launch until the server accepts a connection;
+throughput is measured with `ab -k` and 20 to 50 connections against PostgreSQL on the same
+machine, with a pool of 20. Your numbers will differ; these show the order of magnitude.
+
+## Coming from another framework?
+
+Each cheat sheet puts the way you already know next to the Runcobo way:
+[Rails](https://runcobo.github.io/runcobo/compare/rails) (plus a [migration guide](https://runcobo.github.io/runcobo/migrate/rails) and a [component map](https://runcobo.github.io/runcobo/migrate/rails-map)) ·
+[Laravel](https://runcobo.github.io/runcobo/compare/laravel) ·
+[FastAPI](https://runcobo.github.io/runcobo/compare/fastapi) ·
+[Spring Boot](https://runcobo.github.io/runcobo/compare/spring-boot) ·
+[Gin](https://runcobo.github.io/runcobo/compare/gin) ·
+[Axum](https://runcobo.github.io/runcobo/compare/axum)
+
+## All features
 
 - **Typed input** — request contracts for path, query, form and JSON input; invalid requests get a structured `422` automatically.
-- **OpenAPI documents** — `cobo openapi` writes them from the actions, contracts and templates themselves, and the specs check responses against them.
+- **OpenAPI and Swagger UI** — `cobo openapi` writes the documents from the actions, contracts and templates themselves, Swagger UI serves them at `/docs`, and the specs check responses against them.
 - **Compile-time views** — Jbuilder (JSON), Water and ECR (HTML) templates, layouts and partials checked by the compiler.
 - **SQL-first ORM** — [crsql](https://github.com/shootingfly/sqlc-gen-crystal) generates typed query methods from the SQL you write, for PostgreSQL, MySQL and SQLite.
 - **Database toolchain** — local databases for PostgreSQL, MySQL and SQLite, SQL migrations with verified rollbacks, and commands that run migrations, seeds, consoles, scripts and tasks against staging or production.
-- **Production server** — request IDs, structured logging, error handling with `rescue_from`, rate limits, a circuit breaker, uploads, static files, trusted proxies, TLS and graceful shutdown.
+- **Production-ready** — request IDs, structured logs, error handling with `rescue_from`, rate limits, a circuit breaker, uploads, static files, trusted proxies, TLS and graceful shutdown.
 - **Sessions and cookies** — `session.set :user_id, user.id` and `session.get?(:user_id, Int64)` in an encrypted cookie, read only by actions that use it, with cross-site form submissions refused; `cookies.set` and `cookies.get?` for the rest.
 - **Real-time** — server-sent events and WebSockets, with filters and validation before the connection opens.
 - **Background jobs** — [Slate](https://github.com/runcobo/slate) keeps the queue in your own database, so a job enqueued in a transaction is stored only if it commits; `cobo add queue` sets up the worker and a dashboard at `/jobs`.
 - **Translations** — `I18n.t` with plurals, date and number formats, and each request's language from `Accept-Language`; keys are checked at compile time.
-- **One CLI** — `cobo` runs the dev server, database, console, scripts, tasks, tests and code generation, and writes deployment scripts.
+- **One CLI, end to end** — `cobo` sets up the app, runs a dev server that rebuilds on save (and restarts in a fraction of a second when nothing changed), manages the database and migrations, opens a console, runs scripts, tasks and tests, generates code, and writes deploy scripts for systemd or Docker.
 
 ## Installation
 
@@ -59,56 +138,6 @@ bin/cobo dev
 ```
 
 See [Installation](https://runcobo.github.io/runcobo/guide/installation) for details.
-
-## Example
-
-Each endpoint is an action, its contract and its template, side by side in one business area:
-
-```crystal
-# src/actions/notes/create_note_contract.cr
-class Notes::CreateNoteContract < RequestValidation::Contract
-  schema do
-    required :title, String, filled: true, max_size: 100
-  end
-end
-```
-
-```crystal
-# src/actions/notes/create_note.cr
-class Notes::CreateNote < Blog::BaseAction
-  post "/notes"
-
-  call do
-    input = validate(CreateNoteContract)
-    render status_code: 201
-  end
-end
-```
-
-```ruby
-# src/actions/notes/create_note.jbuilder
-json.title input.title
-```
-
-```sh
-bin/cobo dev
-curl localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":"Hello"}'
-# {"title":"Hello"}
-```
-
-Continue with the [Quick Start](https://runcobo.github.io/runcobo/guide/quick-start), then
-[Project Structure](https://runcobo.github.io/runcobo/guide/project-structure) for how a full application is laid out.
-[`examples/blog`](examples/blog) is a complete application with posts, comments, authentication,
-JSON and HTML views and specs; the [tutorial](https://runcobo.github.io/runcobo/guide/example) walks through it.
-
-Coming from Rails? Start with the [migration guide](https://runcobo.github.io/runcobo/migrate/rails),
-the [cheat sheet](https://runcobo.github.io/runcobo/compare/rails) and the
-[component map](https://runcobo.github.io/runcobo/migrate/rails-map). There are also cheat sheets for
-[Spring Boot](https://runcobo.github.io/runcobo/compare/spring-boot),
-[FastAPI](https://runcobo.github.io/runcobo/compare/fastapi),
-[Gin](https://runcobo.github.io/runcobo/compare/gin),
-[Laravel](https://runcobo.github.io/runcobo/compare/laravel) and
-[Axum](https://runcobo.github.io/runcobo/compare/axum).
 
 ## Common commands
 

@@ -9,7 +9,7 @@ const base = '/runcobo/'
 const site = 'https://runcobo.github.io/runcobo/'
 const tagline = 'Request to SQL. All typed.'
 const summary =
-  'Runcobo is a compiled web framework for Crystal. Typed request contracts, checked SQL and OpenAPI docs from the same types.'
+  'Rails-style productivity at compiled speed: a Crystal web framework with typed actions, Jbuilder views, Swagger UI from your code and type-safe SQL, all checked by the compiler.'
 
 export default defineConfig({
   title: 'Runcobo',
