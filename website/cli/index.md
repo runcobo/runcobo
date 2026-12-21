@@ -156,6 +156,8 @@ Runs the application and restarts it whenever you change it:
    - `DATABASE_URL` pointing at the local development database,
    - each `development_environment` variable that isn't already set,
    - optionally a generated secret and a public base URL (see [configuration](/cli/configuration)).
+
+   If nothing the last build read has changed — the project's files, each shard's files, the Crystal compiler and the environment — it starts that build instead of compiling again. It follows symbolic links, and skips hidden directories such as `.git` and `.local`, `node_modules`, the project's `log/` and `tmp/`, and each shard's `spec/`, `docs/` and `examples/`. To force a build, delete `.local/runcobo/dev/`.
 4. Watches for changes and rebuilds.
 
 <Flow>
