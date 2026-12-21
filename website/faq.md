@@ -34,7 +34,7 @@ Each contract field has a `<name>_present?` method. See [Missing vs null](/guide
 
 ### What is the "You're on Runcobo!" page?
 
-A new application shows it at `/` until it declares its first route, so `bin/cobo dev` has something to open right after [`cobo init`](/cli/#cobo-init). Add any action and it's gone; an application with routes never shows it.
+In development, `GET /` shows it while no action answers that path, so `bin/cobo dev` has something to open right after [`cobo init`](/cli/#cobo-init). Add a `get "/"` action and it's gone. Outside development — `RUNCOBO_ENV` set to `production` or anything else — `GET /` without an action is a `404`. `RUNCOBO_ENV` defaults to `development`, so set it in production; the [`cobo add deploy`](/guide/deployment) scripts do.
 
 ### Can I use Runcobo without a database?
 

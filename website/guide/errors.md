@@ -211,7 +211,7 @@ Once response headers have been sent (for example while streaming a large file),
 
 ## Not found
 
-Requests that match no route reach `Runcobo::RouteNotFoundHandler`, which responds `404` with the body `404`. (Until an application declares a route of its own, a `GET /` gets the welcome page instead.) Pass a block for a custom response:
+Requests that match no route reach `Runcobo::RouteNotFoundHandler`, which responds `404` with the body `404`. (In development, a `GET /` that no action answers gets the welcome page instead.) Pass a block for a custom response:
 
 ```crystal
 not_found = Runcobo::RouteNotFoundHandler.new do |context|

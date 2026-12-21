@@ -288,6 +288,9 @@ module Runcobo::Tasks
       handler = database? ? "#{@module_name}::RouteHandler.new(TEST_STORE)" : "Runcobo::RouteHandler.new"
       <<-CRYSTAL
         require "spec"
+        # Before the application loads, so it sees the test environment even
+        # when the specs run through `crystal spec` instead of `bin/cobo test`.
+        ENV["RUNCOBO_ENV"] ||= "test"
         require "../src/app"
 
         #{setup}def dispatch(method : String, path : String, body : String? = nil, headers = HTTP::Headers.new,

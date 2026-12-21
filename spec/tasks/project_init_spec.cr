@@ -54,6 +54,8 @@ describe Runcobo::Tasks::ProjectInit do
       Runcobo::Tasks::Config.load(root).engine.should eq(Runcobo::Tasks::Engine::Postgresql)
       Dir.exists?(root / "src/actions/home").should be_false
       File.read(root / "spec/store_spec.cr").should contain("TEST_STORE.ping")
+      helper = File.read(root / "spec/spec_helper.cr")
+      helper.should contain(%(ENV["RUNCOBO_ENV"] ||= "test"\nrequire "../src/app"))
       File.read(root / "src/actions/base_action.cr").should contain("context.blog_store")
       File.read(root / "src/app.cr").should contain(%(require "pg"))
       File.read(root / "src/app.cr").should contain(%(require "./persistence/generated/queries"\n\nRuncobo.i18n(default: :en)\n\nrequire "./actions/base_action"))

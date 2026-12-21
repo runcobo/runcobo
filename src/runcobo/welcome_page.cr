@@ -1,13 +1,14 @@
+require "./environment"
+
 module Runcobo
-  # The page a new application shows at `/` until it declares its first route.
+  # The page `GET /` shows in development while no action answers it.
   module WelcomePage
     DOCS = "https://runcobo.github.io/runcobo/"
 
-    # Only a brand-new application shows the page: one whose routes all come
-    # from Runcobo itself (such as /healthcheck). An application that serves
-    # its own routes never exposes it.
-    def self.serve?(request : HTTP::Request, routes : Array(Route) = Runcobo::Action::ROUTES) : Bool
-      request.method == "GET" && request.path == "/" && routes.all?(&.action.starts_with?("Runcobo::"))
+    # Only reached for a request no route matched, so an application with its
+    # own `get "/"` never shows it. Outside development `GET /` stays a 404.
+    def self.serve?(request : HTTP::Request, development : Bool = Runcobo.development?) : Bool
+      development && request.method == "GET" && request.path == "/"
     end
 
     def self.render(response : HTTP::Server::Response) : Nil
@@ -59,7 +60,7 @@ module Runcobo
           <polygon points="32,32 58,18 58,46 32,61" fill="#000" fill-opacity=".12"/>
         </svg>
         <h1>You're on Runcobo!</h1>
-        <p class="lead">Your application is running. Add an action to replace this page.</p>
+        <p class="lead">Your application is running. Add a <code>get "/"</code> action to replace this page.</p>
         <p class="versions">Runcobo #{VERSION} &middot; Crystal #{Crystal::VERSION}</p>
         <ol>
           <li><b>Create your first action</b>
@@ -79,7 +80,7 @@ module Runcobo
           <a href="#{DOCS}guide/introduction">Guide</a>
           <a href="https://github.com/runcobo/runcobo">GitHub</a>
         </nav>
-        <footer>This page appears only while the application has no routes.</footer>
+        <footer>This page appears only in development, while no action answers <code>GET /</code>.</footer>
       </main>
       </body>
       </html>

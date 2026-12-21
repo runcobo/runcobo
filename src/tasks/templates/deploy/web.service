@@ -9,6 +9,8 @@ Wants=network-online.target
 [Service]
 User=@USER@
 WorkingDirectory=@APP_DIR@/current
+# production.env overrides RUNCOBO_ENV, e.g. RUNCOBO_ENV=staging on a staging server.
+Environment=RUNCOBO_ENV=production
 EnvironmentFile=@APP_DIR@/shared/production.env
 Environment=HOST=127.0.0.1 PORT=%i
 ExecStart=@APP_DIR@/current/bin/web

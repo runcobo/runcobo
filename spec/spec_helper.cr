@@ -1,4 +1,6 @@
 require "spec"
+# Before Runcobo loads, as in the spec_helper that `cobo init` writes.
+ENV["RUNCOBO_ENV"] ||= "test"
 require "../src/runcobo.cr"
 
 ENV["SKIP_LOG"] = "true"

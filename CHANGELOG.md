@@ -48,6 +48,21 @@
 
 ### Changed
 
+- The welcome page shows in development only, whenever no action answers
+  `GET /`, instead of only while the application has no routes; in production
+  `GET /` without an action is always a `404`. `RUNCOBO_ENV` names the
+  environment: `cobo dev` sets `development`, `cobo test` sets `test`, and
+  `cobo task`, `runner`, `console` and `db seed` set the one they run in. Unset,
+  it is `development`, and the startup log, which now names the environment,
+  warns about it. **Set `RUNCOBO_ENV=production` on existing deployments**:
+  the systemd units and Dockerfile that `cobo add deploy` writes now set it,
+  but files written before are not updated. A staging server adds
+  `RUNCOBO_ENV=staging` to `shared/production.env`. Applications read it with
+  `Runcobo.env`, `Runcobo.development?`, `test?`, `staging?`, `production?`,
+  `local?` (development or test) and `env_set?`. The `spec/spec_helper.cr`
+  that `cobo init` writes sets `RUNCOBO_ENV=test` when it's unset, so plain
+  `crystal spec` runs in the test environment; add the line to existing
+  projects. See Server.
 - `cobo init` writes `secret_environment: SESSION_SECRET` to `runcobo.yml`, so
   `cobo dev` sets the secret that `session` and `cookies` need.
 - `cobo db rollback production` is allowed.

@@ -144,7 +144,7 @@ bin/cobo dev
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.5.0 is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.5.0 (development) is listening on http://localhost:3000
 ```
 
 `cobo dev` watches `src/`, rebuilds on every save and restarts the server — and if a change doesn't compile, the previous version keeps running. See [`cobo dev`](/cli/#cobo-dev).

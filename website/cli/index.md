@@ -74,7 +74,7 @@ It writes:
 
 It also appends `/.local/` to `.gitignore`.
 
-It creates no endpoints. Until you add one, `bin/cobo dev` shows a welcome page at [http://localhost:3000](http://localhost:3000); it disappears as soon as the application declares a route. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
+It creates no endpoints. Until you add a `get "/"` action, `bin/cobo dev` shows a welcome page at [http://localhost:3000](http://localhost:3000); it appears only in development. Placeholder files from `crystal init` are replaced only while unchanged, and any other existing file stops the command before it writes anything.
 
 It also writes an [`AGENTS.md`](https://agents.md) that tells coding agents how a Runcobo project works; edit it as the project grows. An existing `AGENTS.md` is kept.
 
@@ -152,6 +152,7 @@ Runs the application and restarts it whenever you change it:
 1. Ensures the local development database exists and applies pending migrations (`db prepare development`).
 2. Runs `seed_command`, if configured.
 3. Builds `src/main.cr` and starts it with the development environment:
+   - `RUNCOBO_ENV=development`, so `Runcobo.development?` is true (see [Server](/guide/server#environment)),
    - `DATABASE_URL` pointing at the local development database,
    - each `development_environment` variable that isn't already set,
    - optionally a generated secret and a public base URL (see [configuration](/cli/configuration)).
@@ -216,4 +217,4 @@ bin/cobo test --prepare       # create/migrate the test database first
 bin/cobo test spec/models -- --verbose
 ```
 
-Runs `crystal spec` with `DATABASE_URL` and `TEST_DATABASE_URL` set to the project's local test database (left unset in a project without a `sqlc.yaml`). With OpenAPI on, it adds `-Druncobo_test`, which checks requests and responses against the [OpenAPI declarations](/guide/openapi#checks).
+Runs `crystal spec` with `RUNCOBO_ENV=test`, and `DATABASE_URL` and `TEST_DATABASE_URL` set to the project's local test database (left unset in a project without a `sqlc.yaml`). The `spec/spec_helper.cr` that `cobo init` writes also sets `RUNCOBO_ENV=test` when it's unset, so plain `crystal spec` runs in the test environment too. With OpenAPI on, it adds `-Druncobo_test`, which checks requests and responses against the [OpenAPI declarations](/guide/openapi#checks).
