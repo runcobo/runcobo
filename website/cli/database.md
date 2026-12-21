@@ -44,7 +44,7 @@ Local URLs must name the `<prefix>_development` or `<prefix>_test` database, and
 
 ```sh
 bin/cobo db new create_posts   # write db/migrations/<UTC time>_create_posts.sql
-bin/cobo db prepare            # create blog_development if missing, then migrate
+bin/cobo db prepare            # create blog_development if missing, migrate, seed it if just created
 bin/cobo db prepare test       # same for blog_test
 bin/cobo db migrate            # apply pending migrations to an existing database
 bin/cobo db status             # applied / pending / missing migrations
@@ -58,7 +58,7 @@ The environment argument defaults to `development`.
 | Command | Environments | Notes |
 | --- | --- | --- |
 | `ensure [ENV]` | development, test | Create the database if missing |
-| `prepare [ENV]` | development, test | `ensure`, then `migrate` |
+| `prepare [ENV]` | development, test | `ensure`, then `migrate`; a development database it creates is then seeded with `seed_command` |
 | `migrate [ENV]` | development, test, staging, production | Database must already exist |
 | `status [ENV]` | development, test, staging, production | Doesn't change anything |
 | `wait [ENV]` | development, test, staging, production | Wait for the server to accept connections |

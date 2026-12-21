@@ -5,6 +5,14 @@ require "./support"
 require "./migrations"
 
 module Runcobo::Tasks
+  # A development database was created, but migrating or seeding it failed, so its
+  # seeds were not loaded; later runs find the database and don't seed it again.
+  class SeedsNotLoaded < Exception
+    def initialize(cause : Exception)
+      super("#{cause.message}\nThe new development database has no seed data: fix the error, then run bin/cobo db seed.", cause)
+    end
+  end
+
   class Database
     LOCAL_KINDS          = %w(development test)
     DEPLOYMENT_KINDS     = %w(staging production)
@@ -219,29 +227,51 @@ module Runcobo::Tasks
     end
 
     def ensure_database(kind : String) : String
+      create_database(kind)
+      database_url(kind)
+    end
+
+    # Creates the local database unless it exists. True when this call created it.
+    def create_database(kind : String) : Bool
       url = database_url(kind)
+      name = database_name(kind)
       case engine
       when .mysql?
-        mysql(url, "CREATE DATABASE IF NOT EXISTS `#{database_name(kind)}`", database: false)
-        return url
+        exists = mysql(url, "SELECT 1 FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '#{name}'", database: false)
+        return false unless exists.output.strip.empty?
+        mysql(url, "CREATE DATABASE IF NOT EXISTS `#{name}`", database: false)
+        return true
       when .sqlite?
         path = sqlite_path(url)
+        return false if File.exists?(path)
         Dir.mkdir_p(path.parent)
-        File.touch(path) unless File.exists?(path)
-        return url
+        File.touch(path)
+        return true
       end
       # Connect to the server's maintenance database to create the dedicated one.
       maintenance = URI.parse(url)
       maintenance.path = "/postgres"
-      name = database_name(kind)
       exists = psql(maintenance.to_s, "SELECT 1 FROM pg_database WHERE datname = '#{name}'").output.strip
-      psql(maintenance.to_s, %(CREATE DATABASE "#{name}")) if exists.empty?
-      url
+      return false unless exists.empty?
+      psql(maintenance.to_s, %(CREATE DATABASE "#{name}"))
+      true
     end
 
-    def prepare(kind : String)
-      ensure_database(kind)
-      migrate(kind)
+    # Creates the database if needed and applies pending migrations. A development
+    # database it creates is then seeded, as Rails' db:prepare does, with
+    # *seed_environment* if given. True when it created the database.
+    def prepare(kind : String, seed_environment : Hash(String, String)? = nil) : Bool
+      created = create_database(kind)
+      seeds = created && kind == "development" && !settings.seed_command.empty?
+      begin
+        migrate(kind)
+        seed(kind, seed_environment) if seeds
+      rescue error
+        # Later runs find the database and skip the seeds, so say how to load them.
+        raise error unless seeds
+        raise SeedsNotLoaded.new(error)
+      end
+      created
     end
 
     def rollback(kind : String, options = Migrations::Options.new)
@@ -268,8 +298,8 @@ module Runcobo::Tasks
       DEPLOYMENT_KINDS.includes?(kind) ? migration_database_url(kind, "migrate", environment) : database_url(kind, environment)
     end
 
-    def seed(kind : String)
-      environment = connection_environment
+    def seed(kind : String, inherited : Hash(String, String)? = nil)
+      environment = inherited.try(&.dup) || connection_environment
       environment["RUNCOBO_ENV"] = kind
       environment["DATABASE_URL"] = url_for(kind)
       command = settings.seed_command

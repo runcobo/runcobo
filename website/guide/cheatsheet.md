@@ -35,7 +35,7 @@ See [Installation](/guide/installation).
 | `bin/cobo dev` | Prepare the database, run the server, restart on changes |
 | `bin/cobo routes` | Print the route table |
 | `bin/cobo generate` | Turn `db/queries/*.sql` into typed methods |
-| `bin/cobo db prepare` / `prepare test` | Create the database if missing, then migrate |
+| `bin/cobo db prepare` / `prepare test` | Create the database if missing, then migrate; seed a new development database |
 | `bin/cobo db new create_posts` | Write a new migration named with the UTC time |
 | `bin/cobo db migrate` | Apply pending migrations |
 | `bin/cobo db status` | Applied, pending and missing migrations |

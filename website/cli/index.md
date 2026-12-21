@@ -150,7 +150,7 @@ bin/cobo dev
 Runs the application and restarts it whenever you change it:
 
 1. Ensures the local development database exists and applies pending migrations (`db prepare development`).
-2. Runs `seed_command`, if configured.
+2. Runs `seed_command`, if configured, when step 1 created the database — as Rails' `db:prepare` does, and as `bin/cobo db prepare` does too. Later starts skip it; run [`bin/cobo db seed`](/cli/database) to load the seeds again. If migrating or seeding the new database fails, `cobo dev` says so; fix it and run `bin/cobo db seed`.
 3. Builds `src/main.cr` and starts it with the development environment:
    - `RUNCOBO_ENV=development`, so `Runcobo.development?` is true (see [Server](/guide/server#environment)),
    - `DATABASE_URL` pointing at the local development database,

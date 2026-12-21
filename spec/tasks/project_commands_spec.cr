@@ -3,8 +3,9 @@ require "./spec_helper"
 private class ProjectTestDatabase < Runcobo::Tasks::Database
   getter preparations = [] of String
 
-  def prepare(kind : String)
+  def prepare(kind : String) : Bool
     @preparations << kind
+    true
   end
 end
 

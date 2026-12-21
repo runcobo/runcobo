@@ -47,7 +47,7 @@ For a password or anything else, set a full URL in `DEVELOPMENT_DATABASE_URL` an
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `seed_command` | none | Command run by `cobo dev` and `cobo db seed` |
+| `seed_command` | none | Command run by `cobo db seed`, and by `cobo dev` and `cobo db prepare` when they create the development database |
 | `development_environment` | `{}` | Variables for `dev`, `console`, `runner` and `task` in development. Values already set in your shell win. |
 | `secret_environment` | none | Variable name to fill with a random secret; `cobo init` sets it to `SESSION_SECRET`, for [sessions and cookies](/guide/cookies#secrets). Generated once and stored in `.local/development-secret`, so sessions survive restarts. |
 | `public_base_environment` | none | Variable name to fill with `http://$HOST:$PORT`, unless already set |

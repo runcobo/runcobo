@@ -37,12 +37,14 @@ module Runcobo::Tasks
     end
 
     def run
-      @database.prepare("development") if @database.settings.engine?
-      settings = @database.settings
       env = environment
-      seed = settings.seed_command
-      @database.runner.run(seed.first, seed[1..], env: env, chdir: settings.root) unless seed.empty?
-      DevServer.new(settings, env).run
+      setup(env)
+      DevServer.new(@database.settings, env).run
+    end
+
+    # Prepares the development database, which seeds it when this creates it.
+    def setup(env : Hash(String, String)) : Nil
+      @database.prepare("development", env) if @database.settings.engine?
     end
   end
 end
