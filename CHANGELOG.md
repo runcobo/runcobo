@@ -63,6 +63,8 @@
   that `cobo init` writes sets `RUNCOBO_ENV=test` when it's unset, so plain
   `crystal spec` runs in the test environment; add the line to existing
   projects. See Server.
+- The welcome page and the docs home page link to the Cheat Sheet and ask for a
+  star on GitHub.
 - `cobo init` writes `secret_environment: SESSION_SECRET` to `runcobo.yml`, so
   `cobo dev` sets the secret that `session` and `cookies` need.
 - `cobo db rollback production` is allowed.

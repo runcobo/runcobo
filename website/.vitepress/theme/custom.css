@@ -315,8 +315,11 @@
 }
 .brand-colors b { color: var(--vp-c-text-1); font-size: 14px; }
 
-.welcome-preview img {
+.welcome-preview {
+  display: block;
+  box-sizing: content-box;
+  width: calc(100% - 2px);
+  height: 820px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  max-width: min(100%, 495px);
 }

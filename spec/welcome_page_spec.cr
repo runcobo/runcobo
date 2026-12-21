@@ -32,6 +32,17 @@ describe Runcobo::WelcomePage do
     end
   end
 
+  it "matches the copy the docs embed" do
+    # The Crystal version is the one that wrote the copy, so it isn't compared.
+    crystal = /Crystal \d+\.\d+\.\d+[^<\s]*/
+    committed = File.read(Path[__DIR__, "../website/public/welcome-page.html"])
+    expected = Runcobo::WelcomePage.embeddable_html
+    expected.should contain(%(<base target="_top">))
+    unless committed.gsub(crystal, "Crystal") == expected.gsub(crystal, "Crystal")
+      fail "website/public/welcome-page.html is out of date: run crystal run scripts/welcome_page.cr"
+    end
+  end
+
   it "renders a self-contained page with the versions" do
     io = IO::Memory.new
     response = HTTP::Server::Response.new(io)
@@ -42,6 +53,8 @@ describe Runcobo::WelcomePage do
     page.content_type.should eq("text/html")
     page.body.should contain("You're on Runcobo!")
     page.body.should contain("Runcobo #{Runcobo::VERSION}")
+    page.body.should contain("guide/cheatsheet")
+    page.body.should contain("Star on GitHub")
     page.body.should_not contain("<script")
   end
 end
