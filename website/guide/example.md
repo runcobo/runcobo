@@ -28,7 +28,7 @@ bin/cobo test --prepare      # 18 examples, 0 failures
 BLOG_ADMIN_TOKEN=secret bin/cobo dev
 ```
 
-`cobo dev` creates `blog_development`, applies the migrations, runs the seed script and starts the server. Open [http://localhost:3000](http://localhost:3000):
+`cobo dev` creates `blog_development`, applies the migrations, runs the seed script (only this first time, when it creates the database) and starts the server. Open [http://localhost:3000](http://localhost:3000):
 
 ```sh
 curl localhost:3000/posts
@@ -631,7 +631,7 @@ bin/cobo test
 
 ## 11. Seed data
 
-`runcobo.yml` points `seed_command` at a script, which `cobo dev` runs after migrating:
+`runcobo.yml` points `seed_command` at a script, which `cobo dev` runs after creating the database and migrating it, and `bin/cobo db seed` runs on demand:
 
 ```yaml [runcobo.yml]
 name: blog
@@ -642,7 +642,7 @@ seed_command: [crystal, run, src/seed.cr]
 ```crystal [src/seed.cr]
 require "./app"
 
-# Sample data for development, run by `bin/cobo db seed` and `bin/cobo dev`.
+# Sample data for development, run by `bin/cobo db seed`, and by `bin/cobo dev` or `bin/cobo db prepare` when they create the database.
 Blog::Store.open(ENV["DATABASE_URL"]) do |store|
   if store.count_posts.total.zero?
     welcome = store.create_post(title: "Welcome to the blog", body: "This post was created by src/seed.cr.")

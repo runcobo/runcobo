@@ -10,7 +10,68 @@ describe Runcobo::Tasks::Runner do
   end
 end
 
+private class SetupSpecDatabase < Runcobo::Tasks::Database
+  property created = false
+  property migration_error : Exception? = nil
+
+  def create_database(kind : String) : Bool
+    created
+  end
+
+  def migrate(kind : String, options = Runcobo::Tasks::Migrations::Options.new)
+    migration_error.try { |error| raise error }
+  end
+end
+
 describe Runcobo::Tasks::Server do
+  it "seeds the development database only when cobo dev created it" do
+    Runcobo::Tasks.temporary_directory("development-spec-") do |root|
+      FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
+      settings = Runcobo::Tasks::Config.new(root, "sample", "sample", "sample", 55888, seed_command: %w(crystal run src/seed.cr))
+      runner = TaskSpec::FakeRunner.new
+      database = SetupSpecDatabase.new(settings, runner)
+      server = Runcobo::Tasks::Server.new(database)
+
+      server.setup({} of String => String)
+      runner.calls.should be_empty
+
+      database.created = true
+      server.setup({"RUNCOBO_ENV" => "development", "SESSION_SECRET" => "dev"})
+      runner.calls.size.should eq(1)
+      runner.calls.first[:command].should eq("crystal")
+      runner.calls.first[:args].should eq(%w(run src/seed.cr))
+      runner.calls.first[:env].not_nil!["RUNCOBO_ENV"].should eq("development")
+      runner.calls.first[:env].not_nil!["SESSION_SECRET"].should eq("dev")
+      runner.calls.first[:env].not_nil!["DATABASE_URL"].should eq(database.database_url("development"))
+    end
+  end
+
+  it "says how to load the seeds when the run that created the database fails" do
+    Runcobo::Tasks.temporary_directory("development-spec-") do |root|
+      FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
+      settings = Runcobo::Tasks::Config.new(root, "sample", "sample", "sample", 55888, seed_command: %w(crystal run src/seed.cr))
+      runner = TaskSpec::FakeRunner.new
+      runner.handler = ->(call : TaskSpec::Call) { raise Runcobo::Tasks::CommandError.new(call[:command], 1, "seed.cr: syntax error") }
+      database = SetupSpecDatabase.new(settings, runner)
+      database.created = true
+      error = expect_raises(Runcobo::Tasks::SeedsNotLoaded) { database.prepare("development") }
+      error.message.not_nil!.should contain("syntax error")
+      error.message.not_nil!.should contain("run bin/cobo db seed")
+
+      database.migration_error = Exception.new("migration failed")
+      expect_raises(Runcobo::Tasks::SeedsNotLoaded, /migration failed/) { database.prepare("development") }
+      database.created = false
+      plain = expect_raises(Exception, "migration failed") { database.prepare("development") }
+      plain.should_not be_a(Runcobo::Tasks::SeedsNotLoaded)
+
+      database.migration_error = nil
+      database.created = true
+      runner.calls.clear
+      database.prepare("test").should be_true
+      runner.calls.should be_empty
+    end
+  end
+
   it "creates a private local secret once and honors inherited development settings" do
     Runcobo::Tasks.temporary_directory("development-spec-") do |root|
       database = Runcobo::Tasks::Database.new(TaskSpec.settings(root))

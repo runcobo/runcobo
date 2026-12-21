@@ -48,6 +48,12 @@
 
 ### Changed
 
+- `cobo dev` runs `seed_command` only when it creates the development
+  database, as Rails' `db:prepare` does, instead of on every start; a seed
+  script such as `crystal run src/seed.cr` compiled the application a second
+  time on each start. `cobo db prepare` seeds a development database it creates
+  the same way. Run `cobo db seed` to load the seeds again; if migrating or
+  seeding a new database fails, the error says so.
 - The welcome page shows in development only, whenever no action answers
   `GET /`, instead of only while the application has no routes; in production
   `GET /` without an action is always a `404`. `RUNCOBO_ENV` names the

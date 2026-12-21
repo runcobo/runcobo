@@ -63,7 +63,7 @@ describe Runcobo::Tasks::Database do
     database = Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT), runner)
     previous = ENV.delete("TEST_DATABASE_URL")
     begin
-      database.ensure_database("test").should eq("postgresql://tester@127.0.0.1:55439/sample_test")
+      database.create_database("test").should be_true
     ensure
       ENV["TEST_DATABASE_URL"] = previous if previous
     end
@@ -74,7 +74,7 @@ describe Runcobo::Tasks::Database do
 
     existing = TaskSpec::FakeRunner.new
     existing.handler = ->(call : TaskSpec::Call) { Runcobo::Tasks::Result.new(0, output: "1\n") }
-    Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT), existing).ensure_database("test")
+    Runcobo::Tasks::Database.new(TaskSpec.settings(TaskSpec::PROJECT), existing).create_database("test").should be_false
     existing.calls.size.should eq(1)
   end
 
@@ -131,9 +131,9 @@ end
 class PreparationObservingDatabase < Runcobo::Tasks::Database
   getter steps = [] of String
 
-  def ensure_database(kind : String) : String
-    steps << "ensure"
-    database_url(kind)
+  def create_database(kind : String) : Bool
+    steps << "create"
+    true
   end
 
   def migrate(kind : String, options = Runcobo::Tasks::Migrations::Options.new)
@@ -144,8 +144,8 @@ end
 describe "migration preparation" do
   it "prepares by provisioning before applying migrations" do
     database = PreparationObservingDatabase.new(TaskSpec.settings(TaskSpec::PROJECT))
-    database.prepare("test")
-    database.steps.should eq(%w(ensure migrate))
+    database.prepare("test").should be_true
+    database.steps.should eq(%w(create migrate))
   end
 
   it "writes a new migration named with the current UTC time, once" do

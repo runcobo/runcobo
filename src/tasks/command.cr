@@ -129,8 +129,10 @@ module Runcobo::Tasks
         end
         database = Database.new(Config.load(root))
         case operation
-        when "ensure"  then database.ensure_database(kind.not_nil!)
-        when "prepare" then database.prepare(kind.not_nil!)
+        when "ensure" then database.ensure_database(kind.not_nil!)
+        when "prepare"
+          # A development database it creates is seeded with what cobo dev would set.
+          database.prepare(kind.not_nil!, kind == "development" ? Server.new(database).environment : nil)
         when "seed"    then database.seed(kind.not_nil!)
         when "console" then database.console(kind.not_nil!)
         when "verify"

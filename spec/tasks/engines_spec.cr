@@ -93,13 +93,14 @@ describe "MySQL databases" do
       ensure
         previous ? (ENV["TEST_DATABASE_URL"] = previous) : ENV.delete("TEST_DATABASE_URL")
       end
-      runner.calls.size.should eq(1)
-      call = runner.calls.first
-      call[:command].should eq("mysql")
+      runner.calls.size.should eq(2)
+      runner.calls.map(&.[:command]).should eq(%w(mysql mysql))
+      runner.calls.first[:args].last.should eq("SELECT 1 FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'sample_test'")
+      call = runner.calls.last
       call[:args][1..].should eq(["--protocol=TCP", "--host=127.0.0.1", "--port=3307", "--user=app", "--batch", "--skip-column-names",
                                   "--execute", "CREATE DATABASE IF NOT EXISTS `sample_test`"])
       call[:args].join(" ").should_not contain("p@ss")
-      options.should eq([%([client]\npassword="p@ss"\n)])
+      options.should eq([%([client]\npassword="p@ss"\n)] * 2)
       File.exists?(Path[call[:args].first.lchop("--defaults-extra-file=")]).should be_false
     end
   end
@@ -166,7 +167,8 @@ describe "SQLite databases" do
       database = Runcobo::Tasks::Database.new(EngineSpec.project(root, "sqlite"), runner)
       previous = ENV.delete("DEVELOPMENT_DATABASE_URL")
       begin
-        database.ensure_database("development")
+        database.create_database("development").should be_true
+        database.create_database("development").should be_false
       ensure
         ENV["DEVELOPMENT_DATABASE_URL"] = previous if previous
       end
