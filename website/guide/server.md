@@ -38,7 +38,7 @@ Runcobo.start(host: "127.0.0.1", port: 8080)
 The startup log names the environment, and warns when `RUNCOBO_ENV` isn't set:
 
 ```
-... INFO - runcobo: Runcobo 3.5.0 (development) is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.6.0 (development) is listening on http://localhost:3000
 ... WARN - runcobo: RUNCOBO_ENV is not set, so this runs as development; set RUNCOBO_ENV=production in production
 ```
 

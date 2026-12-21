@@ -17,7 +17,7 @@ crystal init app blog && cd blog
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.5
+    version: ~> 3.6
 ```
 
 ```sh
