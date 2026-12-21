@@ -43,7 +43,7 @@ module Runcobo::Tasks
       Database commands:
         new NAME          Write db/migrations/<UTC time>_NAME.sql with empty up and down sections
         ensure [ENV]      Create the selected database on its server if needed
-        prepare [ENV]     Run ensure, then apply pending migrations
+        prepare [ENV]     Run ensure, then apply pending migrations; seed a development database it created
         migrate [ENV]     Apply pending migrations to an existing database
         status [ENV]      Show applied, pending and missing migrations
         rollback [ENV]    Roll back the most recent migration
@@ -61,7 +61,8 @@ module Runcobo::Tasks
       Local databases live on a server you run (a file for SQLite).
       Use prepare to create a local database and migrate it.
       Use migrate when the database already exists. It does not create the database.
-      Run seed separately to load seed data.
+      prepare (and cobo dev) seed a development database only when they create it;
+      run seed to load seed data again.
       status and console connect to an existing database without preparing it.
       Run cobo db migrate --help (or rollback, status, wait) for dbmate options.
       TEXT

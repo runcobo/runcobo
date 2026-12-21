@@ -39,7 +39,8 @@ describe Runcobo::Tasks::Command do
       end
       help.should contain("ENV defaults to development")
       help.should contain("migrate, rollback, status, wait, seed and console also accept staging and production")
-      help.should contain("prepare [ENV]     Run ensure, then apply pending migrations")
+      help.should contain("prepare [ENV]     Run ensure, then apply pending migrations; seed a development database it created")
+      help.should contain("run seed to load seed data again")
       help.should contain("migrate [ENV]     Apply pending migrations to an existing database")
       Dir.children(root).should be_empty
     end

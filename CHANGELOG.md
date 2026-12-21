@@ -48,6 +48,10 @@
 
 ### Changed
 
+- `cobo dev` starts the previous build instead of compiling again when nothing
+  it was built from has changed: the project's files, each shard's files,
+  the Crystal compiler and the environment. A restart without changes takes
+  well under a second instead of a full build.
 - `cobo dev` runs `seed_command` only when it creates the development
   database, as Rails' `db:prepare` does, instead of on every start; a seed
   script such as `crystal run src/seed.cr` compiled the application a second
