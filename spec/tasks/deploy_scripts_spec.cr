@@ -33,6 +33,9 @@ describe Runcobo::Tasks::DeployScripts do
       config.should contain("MODE=binary\n")
       File.read(root / "deploy/nginx.conf").should contain("upstream blog {")
       File.read(root / "deploy/blog@.service").should contain("ExecStart=@APP_DIR@/current/bin/web")
+      %w(blog@.service blog-worker@.service).each do |unit|
+        File.read(root / "deploy" / unit).should contain("Environment=RUNCOBO_ENV=production\nEnvironmentFile=@APP_DIR@/shared/production.env\n")
+      end
 
       setup = File.read(root / "deploy/setup.sh")
       setup.should match(/^DBMATE_VERSION=\d+\.\d+\.\d+$/m)
@@ -54,6 +57,7 @@ describe Runcobo::Tasks::DeployScripts do
       dockerfile = File.read(root / "deploy/Dockerfile")
       dockerfile.should match(/amd64\) digest=[0-9a-f]{64}/)
       dockerfile.should_not contain("{{")
+      dockerfile.should contain("ENV RUNCOBO_ENV=production\n")
       File.exists?(root / "deploy/blog@.service").should be_false
     end
   end

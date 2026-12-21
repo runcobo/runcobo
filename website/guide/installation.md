@@ -64,12 +64,30 @@ bin/cobo dev
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.5.0 is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.5.0 (development) is listening on http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — most terminals make the address clickable. A new application shows a welcome page there until you add your first action:
+Open [http://localhost:3000](http://localhost:3000) — most terminals make the address clickable. A new application shows a welcome page there, in development, until you add a `get "/"` action:
 
-<p class="welcome-preview"><img src="/welcome-page.png" alt="The Runcobo welcome page: You're on Runcobo!, the Runcobo and Crystal versions, how to create a first action, and links to the docs" width="495"></p>
+<script setup>
+import { onMounted, onUnmounted, ref } from 'vue'
+import { withBase } from 'vitepress'
+
+// Fit the frame to the page, which is taller on narrow screens; 64px is its body padding.
+const frame = ref()
+function fit() {
+  const main = frame.value?.contentDocument?.querySelector('main')
+  if (main) frame.value.style.height = `${Math.ceil(main.getBoundingClientRect().height) + 64}px`
+}
+// The frame may finish loading before the page hydrates and misses @load.
+onMounted(() => {
+  fit()
+  window.addEventListener('resize', fit)
+})
+onUnmounted(() => window.removeEventListener('resize', fit))
+</script>
+
+<iframe ref="frame" class="welcome-preview" :src="withBase('/welcome-page.html')" title="The Runcobo welcome page" @load="fit"></iframe>
 
 With PostgreSQL or MySQL, `cobo` connects to the server on `127.0.0.1` as `postgres` or `root`; set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if yours differs. `bin/cobo test --prepare` creates the test database and checks the connection.
 

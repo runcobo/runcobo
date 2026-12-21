@@ -31,6 +31,38 @@ Arguments override environment variables:
 Runcobo.start(host: "127.0.0.1", port: 8080)
 ```
 
+### Environment
+
+`RUNCOBO_ENV` names the environment the application runs in. `bin/cobo dev` sets it to `development`, `bin/cobo test` to `test`, and `cobo task`, `cobo runner`, `cobo console` and `cobo db seed` to the environment they are given — `development`, `staging` or `production`. Unset or empty, it is `development`, so `crystal run src/main.cr` on your machine never runs production code paths. A deployment must therefore set it: the systemd units and Dockerfile that [`cobo add deploy`](/guide/deployment) writes set `RUNCOBO_ENV=production`, and on a staging server you add `RUNCOBO_ENV=staging` to `shared/production.env`, which overrides it.
+
+The startup log names the environment, and warns when `RUNCOBO_ENV` isn't set:
+
+```
+... INFO - runcobo: Runcobo 3.5.0 (development) is listening on http://localhost:3000
+... WARN - runcobo: RUNCOBO_ENV is not set, so this runs as development; set RUNCOBO_ENV=production in production
+```
+
+```crystal
+Runcobo.env          # => "development"
+Runcobo.development? # => true
+Runcobo.test?        # => false
+Runcobo.staging?     # => false
+Runcobo.production?  # => false
+Runcobo.local?       # => true: development or test
+Runcobo.env_set?     # => false when RUNCOBO_ENV is unset or empty
+```
+
+Specs run in `test` either way: through `bin/cobo test`, or through `crystal spec` with the `ENV["RUNCOBO_ENV"] ||= "test"` line that the generated `spec/spec_helper.cr` has before `require "../src/app"`. A project created before that line existed should add it.
+
+Staging should behave like production. Switch production behavior off with `local?`, not `production?`, which is false on staging:
+
+```crystal
+send_emails = !Runcobo.local?        # staging and production send
+send_emails = Runcobo.production?    # staging silently doesn't
+```
+
+Runcobo itself uses it for one thing: in development, `GET /` shows the welcome page while no action answers it.
+
 ### TLS
 
 Set both a certificate chain and a private key to serve HTTPS directly:
@@ -57,7 +89,7 @@ Runcobo is built on Crystal's `HTTP::Server`. Each request passes through a chai
   <FlowStep title="Log" code="LogHandler" note="Request IDs and access logs. Omitted if SKIP_LOG=true." />
   <FlowStep title="Catch errors" code="ErrorHandler" note="Unhandled exceptions become 500 responses." />
   <FlowStep title="Route" code="RouteHandler" note="Finds and runs the matching action; serves Swagger UI at /docs while OpenAPI is on." />
-  <FlowStep title="Not found" code="RouteNotFoundHandler" note="404 for everything else; the welcome page at / until the app has routes." />
+  <FlowStep title="Not found" code="RouteNotFoundHandler" note="404 for everything else; in development, the welcome page at / while no action answers it." />
 </Flow>
 
 Pass your own list to change it. Order matters — a handler only sees requests the handlers before it pass on. This list is for a project without a database; with one, your own route handler takes the store, as in the `main.cr` that [`cobo init`](/cli/#cobo-init) writes (see [below](#dependency-injection)):

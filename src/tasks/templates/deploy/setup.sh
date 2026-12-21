@@ -65,7 +65,7 @@ server_setup() {
   install -o "$user" -g "$user" -m 644 config.sh "$APP_DIR/deploy/config.sh"
   if [ ! -f "$APP_DIR/shared/production.env" ]; then
     install -o "$user" -g "$user" -m 600 /dev/null "$APP_DIR/shared/production.env"
-    printf '# KEY=value per line, without quotes. Read by every process and by migrations.\nDATABASE_URL=\n' >"$APP_DIR/shared/production.env"
+    printf '# KEY=value per line, without quotes. Read by every process and by migrations.\n# RUNCOBO_ENV is production; on a staging server, add RUNCOBO_ENV=staging.\nDATABASE_URL=\n' >"$APP_DIR/shared/production.env"
     echo "Created $APP_DIR/shared/production.env; fill it in before the first deploy"
   fi
 

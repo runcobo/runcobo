@@ -45,6 +45,8 @@ COPY --from=build /app/db/migrations/ /app/db/migrations/
 COPY --from=build /app/public/ /app/public/
 COPY --from=build /app/config/openapi/ /app/config/openapi/
 COPY --from=build /app/swagger/ /app/swagger/
+# --env-file shared/production.env overrides it, e.g. RUNCOBO_ENV=staging on a staging server.
+ENV RUNCOBO_ENV=production
 USER 10001:10001
 STOPSIGNAL SIGTERM
 CMD ["/app/bin/web"]

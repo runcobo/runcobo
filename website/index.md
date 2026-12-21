@@ -18,7 +18,10 @@ hero:
       text: Why Runcobo?
       link: /guide/introduction
     - theme: alt
-      text: GitHub
+      text: Cheat Sheet
+      link: /guide/cheatsheet
+    - theme: alt
+      text: ★ Star on GitHub
       link: https://github.com/runcobo/runcobo
 
 features:

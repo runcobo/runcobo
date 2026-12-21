@@ -24,6 +24,8 @@ describe Runcobo::Tasks::Server do
       first["PORT"].should eq("3999")
       first["PUBLIC_BASE_URL"].should eq("https://example.test")
       first["DATABASE_URL"].should eq(database.database_url("development"))
+      first["RUNCOBO_ENV"].should eq("development")
+      development.environment({"RUNCOBO_ENV" => "production"})["RUNCOBO_ENV"].should eq("development")
       inherited.has_key?("JWT_SECRET").should be_false
     end
   end
@@ -33,11 +35,11 @@ describe Runcobo::Tasks::Server do
       settings = Runcobo::Tasks::Config.new(root, "sample", "sample", "sample", 55888)
       runner = TaskSpec::FakeRunner.new
       database = Runcobo::Tasks::Database.new(settings, runner)
-      Runcobo::Tasks::Server.new(database).environment({} of String => String).should be_empty
+      Runcobo::Tasks::Server.new(database).environment({} of String => String).should eq({"RUNCOBO_ENV" => "development"})
       FileUtils.cp(TaskSpec::PROJECT / "sqlc.yaml", root / "sqlc.yaml")
       database = Runcobo::Tasks::Database.new(Runcobo::Tasks::Config.new(root, "sample", "sample", "sample", 55888), runner)
       environment = Runcobo::Tasks::Server.new(database).environment({} of String => String)
-      environment.keys.should eq(["DATABASE_URL"])
+      environment.keys.sort.should eq(["DATABASE_URL", "RUNCOBO_ENV"])
       File.exists?(root / ".local/development-secret").should be_false
       database.seed("development")
       runner.calls.should be_empty

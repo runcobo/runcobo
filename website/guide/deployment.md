@@ -132,6 +132,7 @@ Runcobo reads these at startup:
 | `PORT` | `3000` | Port to listen on |
 | `REUSE_PORT` | `false` | `true` lets several processes share the port ([details](/guide/server#multiple-processes)). Any other value fails at startup. |
 | `CERT`, `KEY` | — | Certificate chain and private key files to serve HTTPS directly. Set both or neither. |
+| `RUNCOBO_ENV` | `development` | The application's environment, read by `Runcobo.env` ([details](/guide/server#environment)). Set `production` in production and `staging` on a staging server. The `cobo add deploy` scripts set `production`. |
 | `SKIP_LOG` | — | `true` leaves the access log and request IDs out of the default handlers ([details](/guide/logging#turning-access-logs-off)). It does nothing when you pass your own `handlers:`, as the blog does. |
 
 Your own code reads the rest. In the blog app, `main.cr` reads `DATABASE_URL`. If you call [`Log.setup_from_env`](/guide/logging#configuring-output), `LOG_LEVEL` sets the log level.
@@ -161,7 +162,7 @@ Write migrations that the **running** version can live with — add columns befo
 ### 4. Run the server
 
 ```sh
-DATABASE_URL="postgresql://app@db.internal:5432/blog" PORT=8080 ./bin/server
+RUNCOBO_ENV=production DATABASE_URL="postgresql://app@db.internal:5432/blog" PORT=8080 ./bin/server
 ```
 
 ## Running in production
@@ -196,6 +197,7 @@ Logs go to standard output, one line per request with its request ID ([details](
 ## Checklist
 
 - Built with `--release` for the target platform
+- `RUNCOBO_ENV=production` set (it defaults to `development`); the startup log shows `(production)`
 - `public/` and any runtime directories shipped
 - `DATABASE_URL` and other secrets kept out of the repository: in the environment, or in a file only the server can read, such as `shared/production.env`
 - Migrations applied by the deploy job before the new version starts

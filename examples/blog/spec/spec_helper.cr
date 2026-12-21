@@ -1,4 +1,7 @@
 require "spec"
+# Before the application loads, so it sees the test environment even when the
+# specs run through `crystal spec` instead of `bin/cobo test`.
+ENV["RUNCOBO_ENV"] ||= "test"
 require "../src/app"
 
 ENV["BLOG_ADMIN_TOKEN"] = "test-token"

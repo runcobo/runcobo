@@ -9,6 +9,7 @@ module Runcobo::Tasks
     def environment(inherited = ENV.to_h) : Hash(String, String)
       settings = @database.settings
       environment = inherited.dup
+      environment["RUNCOBO_ENV"] = "development"
       if key = settings.secret_environment
         Dir.mkdir_p(@database.local)
         secret = @database.local / "development-secret"

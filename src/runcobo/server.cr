@@ -1,5 +1,6 @@
 require "http/server"
 require "openssl"
+require "./environment"
 require "./handlers/request_info_handler"
 
 module Runcobo
@@ -54,7 +55,10 @@ module Runcobo
                 end
       # Port 0 asks the system for a free port; report the one it chose.
       self.port = address.port
-      Runcobo::Log.info { "Runcobo #{Runcobo::VERSION} is listening on #{url}" }
+      Runcobo::Log.info { "Runcobo #{Runcobo::VERSION} (#{Runcobo.env}) is listening on #{url}" }
+      unless Runcobo.env_set?
+        Runcobo::Log.warn { "RUNCOBO_ENV is not set, so this runs as development; set RUNCOBO_ENV=production in production" }
+      end
       Signal::INT.trap { close }
       Signal::TERM.trap { close }
       begin

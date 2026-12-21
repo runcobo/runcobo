@@ -85,9 +85,11 @@ describe Runcobo::Tasks::ProjectCommands do
         project.run_task("report", ["now"], "production")
         call = runner.calls.last
         call[:env].not_nil!["DATABASE_URL"].should eq(production)
+        call[:env].not_nil!["RUNCOBO_ENV"].should eq("production")
         call[:args].should eq(["report.sh", "now"])
         project.run_task("report", [] of String)
         runner.calls.last[:env].not_nil!["DATABASE_URL"].should eq(database.database_url("development"))
+        runner.calls.last[:env].not_nil!["RUNCOBO_ENV"].should eq("development")
         expect_raises(ArgumentError, "Expected an environment: development, staging, production") do
           project.run_task("report", [] of String, "test")
         end
@@ -110,5 +112,6 @@ describe Runcobo::Tasks::ProjectCommands do
     call[:args].should eq(["spec", "spec/models", "--", "--verbose"])
     call[:env].not_nil!["DATABASE_URL"].should eq(database.database_url("test"))
     call[:env].not_nil!["TEST_DATABASE_URL"].should eq(database.database_url("test"))
+    call[:env].not_nil!["RUNCOBO_ENV"].should eq("test")
   end
 end

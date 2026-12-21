@@ -28,6 +28,7 @@ module Runcobo::Tasks
 
     def test(arguments : Array(String), *, prepare : Bool)
       environment = @database.connection_environment
+      environment["RUNCOBO_ENV"] = "test"
       if prepare || @database.settings.engine?
         url = @database.database_url("test", environment)
         @database.prepare("test") if prepare
@@ -70,6 +71,7 @@ module Runcobo::Tasks
       raise ArgumentError.new("Expected an environment: #{KINDS.join(", ")}") unless KINDS.includes?(kind)
       return development_environment if kind == "development"
       environment = @database.connection_environment
+      environment["RUNCOBO_ENV"] = kind
       environment["DATABASE_URL"] = @database.migration_database_url(kind, "migrate") if @database.settings.engine?
       environment
     end

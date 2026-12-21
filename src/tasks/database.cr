@@ -270,6 +270,7 @@ module Runcobo::Tasks
 
     def seed(kind : String)
       environment = connection_environment
+      environment["RUNCOBO_ENV"] = kind
       environment["DATABASE_URL"] = url_for(kind)
       command = settings.seed_command
       return if command.empty?
