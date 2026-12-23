@@ -17,7 +17,7 @@ The `openapi` blocks never run while serving requests, and templates render exac
 
 The blog's `POST /posts`, with an `openapi` block added to each of its files:
 
-```crystal [src/actions/posts/create_post_contract.cr]
+```crystal [src/contracts/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, strip: true, max_size: 200
@@ -31,17 +31,15 @@ class Posts::CreatePostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
   end
 
-  openapi do
+  openapi :create_post do
     summary "Create a post"
     response 201, :create_post
     response 401, desc: "Missing or wrong admin token"
@@ -49,7 +47,7 @@ class Posts::CreatePost < Blog::AdminAction
 end
 ```
 
-```crystal [src/actions/posts/create_post.jbuilder]
+```crystal [src/views/posts/create_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.updated_at post.updated_at.to_rfc3339
 
@@ -59,7 +57,7 @@ openapi do # templates declare types
 end
 ```
 
-```crystal [src/actions/posts/partials/post.jbuilder]
+```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
@@ -94,7 +92,7 @@ What a convention gives is never written; writing it anyway is an error.
 
 ## Declarations
 
-Each `openapi` block goes after the code it describes: after `schema` in a contract, after `call` in an action, and at the end of a template, at the top level. The options `desc:` (a description), `eg:` (an example) and `ext:` (extensions, a hash whose keys start with `x-`) mean the same in all three.
+Each `openapi` block goes after the code it describes: after `schema` in a contract, below its action as `openapi :create_post do`, and at the end of a template, at the top level. A name that no action above it has is a compile error. In an [action written as a class](/guide/actions#an-action-as-a-class), write `openapi do` after `call`. The options `desc:` (a description), `eg:` (an example) and `ext:` (extensions, a hash whose keys start with `x-`) mean the same in all three.
 
 ### Contract
 
@@ -159,7 +157,7 @@ The document also carries extensions for [Apifox](https://apifox.com), an API de
 
 `cobo openapi` writes nothing when a check fails; each error names the file and line and how to fix it.
 
-- **Always fail:** a declared template field the template never writes; a contract doc for a field missing from `schema`; `enum:` keys that differ from `allowed_values`; an `eg:` that doesn't fit its field; `in: :path` without that route parameter; `upload`/`uploads` names that differ from `file`; repeating a convention.
+- **Always fail:** a declared template field the template never writes; a contract doc for a field missing from `schema`; `enum:` keys that differ from `allowed_values`; an `eg:` that doesn't fit its field; `in: :path` without that route parameter; `upload`/`uploads` names that differ from `file` ([see below](#uploads-in-helpers)); repeating a convention.
 - **Listed, fail with `strict: true`:** fields without `desc:` or `eg:`, templates without an `openapi` block, a field name with several descriptions (unless in `allow_variants`), missing or outdated translations.
 
 ```sh
@@ -168,6 +166,17 @@ bin/cobo openapi --explain posts.createPost  # where each part of an operation c
 ```
 
 With OpenAPI on, `bin/cobo test` also checks every request the specs make: rendered templates must match their declarations, statuses must be declared (except the framework's own answers to a request it can't read, a bad pagination cursor, a cross-site session request or a rate limit), the validated contract must be the documented one, fields must be where the document puts them, and uploads must be declared. Mismatches are listed after the summary and fail the run.
+
+### Uploads in helpers
+
+`file` is checked against the `upload` and `uploads` calls inside the action's own block. A call moved into a private method isn't seen, and the check reports the file as never uploaded. Call `upload` in the block and pass the file on:
+
+```crystal
+put "/avatar", :update_avatar, before: authenticate do
+  store_avatar(upload("avatar"))
+  render_empty status_code: 204
+end
+```
 
 ## Configuration
 

@@ -70,22 +70,25 @@ examples/blog/
     seed.cr                     # Sample data for development
     actions/
       base_action.cr            # Blog::BaseAction
-      admin_action.cr           # Blog::AdminAction: requires the admin token
+      home.cr                   # GET /           (HTML)
+      posts.cr                  # The five /posts endpoints
+      comments.cr               # POST /posts/:post_id/comments
+    contracts/
+      posts/
+        list_posts_contract.cr  # One for each endpoint with input
+        ...
+      comments/
+        create_comment_contract.cr
+    views/
       home/
-        show_home.cr            # GET /           (HTML)
         show_home.water
       posts/
-        list_posts.cr           # GET /posts
-        show_post.cr            # GET /posts/:id
-        create_post.cr          # POST /posts
-        update_post.cr          # PATCH /posts/:id
-        delete_post.cr          # DELETE /posts/:id
-        ...                     # their contracts and templates
+        list_posts.jbuilder
+        ...
         partials/
           post.jbuilder
       comments/
-        create_comment.cr       # POST /posts/:post_id/comments
-        ...
+        create_comment.jbuilder
         partials/
           comment.jbuilder
       layouts/
@@ -100,7 +103,7 @@ examples/blog/
   sqlc.yaml
 ```
 
-`src/app.cr` loads everything in dependency order. The two abstract base classes come first, because every action inherits from one of them:
+`src/app.cr` loads everything in dependency order. The base action comes first, because every action inherits from it, and contracts come after the actions they belong to:
 
 ```crystal [src/app.cr]
 require "runcobo"
@@ -110,9 +113,9 @@ require "./persistence/generated/queries"
 Runcobo.i18n(default: :en, available: [:en, :"zh-CN"])
 
 require "./actions/base_action"
-require "./actions/admin_action"
 require "./web/handlers"
 require "./actions/**"
+require "./contracts/**"
 ```
 
 ## 2. The tables
@@ -243,6 +246,8 @@ abstract class Blog::BaseAction < ::BaseAction
     response.headers.add("Vary", "Accept-Language")
   end
 
+  # `authenticate` goes here; see "Protecting writes" below.
+
   private def not_found(resource : String)
     render_json({error: "#{resource}_not_found"}, status_code: 404)
   end
@@ -270,9 +275,9 @@ end
 
 ## 5. Listing posts
 
-`GET /posts` returns one page of posts, each with its comments:
+The post endpoints are one class, `Posts`, shown here one at a time. `GET /posts` returns one page of posts, each with its comments:
 
-```crystal [src/actions/posts/list_posts_contract.cr]
+```crystal [src/contracts/posts/list_posts_contract.cr]
 class Posts::ListPostsContract < RequestValidation::Contract
   schema do
     optional :page, Int32, gteq: 1
@@ -281,11 +286,9 @@ class Posts::ListPostsContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/list_posts.cr]
-class Posts::ListPosts < Blog::BaseAction
-  get "/posts"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts", :list_posts do
     input = validate(ListPostsContract)
     pagination = Runcobo::Pagination.new(input.page, input.per_page)
     posts = store.list_posts(row_limit: pagination.per_page, row_offset: pagination.offset)
@@ -297,7 +300,7 @@ class Posts::ListPosts < Blog::BaseAction
 end
 ```
 
-```crystal [src/actions/posts/list_posts.jbuilder]
+```crystal [src/views/posts/list_posts.jbuilder]
 json.array!("posts", posts) do |json, post|
   json.partial! "posts/partials/post", post: post
   json.array!("comments", comments[post.id]? || [] of Blog::Store::ListCommentsForPostsRow) do |json, comment|
@@ -311,7 +314,7 @@ json.meta do |json|
 end
 ```
 
-```crystal [src/actions/posts/partials/post.jbuilder]
+```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
@@ -327,7 +330,7 @@ crsql generates `post_ids : Array(Int64?)` for the `::bigint[]` parameter, and C
 
 ## 6. Reading a post
 
-```crystal [src/actions/posts/show_post_contract.cr]
+```crystal [src/contracts/posts/show_post_contract.cr]
 class Posts::ShowPostContract < RequestValidation::Contract
   schema do
     required :id, Int64
@@ -335,11 +338,9 @@ class Posts::ShowPostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/show_post.cr]
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
       comments = store.list_comments_for_post(post_id: post.id)
@@ -351,7 +352,7 @@ class Posts::ShowPost < Blog::BaseAction
 end
 ```
 
-```crystal [src/actions/posts/show_post.jbuilder]
+```crystal [src/views/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.updated_at post.updated_at.to_rfc3339
 json.array!("comments", comments) do |json, comment|
@@ -363,16 +364,15 @@ end
 
 ## 7. Protecting writes
 
-Creating, changing and deleting posts needs an admin token. Those actions inherit from `Blog::AdminAction`, which adds a `before` [filter](/guide/filters):
+Creating, changing and deleting posts needs an admin token. Those actions ask for it with `before: authenticate`, a [filter](/guide/filters) defined in the base action:
 
-```crystal [src/actions/admin_action.cr]
+```crystal [src/actions/base_action.cr]
 require "crypto/subtle"
 
-# Actions that change posts. They require `Authorization: Bearer <token>`,
-# where the token is the BLOG_ADMIN_TOKEN environment variable.
-abstract class Blog::AdminAction < Blog::BaseAction
-  before authenticate
-
+abstract class Blog::BaseAction < ::BaseAction
+  # For actions that change posts: `before: authenticate`. They require
+  # `Authorization: Bearer <token>`, where the token is the BLOG_ADMIN_TOKEN
+  # environment variable.
   private def authenticate
     expected = ENV["BLOG_ADMIN_TOKEN"]?
     given = request.headers["Authorization"]?.try(&.lchop?("Bearer "))
@@ -386,7 +386,7 @@ end
 ```
 
 - The filter runs **before** the body is read, so an unauthenticated request is rejected without parsing anything.
-- Returning `byebye` stops the request: `call` never runs.
+- Returning `byebye` stops the request: the action never runs.
 - Without `BLOG_ADMIN_TOKEN`, every write is refused rather than allowed.
 - `Crypto::Subtle.constant_time_compare` doesn't leak how much of the token was right through timing.
 
@@ -394,7 +394,7 @@ See [Security](/guide/security) for more.
 
 ## 8. Creating, updating and deleting
 
-```crystal [src/actions/posts/create_post_contract.cr]
+```crystal [src/contracts/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, strip: true, max_size: 200
@@ -403,11 +403,9 @@ class Posts::CreatePostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
@@ -419,7 +417,7 @@ end
 
 `PATCH` keeps the fields the client didn't send. The contract's `<field>_present?` methods tell the query which ones to change:
 
-```crystal [src/actions/posts/update_post_contract.cr]
+```crystal [src/contracts/posts/update_post_contract.cr]
 class Posts::UpdatePostContract < RequestValidation::Contract
   schema do
     required :id, Int64                                               # from the path
@@ -429,11 +427,9 @@ class Posts::UpdatePostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/update_post.cr]
-class Posts::UpdatePost < Blog::AdminAction
-  patch "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  patch "/posts/:id", :update_post, before: authenticate do
     input = validate(UpdatePostContract)
     post = store.update_post?(id: input.id,
       title: input.title.try(&.strip), title_present: input.title_present?,
@@ -447,11 +443,9 @@ class Posts::UpdatePost < Blog::AdminAction
 end
 ```
 
-```crystal [src/actions/posts/delete_post.cr]
-class Posts::DeletePost < Blog::AdminAction
-  delete "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  delete "/posts/:id", :delete_post, before: authenticate do
     input = validate(DeletePostContract)
     if store.delete_post(id: input.id) > 0
       render_empty status_code: 204
@@ -462,9 +456,9 @@ class Posts::DeletePost < Blog::AdminAction
 end
 ```
 
-Comments are open to everyone, so `Comments::CreateComment` inherits from `Blog::BaseAction`. Its contract reads `post_id` from the path and the rest from the body:
+Comments are open to everyone, so `:create_comment` has no `before: authenticate`. Its contract reads `post_id` from the path and the rest from the body:
 
-```crystal [src/actions/comments/create_comment_contract.cr]
+```crystal [src/contracts/comments/create_comment_contract.cr]
 class Comments::CreateCommentContract < RequestValidation::Contract
   schema do
     required :post_id, Int64 # from the path
@@ -474,12 +468,10 @@ class Comments::CreateCommentContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/comments/create_comment.cr]
-# Anyone can comment; only the admin token can change posts.
-class Comments::CreateComment < Blog::BaseAction
-  post "/posts/:post_id/comments"
-
-  call do
+```crystal [src/actions/comments.cr]
+abstract class Comments < Blog::BaseAction
+  # Anyone can comment; only the admin token can change posts.
+  post "/posts/:post_id/comments", :create_comment do
     input = validate(CreateCommentContract)
     if comment = store.create_comment?(post_id: input.post_id, author: input.author.strip, body: input.body)
       render status_code: 201
@@ -494,18 +486,16 @@ end
 
 `GET /` renders HTML with [Water](/guide/views#water) inside a layout:
 
-```crystal [src/actions/home/show_home.cr]
-class Home::ShowHome < Blog::BaseAction
-  get "/"
-
-  call do
+```crystal [src/actions/home.cr]
+abstract class Home < Blog::BaseAction
+  get "/", :show_home do
     posts = store.list_recent_posts_with_comment_counts(row_limit: 20)
     render engine: :water, layout: "application"
   end
 end
 ```
 
-```crystal [src/actions/home/show_home.water]
+```crystal [src/views/home/show_home.water]
 h1 I18n.t("home.heading")
 if posts.empty?
   para I18n.t("home.empty")
@@ -523,7 +513,7 @@ else
 end
 ```
 
-```crystal [src/actions/layouts/application.water]
+```crystal [src/views/layouts/application.water]
 Water.new do
   doctype
   html %|lang="#{I18n.locale}"| {

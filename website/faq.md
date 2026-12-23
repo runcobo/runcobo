@@ -56,7 +56,7 @@ Migrations do. The deploy step that migrates the database runs `cobo`, with `run
 
 ### Where does each file go?
 
-Each endpoint is an action, a contract and a template side by side in a business-area folder. See [Project Structure](/guide/project-structure), or the [complete blog example](/guide/example).
+Each business area is one class of actions, with its contracts in `src/contracts/<area>/` and its templates in `src/views/<area>/`. See [Project Structure](/guide/project-structure), or the [complete blog example](/guide/example).
 
 ## Features
 
@@ -80,7 +80,7 @@ Yes. [Water](/guide/views#water) templates render HTML with layouts and partials
 
 ### Can I limit how often a client calls an endpoint?
 
-Yes: `rate_limit to: 10, within: 1.minute` in an action answers a `429` with `Retry-After` once a client goes over. Counts are kept in memory, per process — see [Rate limiting](/guide/security#rate-limiting).
+Yes: `rate_limit: {to: 10, within: 1.minute}` on an action answers a `429` with `Retry-After` once a client goes over. Counts are kept in memory, per process — see [Rate limiting](/guide/security#rate-limiting).
 
 ## Development
 
@@ -100,7 +100,7 @@ The generated reference for every Runcobo class and method is at [API Reference]
 
 ### How do I document my API?
 
-Write `openapi` blocks beside your actions, contracts and templates, and `bin/cobo openapi` writes an OpenAPI document checked against the code, which the app shows with Swagger UI at `/docs` — see [OpenAPI Documents](/guide/openapi).
+Write `openapi` blocks with your actions, contracts and templates, and `bin/cobo openapi` writes an OpenAPI document checked against the code, which the app shows with Swagger UI at `/docs` — see [OpenAPI Documents](/guide/openapi).
 
 ## Coming from another framework
 

@@ -27,7 +27,7 @@ hero:
 features:
   - icon: { src: /icons/shield.svg, width: 24, height: 24, wrap: true }
     title: Typed actions
-    details: One class per endpoint, with its route and input contract in one place. Your code gets typed values; bad input gets a structured 422 automatically.
+    details: One short block per endpoint, with its route, its filters and a typed input contract. Your code gets typed values; bad input gets a structured 422 automatically.
     link: /guide/contracts
   - icon: { src: /icons/layers.svg, width: 24, height: 24, wrap: true }
     title: Jbuilder views
@@ -53,23 +53,25 @@ features:
 
 <div class="home-section">
 
-## One endpoint, one folder
+## One area, one class
 
-<p class="home-lead">The route, the input, the logic and the response live side by side. Open one folder and you see the whole endpoint.</p>
+<p class="home-lead">An area's endpoints read top to bottom in one file. Each has a name, and its input and its response are found by it.</p>
 
 <div class="home-split">
 <div class="home-tree">
 
 ```tree
-src/actions/posts/
-  create_post.cr
-  create_post_contract.cr
-  create_post.jbuilder
-  show_post.cr
-  show_post_contract.cr
-  show_post.jbuilder
-  partials/
-    post.jbuilder
+src/
+  actions/
+    posts.cr
+  contracts/
+    posts/
+      create_post_contract.cr
+  views/
+    posts/
+      create_post.jbuilder
+      partials/
+        post.jbuilder
 ```
 
 </div>
@@ -77,11 +79,9 @@ src/actions/posts/
 
 ::: code-group
 
-```crystal [create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+```crystal [posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
@@ -124,8 +124,8 @@ json.created_at post.created_at.to_rfc3339
 
 <Flow>
   <FlowStep title="Match the route" code='post "/posts"' />
-  <FlowStep title="Run before filters" code="before authenticate" note="No admin token? It answers 401 and call never runs." />
-  <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid input? It answers 422 and call stops." />
+  <FlowStep title="Run before filters" code="before authenticate" note="No admin token? It answers 401 and the action never runs." />
+  <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid input? It answers 422 and the action stops." />
   <FlowStep title="Run your logic" code="store.create_post(...)" note="A typed method generated from SQL." />
   <FlowStep title="Render" code="create_post.jbuilder" note="Compiled into the binary." />
 </Flow>

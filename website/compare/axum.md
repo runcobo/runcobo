@@ -33,15 +33,15 @@ See [Installation](/guide/installation).
 
 See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| Group code | Your own modules | By business area: `src/actions/posts/` |
-| One endpoint | An `async fn` handler | `create_post.cr`, one class |
-| Its input | A `Deserialize` struct | `create_post_contract.cr` |
-| Its JSON | A `Serialize` struct | `create_post.jbuilder` |
-| Wiring | `Router::new().route(...)` in `main` | `require "./actions/**"` in `src/app.cr` |
+| Group code | Your own modules | By business area: `src/actions/posts.cr` |
+| One endpoint | An `async fn` handler | `post "/posts", :create_post do` in that file |
+| Its input | A `Deserialize` struct | `src/contracts/posts/create_post_contract.cr` |
+| Its JSON | A `Serialize` struct | `src/views/posts/create_post.jbuilder` |
+| Wiring | `Router::new().route(...)` in `main` | `require "./actions/**"` and `"./contracts/**"` in `src/app.cr` |
 
 See [Project Structure](/guide/project-structure).
 
@@ -49,7 +49,7 @@ See [Project Structure](/guide/project-structure).
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| Handle a request | `async fn create_post(...)` passed to `post(...)` | `class Posts::CreatePost < Blog::BaseAction` with `call do ... end` |
+| Handle a request | `async fn create_post(...)` passed to `post(...)` | `post "/posts", :create_post do ... end` in `Posts` |
 | Read typed input | `Json(req): Json<CreatePost>` | `input = validate(CreatePostContract)` |
 | Read a header | `headers: HeaderMap`, then `headers.get("x-key")` | `request.headers["X-Key"]?` |
 | Raw body | `body: Bytes` or `String` | `raw_body` |
@@ -73,10 +73,8 @@ async fn create_post(
 
 ```crystal
 # Runcobo
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201   # → create_post.jbuilder
@@ -90,7 +88,7 @@ See [Actions](/guide/actions).
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| Declare | `.route("/posts/{id}", get(show_post))` | `get "/posts/:id"` |
+| Declare | `.route("/posts/{id}", get(show_post))` | `get "/posts/:id", :show_post do` |
 | Other methods | `post`, `put`, `patch`, `delete`, `options`, `head` | `post`, `put`, `patch`, `delete`, `options`, `head` |
 | Prefix | `Router::new().nest("/posts", posts_router)` | Write the full path on each action |
 | Path variable | `Path(id): Path<i64>` | `required :id, Int64` in the contract |
@@ -137,11 +135,11 @@ See [Responses](/guide/responses).
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| Run before handlers | `middleware::from_fn(auth)`, or an extractor | `before authenticate` |
-| Run after | Code after `next.run(req).await` | `after record_view` |
+| Run before handlers | `middleware::from_fn(auth)`, or an extractor | `before: authenticate` on an action |
+| Run after | Code after `next.run(req).await` | `after: record_view` on an action |
 | Stop the request | Return a response instead of calling `next` | Render, then `return byebye` |
-| Protect a group | `.route_layer(...)` on a nested router | Inherit from a base action that declares the filter |
-| Exempt one endpoint | Put it on another router | `skip authenticate` |
+| Protect a group | `.route_layer(...)` on a nested router | `before authenticate` at the top of the class |
+| Exempt one endpoint | Put it on another router | `skip: authenticate` on the action |
 
 See [Filters](/guide/filters).
 
@@ -177,7 +175,7 @@ See [Migrations](/cli/database).
 
 | Task | Axum | Runcobo |
 | --- | --- | --- |
-| JSON shape | A `Serialize` struct with serde attributes | A `.jbuilder` file beside the action |
+| JSON shape | A `Serialize` struct with serde attributes | A `.jbuilder` file named after the action |
 | Reuse a shape | A shared struct | `json.partial! "posts/partials/post", post: post` |
 | HTML | Askama (compiled) or minijinja | ECR (`.ecr`) or Water (`.water`), compiled in |
 | HTML partial | Askama `{% include %}` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
@@ -262,7 +260,7 @@ See [Cookies & Sessions](/guide/cookies).
 | CSRF | Not built in | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | tower-http `SetResponseHeaderLayer` | Set them in a `before` filter |
 | Behind a proxy | Read forwarded headers yourself | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
-| Rate limiting | Not built in; the tower_governor crate | `rate_limit to: 10, within: 1.minute` on an action |
+| Rate limiting | Not built in; the tower_governor crate | `rate_limit: {to: 10, within: 1.minute}` on an action |
 
 See [Security](/guide/security).
 

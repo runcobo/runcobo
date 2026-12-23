@@ -76,10 +76,8 @@ module Posts
   Log = ::Log.for("posts")
 end
 
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     Posts::Log.info { "post_created id=#{post.id}" }   # carries request_id in its context

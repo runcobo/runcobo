@@ -54,26 +54,32 @@ See [Installation](/guide/installation).
 
 Add `staging` or `production` to `db migrate`, `db rollback`, `db status`, `db seed`, `db console`, `console`, `runner FILE` and `task run NAME` to use `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`, as in `bin/cobo console production`. See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 ```tree
-src/actions/posts/
-  create_post.cr            # Posts::CreatePost, the action
-  create_post_contract.cr   # Posts::CreatePostContract, its input
-  create_post.jbuilder      # its JSON
-  partials/post.jbuilder    # shared by the area's templates
+src/
+  actions/
+    posts.cr                       # Posts: every endpoint of the area
+  contracts/
+    posts/
+      create_post_contract.cr      # Posts::CreatePostContract, its input
+  views/
+    posts/
+      create_post.jbuilder         # its JSON
+      partials/
+        post.jbuilder              # shared by the area's templates
 ```
+
+`:create_post` in `Posts` is the action `Posts::CreatePost`; its contract and template are found by that name.
 
 See [Project Structure](/guide/project-structure).
 
 ## Action
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
-    input = validate(CreatePostContract)   # invalid → 422, call stops
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
+    input = validate(CreatePostContract)   # invalid → 422, the action stops
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201                # → create_post.jbuilder
   end
@@ -100,12 +106,21 @@ See [Actions](/guide/actions).
 ## Routes
 
 ```crystal
-get "/posts/:id"            # also post, put, patch, delete, options, head
-ws "/live"                  # WebSocket
-route "PURGE", "/cache/:key"
+get "/posts/:id", :show_post do      # also post, put, patch, delete, options, head
+ws "/live", :watch_posts do          # WebSocket
 ```
 
-- No routes file: each action declares its own, and one action may declare several.
+```crystal [src/actions/cache/purge_cache.cr]
+class Cache::PurgeCache < Blog::BaseAction   # an action as a class: several routes, or other methods
+  route "PURGE", "/cache/:key"
+
+  call do
+    render_empty status_code: 204
+  end
+end
+```
+
+- No routes file: each action declares its own.
 - `:id` arrives typed when the contract lists it: `required :id, Int64`.
 - A `get` route doesn't answer `HEAD`; declare `head` if you need it.
 - `GET /healthcheck` is built in.
@@ -114,7 +129,7 @@ See [Routing](/guide/routing).
 
 ## Contract
 
-```crystal [src/actions/posts/update_post_contract.cr]
+```crystal [src/contracts/posts/update_post_contract.cr]
 class Posts::UpdatePostContract < RequestValidation::Contract
   schema do
     required :id, Int64, gt: 0                                    # path
@@ -175,21 +190,29 @@ Each of them takes `status_code:`. Set headers with `response.headers` before re
 ## Filters
 
 ```crystal
-abstract class Blog::AdminAction < Blog::BaseAction
-  before authenticate
+abstract class Posts < Blog::BaseAction
+  before load_locale                # every action below
 
-  private def authenticate
+  post "/posts", :create_post, before: authenticate do
+    # ...
+  end
+
+  get "/posts/feed", :show_feed, skip: load_locale, after: [record_view, count_view] do
+    # ...
+  end
+
+  private def authenticate          # usually in the base action
     unless valid_token?(request.headers["Authorization"]?)
       render_json({error: "unauthorized"}, status_code: 401)
-      return byebye                 # stops filters, call and after filters
+      return byebye                 # stops the filters and the action
     end
   end
 end
 ```
 
-- `before name` runs before `call`; `after name` runs when `call` finishes.
-- Base class filters run first. `skip name` drops an inherited one.
-- Protect a group of actions by their parent class, not by adding filters one by one.
+- Order: the base class's filters, the class's, then the action's `rate_limit:` and its own filters.
+- A class's `before authenticate` therefore runs ahead of an action's `rate_limit:`, and the requests it refuses aren't counted.
+- Lines at the top of the class must come above the actions; below one is a compile error.
 - Compare secrets in constant time, as the blog's `authenticate` does; see [Filters](/guide/filters#halting-a-request).
 
 ## SQL queries
@@ -249,24 +272,24 @@ Create one with `bin/cobo db new description`, which names it `YYYYMMDDHHMMSS_de
 
 ## Templates
 
-```crystal [src/actions/posts/show_post.jbuilder]
+```crystal [src/views/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.array!("comments", comments) do |json, comment|
   json.partial! "comments/partials/comment", comment: comment
 end
 ```
 
-```crystal [src/actions/posts/partials/post.jbuilder]
+```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
 ```
 
-- Templates see the local variables of `call`, and are compiled into the binary.
+- Templates see the local variables of the action, and are compiled into the binary.
 - `.jbuilder` renders JSON; `.ecr` and `.water` render HTML.
 - A missing template, partial or local is a compile error.
 
-```crystal [src/actions/home/show_home.water]
+```crystal [src/views/home/show_home.water]
 h1 I18n.t("home.heading")
 ul {
   posts.each do |post|
@@ -275,19 +298,19 @@ ul {
 end
 ```
 
-```erb [src/actions/posts/list_posts.ecr]
+```erb [src/views/posts/list_posts.ecr]
 <% posts.each do |post| %>
   <%= partial "posts/partials/post" %>
 <% end %>
 ```
 
-```erb [src/actions/posts/partials/post.ecr]
+```erb [src/views/posts/partials/post.ecr]
 <article><h2><%= h(post.title) %></h2></article>
 ```
 
 ```crystal
-render engine: :ecr                              # or Runcobo.views "src/actions", engine: :ecr
-layout "api"                                     # on a base action: src/actions/layouts/api.jbuilder
+render engine: :ecr                              # or Runcobo.views "src/views", engine: :ecr
+layout "api"                                     # on a base action: src/views/layouts/api.jbuilder
 layout nil                                       # none for this action and its subclasses
 render engine: :water, layout: "application"     # per call
 ```
@@ -422,7 +445,7 @@ See [Pagination](/guide/pagination).
 ## OpenAPI
 
 ```crystal
-openapi do                          # in an action
+openapi :create_post do             # below the action of that name
   summary "Create a post"
   response 201, :create_post
   response 401, desc: "Missing or wrong admin token"
@@ -497,7 +520,7 @@ Add to the list as needed: `Runcobo::CORSHandler`, `Runcobo::StaticFiles.new("/a
 | Host and port | `Runcobo.start(host: "127.0.0.1", port: 8080)`, or `HOST` and `PORT` |
 | A dependency on every request | A `property!` on `HTTP::Server::Context`, set in your `RouteHandler#build_action`, read through a method on the base action |
 | A known exception as a `403`, `404` or `409` | `rescue_from Blog::Forbidden, with: forbidden` in a base action |
-| A rate limit | `rate_limit to: 10, within: 1.minute` on an action; `by:` and `name:` for more |
+| A rate limit | `rate_limit: {to: 10, within: 1.minute}` on an action, or `rate_limit to: 10, within: 1.minute` at the top of the class; `by:` and `name:` for more |
 | Stop calling a failing service | `Runcobo::CircuitBreaker.new("payments", failures: 5, cool_down: 30.seconds).call { ... }`; `rescue_from Runcobo::CircuitBreaker::Open` |
 | A custom `500` body | `Runcobo::ErrorHandler.new { \|context, error\| ... }` |
 | A custom `404` body | `Runcobo::RouteNotFoundHandler.new { \|context\| ... }` |
@@ -509,11 +532,11 @@ Respond to expected errors yourself, such as a `409` for a unique violation, or 
 ## Real-time and uploads
 
 ```crystal
-stream do |events|                   # server-sent events from a get route
+stream do |events|                   # server-sent events, in a get action
   events.send "hello", event: "greeting"
 end
 
-websocket do |socket|                # from a ws route
+websocket do |socket|                # in a ws action
   # ...
 end
 

@@ -4,17 +4,17 @@ description: Validate path, query and body input with request contracts and get 
 
 # Request Contracts
 
-A **request contract** describes the input an endpoint accepts. The action calls `validate` with it as the first line of `call`, and gets back a typed object — or, if the request doesn't fit, Runcobo answers with a structured error and the rest of `call` never runs. Contracts come from the [request_validation](https://github.com/shootingfly/request-validation) library, which Runcobo installs for you.
+A **request contract** describes the input an endpoint accepts. The action calls `validate` with it on its first line, and gets back a typed object — or, if the request doesn't fit, Runcobo answers with a structured error and the rest of the action never runs. Contracts come from the [request_validation](https://github.com/shootingfly/request-validation) library, which Runcobo installs for you.
 
 <Flow>
   <FlowStep title="Collect" code="path · query · body" note="One contract covers the whole request." />
   <FlowStep title="Check" code="types · constraints · rules" note="Every problem is collected, not just the first." />
-  <FlowStep title="Typed input" code="input.title : String" note="Or a 422 listing every error; call stops." />
+  <FlowStep title="Typed input" code="input.title : String" note="Or a 422 listing every error; the action stops." />
 </Flow>
 
-A contract sits next to its action, named after it ([why](/guide/project-structure#one-endpoint-three-files)):
+Contracts live in `src/contracts/`, in a folder per area, each named after its action ([more](/guide/project-structure#an-endpoint-and-its-files)):
 
-```crystal [src/actions/posts/create_post_contract.cr]
+```crystal [src/contracts/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, strip: true, max_size: 200
@@ -23,11 +23,9 @@ class Posts::CreatePostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
@@ -50,7 +48,7 @@ After `validate`, `input.title` and `input.body` are `String`s. An optional fiel
 
 So one contract describes everything an endpoint takes — the blog's `UpdatePost` contract lists both the `id` from the path and the fields from the body:
 
-```crystal [src/actions/posts/update_post_contract.cr]
+```crystal [src/contracts/posts/update_post_contract.cr]
 class Posts::UpdatePostContract < RequestValidation::Contract
   schema do
     required :id, Int64                                               # from the path
@@ -74,7 +72,7 @@ A request body with any other `Content-Type` is rejected with `415`. Bodies are 
 
 ### When validation fails
 
-`validate` raises, the action stops, and Runcobo responds with every problem it found — see [Error responses](#error-responses). Call it once, at the top of `call`, before doing any work.
+`validate` raises, the action stops, and Runcobo responds with every problem it found — see [Error responses](#error-responses). Call it once, at the top of the action, before doing any work.
 
 ## Fields
 
@@ -238,7 +236,7 @@ Nested contracts always reject unknown keys, regardless of the parent's setting.
 
 Contracts are ordinary classes, so they can take constructor arguments. Pass `validate` an instance instead of the class:
 
-```crystal [src/actions/transfers/create_transfer_contract.cr]
+```crystal [src/contracts/transfers/create_transfer_contract.cr]
 class Transfers::CreateTransferContract < RequestValidation::Contract
   def initialize(@max_amount : Int64, unknown_keys : RequestValidation::UnknownKeys = :strip)
     super(unknown_keys: unknown_keys)
@@ -254,11 +252,9 @@ class Transfers::CreateTransferContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/transfers/create_transfer.cr]
-class Transfers::CreateTransfer < Blog::BaseAction
-  post "/transfers"
-
-  call do
+```crystal [src/actions/transfers.cr]
+abstract class Transfers < Blog::BaseAction
+  post "/transfers", :create_transfer do
     input = validate(CreateTransferContract.new(transfer_limit))
     # ...
   end

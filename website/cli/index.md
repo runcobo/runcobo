@@ -61,7 +61,7 @@ It writes:
 | --- | --- |
 | `runcobo.yml` | ✓ |
 | `src/app.cr`, `src/main.cr` | ✓ |
-| `src/actions/base_action.cr` | ✓ |
+| `src/actions/base_action.cr`, `src/contracts/`, `src/views/` | ✓ |
 | `spec/spec_helper.cr` | ✓ |
 | `config/locales/app.en.yml`, `config/locales/rosetta.en.yml` | ✓ |
 | `public/.gitkeep` | ✓ |
@@ -135,7 +135,7 @@ It doesn't need `runcobo.yml` or a database.
 
 1. the file given with `--require FILE`;
 2. otherwise `src/app.cr`;
-3. otherwise `src/runcobo.cr`, plus every file under `src/actions/` when that directory exists.
+3. otherwise `src/runcobo.cr`, plus every file under `src/actions/` and `src/contracts/`, when those directories exist.
 
 The file must register actions **without** starting the server — see [Project Structure](/guide/project-structure#app-cr-and-main-cr). These two commands don't read `application_entry` from `runcobo.yml`; that setting is for [`console`](#cobo-console) and [`runner`](#cobo-runner).
 

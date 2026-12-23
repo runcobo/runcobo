@@ -23,7 +23,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | Rails | Runcobo | Kind |
 | --- | --- | --- |
 | `rails new` | `crystal init app NAME` + `bin/cobo init` | Built in |
-| `app/` + Zeitwerk autoloading | `src/`; `src/app.cr` requires everything with `require "./actions/**"` | Built in |
+| `app/` + Zeitwerk autoloading | `src/`; `src/app.cr` requires everything with `require "./actions/**"` and `require "./contracts/**"` | Built in |
 | `config/application.rb`, initializers | `src/app.cr` (load) and `src/main.cr` (start), plain Crystal | Built in |
 | `config/environments/*.rb` | Environment variables; `cobo dev`/`cobo test` set them from [`runcobo.yml`](/cli/configuration) | Built in |
 | Credentials, `secret_key_base` | Environment variables; `secret_environment` generates one for development | Built in |
@@ -42,7 +42,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | Rails | Runcobo | Kind |
 | --- | --- | --- |
 | `config/routes.rb` | Each [action](/guide/actions) declares its own routes: `get "/posts/:id"` | Built in |
-| `resources :posts` | One action per endpoint: `Posts::ListPosts`, `Posts::ShowPost`, … | Built in |
+| `resources :posts` | One action per endpoint in `src/actions/posts.cr`: `get "/posts", :list_posts do`, `get "/posts/:id", :show_post do`, … | Built in |
 | `namespace :admin`, `scope` | A module (`Admin::Posts::…`) and the full path in each route | Built in |
 | Route constraints | Path parameter types and formats in the [contract](/guide/contracts) | Built in |
 | `posts_path`, `url_for` | None; write paths as strings | Yours |
@@ -50,18 +50,18 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `request.request_id`, `request.remote_ip`, `request.url` | Request IDs in logs; `request.remote_ip`, `request.url` with [trusted proxies](/guide/proxies) | Built in |
 | `force_ssl` | TLS at the proxy, or the server's [TLS options](/guide/server#tls) | Built in |
 | `rack-cors` | [`Runcobo::CORSHandler`](/guide/security#cors) | Built in |
-| `rack-attack`, `rate_limit` | `rate_limit to:, within:, by:` on an action ([rate limiting](/guide/security#rate-limiting)), or limits at the proxy | Built in |
+| `rack-attack`, `rate_limit` | `rate_limit: {to:, within:, by:}` on an action ([rate limiting](/guide/security#rate-limiting)), or limits at the proxy | Built in |
 | `public/` files | [`Runcobo::StaticFiles`](/guide/static-files) | Built in |
 
 ## Controllers (Action Controller)
 
 | Rails | Runcobo | Kind |
 | --- | --- | --- |
-| A controller and its methods | One action class per endpoint, with a `call` block | Built in |
+| A controller and its methods | One [class per area](/guide/actions), with a named action per endpoint | Built in |
 | `ApplicationController` | `Blog::BaseAction` | Built in |
 | `params`, `params.require(...).permit(...)` | `input = validate(SomeContract)`: typed fields, or a `422` | Built in |
 | `before_action` / `after_action` / `skip_before_action` | [`before` / `after` / `skip`](/guide/filters) | Built in |
-| `only:` / `except:` on filters | A base class with the filter for the actions that need it | Built in |
+| `only:` / `except:` on filters | `before: authenticate` on the actions that need it, or `skip: authenticate` on those that don't | Built in |
 | `around_action` | A `before` and an `after` filter, or a handler | Built in |
 | `rescue_from` | [`rescue_from Error, with: handler`](/guide/errors#known-exceptions-rescue-from) in a base action, inherited by subclasses; errors without a handler go to the error handler | Built in |
 | `render json:` | `render_json(...)`, or a Jbuilder template with `render` | Built in |
@@ -74,7 +74,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `cookies.encrypted`, `cookies.signed` | `cookies.encrypted.set` / `get?`; no signed cookies | Built in |
 | `session[:user_id] = id`, `reset_session` | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, `session.clear` ([Session](/guide/cookies#session)); no `flash` | Built in |
 | `protect_from_forgery` | Automatic when an action uses `session` on a non-GET request; not needed for header auth; with a cookie of your own, [check `Origin`](/guide/security#csrf-and-cookies) in a `before` filter | Built in |
-| `authenticate_with_http_token` | Read `Authorization` in a `before` filter on an abstract base action, like the blog's `Blog::AdminAction` ([Security](/guide/security#authenticate-before-reading-the-body)) | Yours |
+| `authenticate_with_http_token` | Read `Authorization` in a `before` filter in the base action, like the blog's `authenticate` ([Security](/guide/security#authenticate-before-reading-the-body)) | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
 | `kaminari`, `pagy` | [`Runcobo::Pagination`](/guide/pagination); `Runcobo::CursorPagination` for pagy `:keyset` | Built in |
 | Body size limits (Rack) | [Body size limit](/guide/uploads#body-size-limit) and upload limits | Built in |
@@ -83,13 +83,13 @@ Each row's Kind is where its main replacement — the first one named — comes 
 
 | Rails | Runcobo | Kind |
 | --- | --- | --- |
-| `jbuilder` | [Jbuilder](/guide/views#jbuilder), compiled; templates sit next to their action | Built in |
+| `jbuilder` | [Jbuilder](/guide/views#jbuilder), compiled; templates go in `src/views/<area>/` | Built in |
 | `@instance` variables in views | The action's local variables | Built in |
 | Partials with `locals:` | `json.partial! "posts/partials/post", post: post`, declared with `# locals:` | Built in |
 | ERB, layouts | [ECR](/guide/views#ecr) templates (`render engine: :ecr`) with layouts that print `<%= yield_content %>`, or [Water](/guide/views#water) | Built in |
 | `render partial:` in ERB | `<%= partial "posts/partials/post" %>`; it sees the template's variables, so no `locals:` | Built in |
 | ERB's auto-escaping, `h` | `<%= h(post.title) %>`: ECR prints values as they are; Water escapes text | Built in |
-| View helpers | Plain methods, or locals computed in `call` | Yours |
+| View helpers | Plain methods, or locals computed in the action | Yours |
 | Form helpers | Write the HTML in ECR or Water | Yours |
 | Asset pipeline, importmap | Build assets with your front-end tools; serve them as static files | Yours |
 | `t(...)`, `l(...)` in views | [`I18n.t("full.key")`](/guide/i18n), `I18n.l_date` / `l_time` / `l_number`; no relative keys (`t(".title")`) | Built in |
@@ -171,7 +171,7 @@ Gems that aren't covered in the sections above:
 | `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
 | `circuitbox`, `stoplight` | [`Runcobo::CircuitBreaker`](/guide/errors#a-failing-service-circuit-breaker) | Built in |
 | `devise` | Your own sign-in action, and a `before` filter that checks a token or the [session](/guide/cookies#session) | Yours |
-| `pundit`, `cancancan` | `before` filters, or checks in `call` | Yours |
+| `pundit`, `cancancan` | `before` filters, or checks in the action | Yours |
 | `sidekiq`, `good_job` | [Slate](/guide/jobs), with no Redis; [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) if you already run Redis | Shard |
 | `redis` | [`jgaskins/redis`](https://github.com/jgaskins/redis) | Shard |
 | `aws-sdk-s3` | [`taylorfinnell/awscr-s3`](https://github.com/taylorfinnell/awscr-s3) | Shard |

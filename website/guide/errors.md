@@ -19,7 +19,7 @@ Runcobo distinguishes these kinds of failure:
 
 | | `rescue_from` | `Runcobo::ErrorHandler` |
 | --- | --- | --- |
-| Catches | The exceptions you name, raised in an action's filters or `call` | Everything else: bugs, exceptions in other handlers such as `RouteHandler#build_action` or your middleware, and exceptions raised by a `rescue_from` handler |
+| Catches | The exceptions you name, raised in an action or its filters | Everything else: bugs, exceptions in other handlers such as `RouteHandler#build_action` or your middleware, and exceptions raised by a `rescue_from` handler |
 | Responds | What the handler renders, usually a `4xx` | `500`, or what its block renders |
 | Logs | At `debug`; at `error` when the response is `5xx` | At `error`, with the status sent |
 | Keeps | The request ID and CORS headers | The request ID and CORS headers |
@@ -31,7 +31,7 @@ Without `Runcobo::ErrorHandler`, Crystal's server answers the `500` itself: it d
 Errors that are part of your API — "not found", "already taken", "not allowed" — should be ordinary responses, not exceptions:
 
 ```crystal
-call do
+get "/posts/:id", :show_post do
   input = validate(ShowPostContract)
   if post = store.get_post?(id: input.id)
     comments = store.list_comments_for_post(post_id: post.id)
@@ -44,7 +44,7 @@ end
 
 Where you can, let the query express the error. The blog's `CreateComment` inserts only when the post exists, so `store.create_comment?` returns `nil` for a missing post and the action answers `404` — no foreign key error to catch.
 
-When a constraint can only be checked by the database, rescue the exception inside `call` and ask the generated store what it was: `Blog::Store.unique_violation?(error)`, `deadlock?(error)` and `lock_timeout?(error)` check the database's error code. Here, a newsletter signup (not part of the blog) stores each address once, in a `subscribers` table whose `email` column is `UNIQUE`:
+When a constraint can only be checked by the database, rescue the exception inside the action and ask the generated store what it was: `Blog::Store.unique_violation?(error)`, `deadlock?(error)` and `lock_timeout?(error)` check the database's error code. Here, a newsletter signup (not part of the blog) stores each address once, in a `subscribers` table whose `email` column is `UNIQUE`:
 
 ```sql [db/queries/subscribers.sql]
 -- name: CreateSubscriber :one
@@ -52,7 +52,7 @@ INSERT INTO subscribers (email) VALUES (sqlc.arg(email))
 RETURNING id, email;
 ```
 
-```crystal [src/actions/subscribers/create_subscriber_contract.cr]
+```crystal [src/contracts/subscribers/create_subscriber_contract.cr]
 class Subscribers::CreateSubscriberContract < RequestValidation::Contract
   schema do
     required :email, String, filled: true, strip: true, max_size: 254
@@ -60,11 +60,9 @@ class Subscribers::CreateSubscriberContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/subscribers/create_subscriber.cr]
-class Subscribers::CreateSubscriber < Blog::BaseAction
-  post "/subscribers"
-
-  call do
+```crystal [src/actions/subscribers.cr]
+abstract class Subscribers < Blog::BaseAction
+  post "/subscribers", :create_subscriber do
     input = validate(CreateSubscriberContract)
     subscriber = store.create_subscriber(email: input.email)
     render status_code: 201
@@ -75,7 +73,7 @@ class Subscribers::CreateSubscriber < Blog::BaseAction
 end
 ```
 
-```crystal [src/actions/subscribers/create_subscriber.jbuilder]
+```crystal [src/views/subscribers/create_subscriber.jbuilder]
 json.id subscriber.id
 ```
 
@@ -98,9 +96,9 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-- The handler is a method of the action, so it renders with `render_json`, a template or `I18n.t` like `call` does. It gets the exception.
-- It covers exceptions raised in `before` filters, in `call` and in `after` filters. Invalid input still goes to `render_validation_errors`.
-- Subclasses inherit the handlers. A subclass's handlers are tried before its parent's, and a later `rescue_from` before an earlier one, so declare general exceptions first and specific ones after them.
+- The handler is a method of the action, so it renders with `render_json`, a template or `I18n.t` like the action does. It gets the exception.
+- It covers exceptions raised in the action and in its `before` and `after` filters. Invalid input still goes to `render_validation_errors`.
+- Subclasses inherit the handlers. A subclass's handlers are tried before its parent's, and a later `rescue_from` before an earlier one, so declare general exceptions first and specific ones after them. In a class that holds actions, write `rescue_from` above them; below one is a compile error.
 - The handler starts from a clean response, as the error handler below does: headers and output the action wrote are discarded, the request ID and CORS headers are kept.
 - An exception without a handler, one raised after the response headers were sent, and one raised by the handler itself go on to the error handler.
 - `rescue_from Exception` doesn't compile, nor does a class that isn't an exception: name the exceptions you expect, so unknown failures are still logged as errors.
@@ -129,8 +127,8 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-```crystal [src/actions/posts/show_post.cr]
-call do
+```crystal [src/actions/posts.cr]
+get "/posts/:id", :show_post do
   input = validate(ShowPostContract)
   post = store.get_post?(id: input.id) || raise Blog::NotFound.new("post")
   comments = store.list_comments_for_post(post_id: post.id)   # post is a GetPostRow here, not nil

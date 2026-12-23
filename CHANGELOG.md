@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Several actions in one class, each written as one call with a name:
+  `get "/posts/:id", :show_post do ... end` in `abstract class Posts` defines the
+  action `Posts::ShowPost`. `before:`, `after:`, `skip:` and `rate_limit:` apply to
+  one action, and `openapi :show_post do ... end` below it documents it. An action
+  can still be a class of its own. See Actions.
+- A `before`, `after`, `skip`, `rate_limit` or `rescue_from` written below the
+  actions of its class is a compile error, because those actions wouldn't get it.
+
+### Changed
+
+- Contracts live in `src/contracts/<area>/` and templates in `src/views/<area>/`,
+  with layouts in `src/views/layouts/`, instead of beside their actions.
+  `cobo init` writes this layout, and `render` looks in `src/views`. See Project
+  Structure.
+
 ## 3.6.0 - 2026-12-21
 
 ### Added

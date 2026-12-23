@@ -19,7 +19,7 @@ framework for [Crystal](https://crystal-lang.org). Write actions, Jbuilder views
 SQL the way you would in Rails, and ship one small, fast binary in which every type, from
 the request to the SQL, is checked by the compiler.
 
-- **Typed actions** — one class per endpoint, with its route and input contract in one place. Your code gets typed values; bad input gets a structured `422` automatically.
+- **Typed actions** — one short block per endpoint, with its route, its filters and a typed input contract. Your code gets typed values; bad input gets a structured `422` automatically.
 - **Jbuilder views** — write JSON the way you do in Rails, and HTML with Water or ECR. Templates are compiled in, so a missing one fails the build, not a request.
 - **Swagger UI from your code** — OpenAPI is generated from your actions, contracts and templates, with Swagger UI at `/docs`. Your API docs can't drift from your code.
 - **Type-safe SQL** — write plain SQL and get typed Crystal methods for PostgreSQL, MySQL or SQLite. A misspelled column fails the build, not production.

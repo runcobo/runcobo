@@ -6,13 +6,11 @@ description: What Runcobo is — a compiled web framework for Crystal, typed fro
 
 Runcobo is a **compiled web framework for [Crystal](https://crystal-lang.org)**, typed from the request to the SQL. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, sessions, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
 
-It's built around one idea: **everything about an endpoint lives together** — its route, the input it accepts, its logic and its response, side by side in one folder.
+It's built around one idea: **an endpoint is found by its name** — the route and logic, the input it accepts and its response each have one place, and the name leads from one to the next.
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
@@ -20,12 +18,12 @@ class Posts::CreatePost < Blog::AdminAction
 end
 ```
 
-`post "/posts"` says where the endpoint lives, `validate` what it accepts, and `render` what it returns. Its contract and its response template sit right beside it, in the same folder:
+`post "/posts"` says where the endpoint lives, `validate` what it accepts, and `render` what it returns. Its name, `:create_post`, leads to the rest:
 
-- `CreatePostContract` (in `create_post_contract.cr`) declares the fields the endpoint accepts and their types — [Request Contracts](/guide/contracts).
-- `render` sends `create_post.jbuilder`, which lists the response fields — [Views](/guide/views).
+- `CreatePostContract` (in `src/contracts/posts/create_post_contract.cr`) declares the fields the endpoint accepts and their types — [Request Contracts](/guide/contracts).
+- `render` sends `src/views/posts/create_post.jbuilder`, which lists the response fields — [Views](/guide/views).
 - `store.create_post` is a typed method generated from a SQL query — [Database Access](/guide/database).
-- `Blog::AdminAction` is the base class for the blog's write endpoints: its `before` [filter](/guide/filters) checks the admin token before `call` runs. It inherits from `Blog::BaseAction`, the application's base class for every action — [Project Structure](/guide/project-structure#blog-baseaction).
+- `before: authenticate` runs a [filter](/guide/filters) that checks the admin token first. It's defined in `Blog::BaseAction`, the application's base class for every action — [Project Structure](/guide/project-structure#blog-baseaction).
 
 This example comes from [`examples/blog`](/guide/example), a complete application in the Runcobo repository.
 
@@ -34,16 +32,16 @@ This example comes from [`examples/blog`](/guide/example), a complete applicatio
 <div class="card-grid">
 <div class="card">
 
-**One endpoint, one folder**
+**One area, one class**
 
-An action, its contract and its template sit side by side. Run [`cobo routes`](/cli/#cobo-routes) to find the code behind any URL.
+The endpoints of an area are one class; contracts and templates have folders of their own. Run [`cobo routes`](/cli/#cobo-routes) to find the code behind any URL.
 
 </div>
 <div class="card">
 
 **Typed input at the boundary**
 
-The first line of `call` [validates](/guide/contracts) the request. After it, `input.title` is a `String`; bad requests get a `422`.
+The first line of an action [validates](/guide/contracts) the request. After it, `input.title` is a `String`; bad requests get a `422`.
 
 </div>
 <div class="card">

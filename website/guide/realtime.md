@@ -9,8 +9,8 @@ Runcobo has two ways to push data to a client over a long-lived connection:
 | | Server-sent events | WebSockets |
 | --- | --- | --- |
 | Direction | Server → client | Both ways |
-| Route | `get "/path"` | `ws "/path"` |
-| In `call` | `stream do \|events\| ... end` | `websocket do \|socket\| ... end` |
+| Route | `get "/path", :name do` | `ws "/path", :name do` |
+| In the action | `stream do \|events\| ... end` | `websocket do \|socket\| ... end` |
 | Browser API | `EventSource` (reconnects by itself) | `WebSocket` |
 | Good for | Notifications, live feeds, progress | Chat, collaboration, games |
 
@@ -20,14 +20,14 @@ Both run **inside an action**: `before` filters and `validate` run first, as for
 
 ## Server-sent events
 
-Call `stream` in `call`. It responds with `text/event-stream` and yields an event stream; the response ends when the block returns. Sending a post's comment count every 5 seconds:
+Call `stream` in an action. It responds with `text/event-stream` and yields an event stream; the response ends when the block returns. Sending a post's comment count every 5 seconds:
 
 ```sql [db/queries/comments.sql]
 -- name: CountCommentsForPost :one
 SELECT count(*) AS total FROM comments WHERE post_id = sqlc.arg(post_id);
 ```
 
-```crystal [src/actions/posts/watch_post_contract.cr]
+```crystal [src/contracts/posts/watch_post_contract.cr]
 class Posts::WatchPostContract < RequestValidation::Contract
   schema do
     required :id, Int64
@@ -35,11 +35,9 @@ class Posts::WatchPostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/watch_post.cr]
-class Posts::WatchPost < Blog::BaseAction
-  get "/posts/:id/events"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id/events", :watch_post do
     input = validate(WatchPostContract)
     stream do |events|
       events.send "watching", event: "hello"
@@ -72,7 +70,7 @@ A stream holds one connection and one fiber per client. Fibers are cheap, but do
 
 Declare the route with `ws` and accept the connection with `websocket`:
 
-```crystal [src/actions/chat/join_room_contract.cr]
+```crystal [src/contracts/chat/join_room_contract.cr]
 class Chat::JoinRoomContract < RequestValidation::Contract
   schema do
     required :room, String, filled: true, max_size: 50
@@ -80,12 +78,9 @@ class Chat::JoinRoomContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/chat/join_room.cr]
-class Chat::JoinRoom < Blog::BaseAction
-  ws "/chat/:room"
-  before authenticate # see Authentication below
-
-  call do
+```crystal [src/actions/chat.cr]
+abstract class Chat < Blog::BaseAction
+  ws "/chat/:room", :join_room, before: authenticate do # see Authentication below
     input = validate(JoinRoomContract)
     websocket do |socket|
       socket.send "joined #{input.room}"
@@ -107,9 +102,9 @@ socket.onopen = () => socket.send("hello")
 ```
 
 - `ws "/chat/:room"` matches only upgrade requests. A plain `GET` to the same path goes to a `get` route, if there is one.
-- The handshake happens when `call` finishes, after the `before` filters and `validate`. Return `byebye` from a filter, or fail validation, and the client gets that HTTP response instead of a socket.
+- The handshake happens when the action finishes, after the `before` filters and `validate`. Return `byebye` from a filter, or fail validation, and the client gets that HTTP response instead of a socket.
 - The block receives Crystal's [`HTTP::WebSocket`](https://crystal-lang.org/api/HTTP/WebSocket.html): register `on_message`, `on_binary` and `on_close`, and call `send` or `close`. Runcobo then reads frames until the connection closes.
-- The block can use the local variables of `call`, such as `input` above.
+- The block can use the local variables of the action, such as `input` above.
 - An exception in the block is logged as `websocket_failed` and closes the socket with code `1011`.
 
 ## Authentication
@@ -216,8 +211,8 @@ Pass a hub in `spec/spec_helper.cr` too: `Blog::RouteHandler.new(TEST_STORE, Blo
 
 Subscribe in the stream, and publish where the data changes:
 
-```crystal [src/actions/posts/watch_post.cr]
-call do
+```crystal [src/actions/posts.cr]
+get "/posts/:id/events", :watch_post do
   input = validate(WatchPostContract)
   topic = "post:#{input.id}"
   stream do |events|
@@ -230,7 +225,7 @@ call do
 end
 ```
 
-```crystal [src/actions/comments/create_comment.cr]
+```crystal [src/actions/comments.cr]
 if comment = store.create_comment?(post_id: input.post_id, author: input.author.strip, body: input.body)
   hub.publish("post:#{input.post_id}", {author: comment.author, body: comment.body}.to_json)
   render status_code: 201

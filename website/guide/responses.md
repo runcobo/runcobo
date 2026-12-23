@@ -4,7 +4,7 @@ description: Send JSON, text, raw bodies, files, redirects and empty responses f
 
 # Responses
 
-An action responds by calling one render method — usually as the last expression in `call`.
+An action responds by calling one render method — usually as its last expression.
 
 ## JSON
 
@@ -65,11 +65,9 @@ redirect "https://example.com", status_code: 301
 
 `render_empty` sends no body. Use it for `204 No Content`, `304 Not Modified` and `HEAD` responses:
 
-```crystal [src/actions/posts/delete_post.cr]
-class Posts::DeletePost < Blog::AdminAction
-  delete "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  delete "/posts/:id", :delete_post, before: authenticate do
     input = validate(DeletePostContract)
     if store.delete_post(id: input.id) > 0
       render_empty status_code: 204
@@ -82,7 +80,7 @@ end
 
 `store.delete_post` returns the number of deleted rows.
 
-Runcobo never strips a body for you based on the method or status code — you decide. A route that answers both `GET` and `HEAD`:
+Runcobo never strips a body for you based on the method or status code — you decide. An action that answers both `GET` and `HEAD`, written [as a class](/guide/actions#an-action-as-a-class) because it has two routes:
 
 ```crystal
 require "digest/sha1"
@@ -121,7 +119,7 @@ end
 Use `response`, the action's `context.response`, for anything the render methods don't cover. Set headers **before** rendering — once the body starts, headers are sent:
 
 ```crystal
-call do
+post "/theme", :set_dark_theme do
   response.headers["Cache-Control"] = "private, max-age=60"
   cookies.set :theme, "dark"
   render_json({ok: true})

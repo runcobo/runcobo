@@ -33,15 +33,15 @@ See [Installation](/guide/installation).
 
 See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| Group code | `APIRouter` modules | By business area: `src/actions/posts/` |
-| One endpoint | A decorated function | `create_post.cr`, one class |
-| Its input | A Pydantic model | `create_post_contract.cr` |
-| Its JSON | A Pydantic `response_model` | `create_post.jbuilder` |
-| Wiring | `app.include_router(router)` | `require "./actions/**"` in `src/app.cr` |
+| Group code | `APIRouter` modules | By business area: `src/actions/posts.cr` |
+| One endpoint | A decorated function | `post "/posts", :create_post do` in that file |
+| Its input | A Pydantic model | `src/contracts/posts/create_post_contract.cr` |
+| Its JSON | A Pydantic `response_model` | `src/views/posts/create_post.jbuilder` |
+| Wiring | `app.include_router(router)` | `require "./actions/**"` and `"./contracts/**"` in `src/app.cr` |
 
 See [Project Structure](/guide/project-structure).
 
@@ -49,7 +49,7 @@ See [Project Structure](/guide/project-structure).
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| Handle a request | `@router.post("/posts")` on a function | `class Posts::CreatePost < Blog::BaseAction` with `call do ... end` |
+| Handle a request | `@router.post("/posts")` on a function | `post "/posts", :create_post do ... end` in `Posts` |
 | Read typed input | `req: CreatePost` parameter | `input = validate(CreatePostContract)` |
 | Read a header | `x_key: Annotated[str \| None, Header()] = None` | `request.headers["X-Key"]?` |
 | Raw body | `await request.body()` | `raw_body` |
@@ -69,10 +69,8 @@ def create_post(req: CreatePost, session: SessionDep):
 
 ```crystal
 # Runcobo
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201   # → create_post.jbuilder
@@ -86,7 +84,7 @@ See [Actions](/guide/actions).
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| Declare | `@app.get("/posts/{post_id}")` | `get "/posts/:id"` |
+| Declare | `@app.get("/posts/{post_id}")` | `get "/posts/:id", :show_post do` |
 | Other methods | `@app.post`, `put`, `patch`, `delete`, `options`, `head` | `post`, `put`, `patch`, `delete`, `options`, `head` |
 | Prefix | `APIRouter(prefix="/posts")` | Write the full path on each action |
 | Path variable | `post_id: int` parameter | `required :id, Int64` in the contract |
@@ -133,11 +131,11 @@ See [Responses](/guide/responses).
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| Run before handlers | A dependency in `dependencies=[Depends(auth)]` | `before authenticate` |
-| Run after | A `yield` dependency, or `BackgroundTasks` | `after record_view` |
+| Run before handlers | A dependency in `dependencies=[Depends(auth)]` | `before: authenticate` on an action |
+| Run after | A `yield` dependency, or `BackgroundTasks` | `after: record_view` on an action |
 | Stop the request | `raise HTTPException(401)` | Render, then `return byebye` |
-| Protect a group | `APIRouter(dependencies=[Depends(auth)])` | Inherit from a base action that declares the filter |
-| Exempt one endpoint | Put it on another router | `skip authenticate` |
+| Protect a group | `APIRouter(dependencies=[Depends(auth)])` | `before authenticate` at the top of the class |
+| Exempt one endpoint | Put it on another router | `skip: authenticate` on the action |
 
 See [Filters](/guide/filters).
 
@@ -173,7 +171,7 @@ See [Migrations](/cli/database).
 
 | Task | FastAPI | Runcobo |
 | --- | --- | --- |
-| JSON shape | A Pydantic `response_model` | A `.jbuilder` file beside the action |
+| JSON shape | A Pydantic `response_model` | A `.jbuilder` file named after the action |
 | Reuse a shape | A shared Pydantic model | `json.partial! "posts/partials/post", post: post` |
 | HTML | Jinja2 through `Jinja2Templates` | ECR (`.ecr`) or Water (`.water`), compiled in |
 | HTML partial | Jinja2 `{% include %}` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
@@ -258,7 +256,7 @@ See [Cookies & Sessions](/guide/cookies).
 | CSRF | Not built in | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Your own middleware | Set them in a `before` filter |
 | Behind a proxy | Uvicorn `--proxy-headers --forwarded-allow-ips` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
-| Rate limiting | Not built in; the slowapi package | `rate_limit to: 10, within: 1.minute` on an action |
+| Rate limiting | Not built in; the slowapi package | `rate_limit: {to: 10, within: 1.minute}` on an action |
 
 See [Security](/guide/security).
 
