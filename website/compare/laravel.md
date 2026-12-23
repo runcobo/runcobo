@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Laravel → Runcobo Cheat Sheet
 
-Every row is one job, the Laravel way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Laravel 13 with Eloquent, Runcobo 3.6.
+Every row is one job, the Laravel way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Laravel 13 with Eloquent, Runcobo 3.7.
 
 ## New project
 

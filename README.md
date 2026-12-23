@@ -124,7 +124,7 @@ crystal init app blog && cd blog
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.6
+    version: ~> 3.7
 ```
 
 Then install it, which also builds the `cobo` CLI, and set the project up:

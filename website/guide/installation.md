@@ -39,7 +39,7 @@ Add Runcobo to `shard.yml`:
 dependencies:
   runcobo:
     github: runcobo/runcobo
-    version: ~> 3.6
+    version: ~> 3.7
 ```
 
 Install it. This also builds the [`cobo` CLI](#the-cobo-cli) into `bin/cobo`:
@@ -64,7 +64,7 @@ bin/cobo dev
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.6.0 (development) is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.7.0 (development) is listening on http://localhost:3000
 ```
 
 Open [http://localhost:3000](http://localhost:3000) — most terminals make the address clickable. A new application shows a welcome page there, in development, until you add a `get "/"` action:

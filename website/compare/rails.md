@@ -5,7 +5,7 @@ outline: [2, 2]
 
 # Ruby on Rails → Runcobo Cheat Sheet
 
-Every row is one job, the Rails way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Rails 8.1, Runcobo 3.6. For a longer walk-through, see [Coming from Rails](/migrate/rails).
+Every row is one job, the Rails way and the Runcobo way. Sections follow the [Runcobo Cheat Sheet](/guide/cheatsheet), so the two pages line up. Compared: Rails 8.1, Runcobo 3.7. For a longer walk-through, see [Coming from Rails](/migrate/rails).
 
 ## New project
 
