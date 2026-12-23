@@ -1,12 +1,12 @@
 ---
-description: What Runcobo is — a compiled web framework for Crystal, typed from request to SQL — and the ideas behind it.
+description: What Runcobo is, what it feels like to use, what you give up, and whether it fits your project.
 ---
 
-# What is Runcobo?
+# Why Runcobo?
 
-Runcobo is a **compiled web framework for [Crystal](https://crystal-lang.org)**, typed from the request to the SQL. It ships everything you need to go from a first route to a production deploy — typed input validation, JSON and HTML views, sessions, uploads, server-sent events and WebSockets, static files, logging and error handling, plus a toolchain for databases, migrations and SQL code generation.
+Runcobo is a web framework for [Crystal](https://crystal-lang.org), a language that reads like Ruby and compiles to native code. It gives you the short, conventional code of Rails, and a compiler that checks the whole path from the request to the SQL.
 
-It's built around one idea: **an endpoint is found by its name** — the route and logic, the input it accepts and its response each have one place, and the name leads from one to the next.
+Here is an endpoint from the [example blog](/guide/example):
 
 ```crystal [src/actions/posts.cr]
 abstract class Posts < Blog::BaseAction
@@ -18,124 +18,75 @@ abstract class Posts < Blog::BaseAction
 end
 ```
 
-`post "/posts"` says where the endpoint lives, `validate` what it accepts, and `render` what it returns. Its name, `:create_post`, leads to the rest:
+You can read it without knowing the framework. Check who is asking, check the input, save the post, send it back.
 
-- `CreatePostContract` (in `src/contracts/posts/create_post_contract.cr`) declares the fields the endpoint accepts and their types — [Request Contracts](/guide/contracts).
-- `render` sends `src/views/posts/create_post.jbuilder`, which lists the response fields — [Views](/guide/views).
-- `store.create_post` is a typed method generated from a SQL query — [Database Access](/guide/database).
-- `before: authenticate` runs a [filter](/guide/filters) that checks the admin token first. It's defined in `Blog::BaseAction`, the application's base class for every action — [Project Structure](/guide/project-structure#blog-baseaction).
+## One name, everything else follows
 
-This example comes from [`examples/blog`](/guide/example), a complete application in the Runcobo repository.
+The only name you choose is `:create_post`. It leads to the rest:
 
-## Core ideas
-
-<div class="card-grid">
-<div class="card">
-
-**One area, one class**
-
-The endpoints of an area are one class; contracts and templates have folders of their own. Run [`cobo routes`](/cli/#cobo-routes) to find the code behind any URL.
-
-</div>
-<div class="card">
-
-**Typed input at the boundary**
-
-The first line of an action [validates](/guide/contracts) the request. After it, `input.title` is a `String`; bad requests get a `422`.
-
-</div>
-<div class="card">
-
-**Checked by the compiler**
-
-Contracts, templates and layouts compile into your binary. A missing template is a build error, not an incident.
-
-</div>
-<div class="card">
-
-**SQL-first data access**
-
-[crsql](/guide/database) turns the SQL you write into typed methods for PostgreSQL, MySQL or SQLite.
-
-</div>
-<div class="card">
-
-**One way to do each thing**
-
-One way to read input, one way to render, one way to pass dependencies — so every Runcobo app reads the same.
-
-</div>
-<div class="card">
-
-**Explicit wiring**
-
-Middleware is a plain array you can read and reorder. Dependencies reach actions through the request context, not globals.
-
-</div>
-</div>
-
-## What's in the box
-
-| Area | What you get |
+| In the action | Where it is |
 | --- | --- |
-| [Routing](/guide/routing) | Routes declared on actions, typed path parameters, custom HTTP methods, route listing |
-| Input | [Request contracts](/guide/contracts) for path, query, form and JSON input — types, constraints, nested objects, cross-field rules |
-| Uploads | [Multipart uploads](/guide/uploads) with size, file and field limits, atomic saving and automatic cleanup |
-| Output | [JSON, text, files, redirects, empty responses](/guide/responses) |
-| Real-time | [Server-sent events and WebSockets](/guide/realtime), with filters and validation before the connection opens, and clean shutdown |
-| Views | Compile-time [Jbuilder](https://github.com/shootingfly/jbuilder) (JSON), [Water](https://github.com/shootingfly/water) and [ECR](/guide/views#ecr) (HTML) templates, with layouts and partials |
-| Sessions | [Typed sessions and cookies](/guide/cookies) in encrypted cookies, with cross-site checks |
-| [Security](/guide/security) | Per-action [rate limiting](/guide/security#rate-limiting), request body limits, CORS |
-| [Server](/guide/server) | Request IDs, structured logging, [error handling](/guide/errors) with `rescue_from` and a circuit breaker, static files, graceful shutdown, TLS, trusted proxies |
-| More | [Translations](/guide/i18n), [OpenAPI documents](/guide/openapi), [pagination](/guide/pagination) by page or cursor, [background jobs](/guide/jobs) with Slate |
-| Database tooling | Local databases for PostgreSQL, MySQL and SQLite, SQL migrations with [verified rollbacks](/cli/database#verifying-migrations), staging/production migration commands |
-| Data access | [crsql](/guide/database): typed query methods [generated](/cli/codegen) from SQL for PostgreSQL, MySQL and SQLite, with a CI check |
-| [Tooling](/cli/) | One CLI, `cobo`: dev server, console, script runner, project tasks, test runner |
-| [Testing](/guide/testing) | In-memory request specs, and `runcobo/testing` for real servers, event streams and WebSockets |
+| `validate(CreatePostContract)` | [`src/contracts/posts/create_post_contract.cr`](/guide/contracts): the fields the client may send |
+| `render` | [`src/views/posts/create_post.jbuilder`](/guide/views): the JSON that goes back |
+| `store.create_post` | [`db/queries/posts.sql`](/guide/database): a SQL query named `CreatePost` |
+| `before: authenticate` | [`src/actions/base_action.cr`](/guide/filters): a method all your actions share |
 
-## Next steps
+There is no routes file to keep in step, no model layer in between and nothing to register.
+
+## What the compiler does for you
+
+**Input has types.** After `validate`, `input.title` is a `String`. If the client sent something else, it already got a `422` that lists every problem, and the rest of the block never ran.
+
+**Database rows have types.** `cobo generate` checks each query against your migrations and writes a method for it. `store.get_post?(id: 1)` returns a row or `nil`, and Crystal won't compile code that forgets the `nil`.
+
+**Templates have types too.** They are compiled into your app. A missing file or a field that no longer exists stops the build.
+
+The result is one executable. The server needs no runtime, no `views` folder and no gems.
+
+## What you give up
+
+Every framework is a trade. These are Runcobo's:
+
+- **You write SQL.** There are no models or associations. Even simple reads and writes are a query in a file. In return, every query that runs is one you can see. [More on this trade](/guide/query-recipes#what-sql-first-costs).
+- **You wait for the compiler.** `cobo dev` rebuilds after each save, which took about 2 seconds for the example blog on an Apple M4. If the new code doesn't compile, the old version keeps running.
+- **You'll find fewer libraries.** Crystal has a smaller ecosystem than Ruby, Python or Go. The [Rails component map](/migrate/rails-map) shows, gem by gem, what exists and what you'd write yourself.
+- **It's young.** Minor releases can still change defaults, so read the [changelog](https://github.com/runcobo/runcobo/blob/main/CHANGELOG.md) before you upgrade.
+
+It fits JSON APIs and server-rendered sites that live on PostgreSQL, MySQL or SQLite, written by people who like SQL and want errors early. It's a poor fit if you want an admin generator, an ORM or a large plugin ecosystem.
+
+## What's included
+
+| | |
+| --- | --- |
+| **Requests** | [Routing](/guide/routing), [typed input](/guide/contracts), [filters](/guide/filters), [uploads](/guide/uploads), [sessions and cookies](/guide/cookies) |
+| **Responses** | [JSON, files, redirects](/guide/responses), [Jbuilder, Water and ECR templates](/guide/views), [event streams and WebSockets](/guide/realtime) |
+| **Database** | [Typed methods from SQL](/guide/database), [migrations with checked rollbacks](/cli/database), [pagination](/guide/pagination) |
+| **Around the app** | [OpenAPI and Swagger UI](/guide/openapi), [background jobs](/guide/jobs), [translations](/guide/i18n) |
+| **In production** | [Errors](/guide/errors), [logs](/guide/logging), [rate limits and CORS](/guide/security), [TLS and graceful shutdown](/guide/server), [deploy scripts](/guide/deployment) |
+| **Tools** | [`cobo`](/cli/), one command for the dev server, databases, tests, a console and deploys |
+
+## Start here
 
 <div class="card-grid">
-<a class="card link" href="./installation">
-
-**Install** →
-
-Add Runcobo to a project.
-
-</a>
 <a class="card link" href="./quick-start">
 
 **Quick Start** →
 
-Build a JSON API in five minutes.
-
-</a>
-<a class="card link" href="./project-structure">
-
-**Project Structure** →
-
-See how a full application is laid out.
+Build a small JSON API. No database needed.
 
 </a>
 <a class="card link" href="./example">
 
-**Example** →
+**Tutorial: A Blog** →
 
-Read a complete blog application.
-
-</a>
-<a class="card link" href="../compare/rails">
-
-**Coming from another framework?** →
-
-Cheat sheets for Rails, Spring Boot, FastAPI, Gin, Laravel and Axum.
+A complete application, one step at a time.
 
 </a>
-<a class="card link" href="../faq">
+<a class="card link" href="../migrate/rails">
 
-**FAQ** →
+**Coming from Rails** →
 
-Quick answers to common questions.
+What stays the same and what changes.
 
 </a>
 </div>

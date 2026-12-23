@@ -1,14 +1,29 @@
 ---
-description: Run work in the background with the Slate shard, a job queue stored in your own database.
+description: Run work after the response with Slate, a job queue in your own database — define, enqueue, retry, schedule and watch jobs.
 ---
 
 # Background Jobs
 
-Background jobs come from the [Slate](https://github.com/runcobo/slate) shard: a job queue in your application's own PostgreSQL, MySQL 8 or SQLite database. There is no Redis to run, and a job enqueued inside a transaction is stored only if the transaction commits. The shard runs its own SQL, so nothing is generated in your project, and it works in any Crystal application.
+Sending an email shouldn't make a visitor wait. Put it in a job, and a separate process, the **worker**, does it:
+
+```crystal [src/jobs/notify_author_job.cr]
+class Posts::NotifyAuthorJob < Blog::Job
+  def perform(post_id : Int64, comment_id : Int64)
+    post = store.get_post(id: post_id)
+    # send the email
+  end
+end
+```
+
+```crystal
+Posts::NotifyAuthorJob.enqueue(store, post_id: post.id, comment_id: comment.id)
+```
+
+Jobs come from [Slate](https://github.com/runcobo/slate), Runcobo's own job queue. It keeps them in tables in your PostgreSQL, MySQL 8 or SQLite database, so there's no Redis to run. The arguments are those of `perform`, checked when you compile.
 
 ## Set up
 
-Add the shard, install it and let `cobo` copy its migrations:
+Add the shard, then let `cobo` do the rest:
 
 ```yaml [shard.yml]
 dependencies:
@@ -23,119 +38,138 @@ bin/cobo add queue
 bin/cobo db migrate
 ```
 
-`cobo add queue` copies the installed shard's migrations for the engine in `sqlc.yaml` into `db/migrations`, stamped with the current UTC time, writes `src/worker.cr`, `src/jobs/job.cr` and `src/jobs/dashboard.cr`, and mounts the [dashboard](#dashboard) in `src/main.cr`. After updating the shard, run it again: it adds only the migrations the project lacks and never changes released ones.
-
-Then load the shard and the jobs in `src/app.cr`, after the generated queries:
+Then load it in `src/app.cr`, after the generated queries:
 
 ```crystal [src/app.cr]
-require "runcobo"
-require "pg"
-require "./persistence/generated/queries"
 require "slate"
 require "./jobs/**"
 ```
 
-`src/jobs/job.cr` gives jobs the store the way the `RouteHandler` gives it to actions: `Blog::Job` holds it, and `Blog::Worker#build_job`, which `src/worker.cr` passes to Slate, sets it before each job runs.
+`cobo add queue` wrote:
 
-```crystal [src/jobs/job.cr]
-Slate.capture_context { |context| context["locale"] = I18n.locale }
+| File | What it does |
+| --- | --- |
+| `db/migrations/` | Slate's tables |
+| `src/jobs/job.cr` | `Blog::Job`, which gives your jobs `store`. Add other [dependencies](/guide/server#dependency-injection), such as a mailer, the same way |
+| `src/worker.cr` | The worker process |
+| `src/jobs/dashboard.cr` | The [dashboard](#dashboard), mounted in `src/main.cr` |
 
-abstract class Blog::Job < Slate::Job
-  getter! store : Blog::Store::Queries
+After you update the shard, run `cobo add queue` again. It adds only the migrations you don't have.
 
-  def inject(@store : Blog::Store::Queries) : self
-    self
-  end
-end
+Run the worker next to `cobo dev`:
 
-class Blog::Worker < Slate::Worker
-  def initialize(@store : Blog::Store::Queries)
-  end
-
-  def build_job(job : Slate::Job) : Slate::Job
-    job.is_a?(Blog::Job) ? job.inject(@store) : job
-  end
-
-  def around_perform(job : Slate::Job, & : -> Nil) : Nil
-    I18n.with_locale(job.context["locale"]? || I18n.default_locale) { yield }
-  end
-end
+```sh
+bin/cobo runner src/worker.cr
 ```
 
-Add other dependencies, such as a mailer, the same way. `Blog::Worker` is also where `on_failed` and `on_shutdown` go.
+## Enqueue with your data
 
-### The request's ID and locale
-
-A job runs later, in the worker, so it would start with no request ID in its logs and in the default locale. Slate stores a small context with each job instead:
-
-- **The request ID** in the log context at enqueue is set again while the job runs, so the job's log lines carry the ID of the request that enqueued it. Slate does this by itself.
-- **The locale** is captured by `Slate.capture_context` and restored by `around_perform` above, so an email the job sends uses the reader's language.
-
-Add other values, such as a tenant ID, to the same block, and read them with `job.context["tenant_id"]?`.
-
-## Use it
+Inside a transaction, a job is stored only if the transaction commits. You never send an email about a comment that wasn't saved:
 
 ```crystal
-class Posts::NotifyAuthorJob < Blog::Job
-  queue :mail
-
-  def perform(post_id : Int64, comment_id : Int64)
-    post = store.get_post(id: post_id)
-  end
-end
-
-queries.transaction do |tx|
-  comment = tx.create_comment(post_id: post.id, body: input.body)
+store.transaction do |tx|
+  comment = tx.create_comment(post_id: post.id, author: input.author, body: input.body)
   Posts::NotifyAuthorJob.enqueue(tx, post_id: post.id, comment_id: comment.id)
 end
 ```
 
-Jobs take the generated `Queries`, a `DB::Database`, a connection or a transaction. Retries, unique jobs, batches, recurring jobs, worker settings and testing are described in the [shard's README](https://github.com/runcobo/slate#readme).
+Later, or on another queue:
 
-## Run workers
-
-Run the worker locally with `bin/cobo runner src/worker.cr`; on a server, list it in `WORKERS` in `deploy/config.sh` (see [Deployment](/guide/deployment#workers)). With a command it looks at the queue instead:
-
-```sh
-bin/worker status                  # jobs per queue and state, worker processes, recurring jobs
-bin/worker failed --limit 50       # latest failed and discarded jobs with their errors
-bin/worker retry 42 43             # run failed jobs again from their first attempt (or --all)
-bin/worker prune --older-than 7d   # delete ended jobs and batches older than 7 days
+```crystal
+Posts::NotifyAuthorJob.set(wait: 10.minutes, queue: :digests)
+  .enqueue(store, post_id: post.id, comment_id: comment.id)
 ```
 
-## Dashboard
+Many at once:
 
-`cobo add queue` also sets up Slate's web dashboard at `/jobs`: counts per state, a live chart, the last seven days, queues and their latency, worker processes, and lists of retries, scheduled, dead and recurring jobs and batches. Lists can be searched, and failed or scheduled jobs retried, run now, discarded or deleted, one at a time or several at once.
-
-`src/jobs/dashboard.cr` builds it, and `src/main.cr` lists it before the route handler:
-
-```crystal [src/jobs/dashboard.cr]
-require "slate/web"
-
-module Blog::JobsDashboard
-  def self.handler(store : Blog::Store::Queries) : Slate::Web
-    Slate::Web.new(store, path: "/jobs",
-      username: ENV["SLATE_WEB_USER"]?, password: ENV["SLATE_WEB_PASSWORD"]?)
-  end
+```crystal
+Posts::NotifyAuthorJob.enqueue_all(store) do |bulk|
+  comments.each { |comment| bulk.add(post_id: post.id, comment_id: comment.id) }
 end
 ```
 
-```crystal [src/main.cr]
-Runcobo.start(handlers: [
-  Runcobo::LogHandler.new,
-  Runcobo::ErrorHandler.new,
-  Blog::JobsDashboard.handler(store),
-  Blog::RouteHandler.new(store),
-  Runcobo::RouteNotFoundHandler.new,
-] of HTTP::Handler)
+::: warning A job can run twice
+If a worker crashes, its jobs run again. Make a second run harmless, for example by checking whether the email was already sent.
+:::
+
+## Retries and other settings
+
+A job that raises runs again, up to 3 times by default, with a wait that starts at 15 seconds and doubles, up to an hour.
+
+```crystal
+class Posts::NotifyAuthorJob < Blog::Job
+  queue :mail                   # default: default
+  priority 0                    # lower runs first
+  retry 5
+  discard_on ArgumentError      # give up at once
+
+  # ...
+end
 ```
 
-If `src/main.cr` no longer looks the way `cobo init` wrote it, `cobo add queue` leaves it alone and prints the line to add.
+| Setting | For |
+| --- | --- |
+| `retry_on Error, attempts:, wait:` | Other rules for one kind of error |
+| `unique` | One waiting job per set of arguments. `unique key: ->(user_id : Int64) { "user:#{user_id}" }` chooses the key |
+| `job_name "Old::Name"` | Keep running jobs stored before you renamed the class |
 
-The dashboard is closed until you set both `SLATE_WEB_USER` and `SLATE_WEB_PASSWORD`: until then every page answers `403`. They ask for HTTP Basic sign-in, so serve the app over HTTPS, and on a server put them in `shared/production.env`. To use the app's own sign-in instead, pass a block that says whether to let the request in:
+In `perform` you also have `attempt`, `job_id`, `queue_name` and `enqueued_at`, and `retry_job(30.seconds, "reason")` runs the job again later.
+
+To run code when a whole group is done, create a `Slate::Batch`. The [Slate README](https://github.com/runcobo/slate#readme) covers batches and every other option.
+
+## The worker
+
+The `Slate.run` call in `src/worker.cr` decides how many jobs run at once and which queues come first. `cobo add queue` wrote a simple one, which you can extend:
+
+```crystal [src/worker.cr]
+Slate.run(store, worker: Blog::Worker.new(store), concurrency: 10,
+  queues: [:critical, :default, :*], listen_url: ENV["DATABASE_URL"]) do |setup|
+  setup.recurring "digest", Digests::SendJob, cron: "0 8 * * *", timezone: "Asia/Shanghai"
+  setup.group "reports", concurrency: 1, queues: [:reports]
+end
+```
+
+- **Queues** in a list are strict: the first goes first, and `:*` is every other queue. A hash such as `{critical: 6, default: 1}` shares by weight.
+- **`recurring`** runs a job on a schedule, with `cron:` or `every: 10.minutes`. However many workers you run, each time is enqueued once.
+- **A `group`** gives some queues their own limit.
+
+`SLATE_CONCURRENCY`, `SLATE_QUEUES` and `SLATE_POLL_INTERVAL` override these from outside.
+
+A job that computes for long without reading or writing anything should call `Fiber.yield` now and then, so others get a turn. There's no time limit per job; set timeouts on what it calls.
+
+On a server, list the worker in [`deploy/config.sh`](/guide/deployment#workers). A small app can run jobs in the web process instead, with `Slate.runner(store, concurrency: 3, trap_signals: false)`, then `start` and `shutdown`.
+
+## The request's ID and locale
+
+A job remembers two things about the request that enqueued it:
+
+- **Its ID,** so the job's log lines can be found with the request's.
+- **Its language,** so an email goes out in the reader's.
+
+`src/jobs/job.cr` does the second. Add a value of your own, such as a tenant, to `Slate.capture_context` there, and read it with `job.context["tenant_id"]?`.
+
+## Dashboard
+
+`/jobs` shows what's waiting, running and failing, with a live chart. You can search, retry, run now, discard or delete jobs, one or many.
+
+It answers `403` until you set `SLATE_WEB_USER` and `SLATE_WEB_PASSWORD`. Serve it over HTTPS, because the browser sends the password with each request.
+
+To use your app's own sign-in, pass a block in `src/jobs/dashboard.cr`:
 
 ```crystal
 Slate::Web.new(store, path: "/jobs") { |context| admin?(context) }
 ```
 
-`location:` sets the time zone of the times shown and `refresh:` how often the dashboard updates; see the [shard's README](https://github.com/runcobo/slate#dashboard).
+From a terminal, once the worker is built:
+
+```sh
+bin/worker status                  # queues, workers and recurring jobs
+bin/worker failed --limit 50       # what failed, and why
+bin/worker retry 42 43             # run them again
+bin/worker discard 42              # give up on one
+bin/worker prune --older-than 7d   # delete old finished jobs
+```
+
+## Test jobs
+
+`require "slate/testing"` in `spec/spec_helper.cr` gives you `Slate::Testing.capture`, to check what was enqueued, and `Slate::Testing.perform_enqueued`, to run it.

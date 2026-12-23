@@ -1,14 +1,14 @@
 ---
-description: Common crsql query patterns — optional filters, joins, aggregates, partial updates and transactions.
+description: SQL and Crystal for everyday queries — optional filters, joins, counts, partial updates and transactions.
 ---
 
 # Query Recipes
 
-Patterns for the queries most applications need. Each one builds on the posts and comments from [Database Access](/guide/database): a query in `db/queries/`, then `bin/cobo generate`, then a call from an action. The SQL uses PostgreSQL syntax; adapt it to your engine's dialect on [MySQL or SQLite](/guide/database#mysql-and-sqlite).
+Each recipe is a query for `db/queries/` and the call that uses it. Run `bin/cobo generate` in between. They use the posts and comments of the [tutorial](/guide/example), and PostgreSQL's SQL.
 
-## Optional filters
+## Filter by whatever the client sends {#optional-filters}
 
-A list endpoint with optional filters uses nullable parameters (`sqlc.narg`) where `NULL` means "don't filter". Searching comments by post, by author and by text:
+One query can serve every combination. Each condition is skipped when its parameter is `NULL`:
 
 ```sql [db/queries/comments.sql]
 -- name: SearchComments :many
@@ -21,7 +21,7 @@ ORDER BY id DESC
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset)::bigint;
 ```
 
-The `::bigint` / `::text` casts tell sqlc each parameter's type; using the same name twice reuses one parameter. The generated method takes nilable arguments, so optional contract fields pass straight through:
+An optional field in a contract is `nil` when it's left out, so it goes straight in:
 
 ```crystal [src/contracts/comments/search_comments_contract.cr]
 class Comments::SearchCommentsContract < RequestValidation::Contract
@@ -36,28 +36,20 @@ end
 ```
 
 ```crystal [src/actions/comments.cr]
-abstract class Comments < Blog::BaseAction
-  get "/comments", :search_comments do
-    input = validate(SearchCommentsContract)
-    pagination = Runcobo::Pagination.new(input.page, input.per_page)
-    comments = store.search_comments(post_id: input.post_id, author: input.author, query: input.q,
-      row_limit: pagination.per_page, row_offset: pagination.offset)
-    render
-  end
+get "/comments", :search_comments do
+  input = validate(SearchCommentsContract)
+  pagination = Runcobo::Pagination.new(input.page, input.per_page)
+  comments = store.search_comments(post_id: input.post_id, author: input.author, query: input.q,
+    row_limit: pagination.per_page, row_offset: pagination.offset)
+  render
 end
 ```
 
-```crystal [src/views/comments/search_comments.jbuilder]
-json.array!("comments", comments) do |json, comment|
-  json.partial! "comments/partials/comment", comment: comment
-end
-```
+The casts, such as `::bigint`, tell sqlc the type of a parameter that may be `NULL`.
 
-`/comments`, `/comments?author=Ada` and `/comments?post_id=3&q=crystal` all run this one query. [Pagination](/guide/pagination) explains the `LIMIT`/`OFFSET` part.
+## Get a row with its parent
 
-## Related rows: a JOIN
-
-`sqlc.embed(table)` returns a table's columns as a nested struct. The latest comments, each with its post:
+`sqlc.embed(table)` gives you a table's columns as an object of their own:
 
 ```sql [db/queries/comments.sql]
 -- name: ListLatestCommentsWithPost :many
@@ -72,20 +64,14 @@ LIMIT sqlc.arg(row_limit);
 store.list_latest_comments_with_post(row_limit: 10).each do |row|
   comment = row.comments.not_nil!
   post = row.posts.not_nil!
-  # comment.author, post.title
 end
 ```
 
-The embedded fields are typed nilable because the generator can't always tell inner from outer joins; after an inner `JOIN` they're always present. A one-to-many join repeats the parent on every row — here, a post appears once per comment.
+The generator can't always tell an inner join from an outer one, so both are nilable. After an inner `JOIN` they're always there.
 
-To attach the related rows to each item of a list, such as each post's comments, load them in one batch instead — see [Avoiding N+1 Queries](/guide/n-plus-one#need-the-related-rows-load-them-in-one-batch).
+For the other direction, a post with its comments, a join repeats the post on every row. Load the comments in [one batch](/guide/n-plus-one#need-the-rows-load-them-in-one-batch) instead.
 
-## Counts and aggregates
-
-```sql [db/queries/posts.sql]
--- name: CountPosts :one
-SELECT count(*) AS total FROM posts;
-```
+## Count
 
 ```sql [db/queries/comments.sql]
 -- name: CountCommentsByAuthor :many
@@ -95,11 +81,11 @@ GROUP BY author
 ORDER BY comments_count DESC;
 ```
 
-`store.count_posts.total` and each row's `comments_count` are `Int64`. For a count next to each item of a list, such as the comments of each post, see [Avoiding N+1 Queries](/guide/n-plus-one#need-a-number-or-a-few-columns-join).
+Each row's `comments_count` is an `Int64`. For one number, use `:one` and `SELECT count(*) AS total`, then `store.count_posts.total`.
 
-## Partial updates
+## Change only what was sent {#partial-updates}
 
-For `PATCH`, an omitted field must be left alone. Contracts tell "omitted" apart with `<field>_present?` ([details](/guide/contracts#missing-vs-null)); pass that flag to the query:
+A `PATCH` must leave alone what the client didn't mention. Pass the query a flag for each field:
 
 ```sql [db/queries/posts.sql]
 -- name: UpdatePost :one
@@ -111,75 +97,49 @@ WHERE id = sqlc.arg(id)
 RETURNING id, title, body, created_at, updated_at;
 ```
 
-```crystal [src/contracts/posts/update_post_contract.cr]
-class Posts::UpdatePostContract < RequestValidation::Contract
-  schema do
-    required :id, Int64                                               # from the path
-    optional :title, String, filled: true, strip: true, max_size: 200 # from the body
-    optional :body, String, filled: true, max_size: 20_000
-  end
-end
-```
+The contract's [`_present?` methods](/guide/contracts#not-sent-or-null) are those flags:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
-  patch "/posts/:id", :update_post, before: authenticate do
-    input = validate(UpdatePostContract)
-    post = store.update_post?(id: input.id,
-      title: input.title.try(&.strip), title_present: input.title_present?,
-      body: input.body, body_present: input.body_present?)
-    if post
-      render
-    else
-      not_found "post"   # a helper in Blog::BaseAction
-    end
+patch "/posts/:id", :update_post, before: authenticate do
+  input = validate(UpdatePostContract)
+  post = store.update_post?(id: input.id,
+    title: input.title.try(&.strip), title_present: input.title_present?,
+    body: input.body, body_present: input.body_present?)
+  if post
+    render
+  else
+    not_found "post"
   end
 end
 ```
 
-Its template renders the post partial, as `show_post.jbuilder` does. One contract covers the whole request: `validate` merges the path parameters with the body, so `id` comes from `/posts/:id`. `{"title":"Hi"}` changes the title and keeps the body.
+For a column that can be `NULL`, declare its field `nullable: true`. Then sending `null` clears it, and leaving it out keeps it.
 
-Both columns are `NOT NULL`, so the contract doesn't accept `null`. For a nullable column, declare the field `nullable: true`: an explicit `null` is then present and clears the column, while an omitted field still keeps it.
+## Save several things together
 
-## Transactions
-
-Group writes that must succeed or fail together in `store.transaction`. Creating a post together with its first comment:
-
-```crystal [src/contracts/posts/create_post_with_comment_contract.cr]
-class Posts::CreatePostWithCommentContract < RequestValidation::Contract
-  schema do
-    required :title, String, filled: true, strip: true, max_size: 200
-    required :body, String, filled: true, max_size: 20_000
-    required :author, String, filled: true, strip: true, max_size: 100
-    required :comment, String, filled: true, max_size: 2_000
-  end
-end
+```crystal
+post = store.transaction do |tx|
+  created = tx.create_post(title: input.title.strip, body: input.body)
+  tx.create_comment(post_id: created.id, author: input.author, body: input.comment)
+  created
+end.not_nil!
+render_json({id: post.id}, status_code: 201)
 ```
 
-```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
-  post "/posts/with_comment", :create_post_with_comment, before: authenticate do
-    input = validate(CreatePostWithCommentContract)
-    post = store.transaction do |tx|
-      created = tx.create_post(title: input.title, body: input.body)
-      tx.create_comment(post_id: created.id, author: input.author, body: input.comment)
-      created
-    end.not_nil!
-    render_json({id: post.id}, status_code: 201)
-  end
-end
-```
+- Call the queries on `tx`. Those on `store` aren't part of the transaction.
+- An exception undoes everything.
+- Render after the block, so nobody sees data that was undone.
 
-Every call on `tx` uses the same connection and commits together; an exception inside the block rolls everything back. Render **after** the block, so a client never sees data that was rolled back.
+The result is nilable because `raise DB::Rollback` leaves a transaction quietly. If you never do that, `.not_nil!` is safe.
 
-`transaction` returns the block's value as a nilable type: it's `nil` only if you roll back deliberately with `raise DB::Rollback`. When you don't do that, `.not_nil!` is safe.
+If the database refuses a row, as with a duplicate, [answer that error](/guide/errors#errors-only-the-database-can-find).
 
-To turn a constraint violation into a response — a duplicate, a missing parent row — rescue the database error in the action; [Error Handling](/guide/errors#expected-errors-respond-explicitly) shows how.
+## What SQL-first costs
+
+You write a query even for the simplest read. A query's shape is fixed when you generate it, so another sort column or set of joins is another query. And rows don't know each other: you load related ones yourself.
+
+What you get for it: the SQL in your files is the SQL that runs. You can use all of your database, such as window functions, `JSONB` and `ON CONFLICT`. And when a column is renamed, the build breaks, not production.
 
 ## More
 
-[Code Generation](/cli/codegen#what-gets-generated) lists every kind of query and what its method returns. For batch inserts and `COPY` bulk import, see the crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md). The [blog example](/guide/example) is a complete, tested application. Coming from Rails? The [Rails → Runcobo Map](/migrate/rails-map#data-active-record) shows where Active Record's pieces went.
-
-**What SQL-first gains you:** the SQL in `db/queries/` is exactly what runs, so N+1 problems are visible as a query inside a loop. Queries are checked against your migrations when you generate, and every call is checked by the compiler — renaming a column breaks the build, not production. And you can use all of PostgreSQL: CTEs, window functions, `JSONB`, `ON CONFLICT`.
-
-**What it costs:** you write SQL for each operation, including simple CRUD. A query's shape is fixed when you generate — values can vary freely, but a different `ORDER BY` column or set of joins per request means a separate query for each variant. And rows don't link to each other; you load related data explicitly.
+The crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md) has bulk inserts, `COPY` and other kinds of queries.

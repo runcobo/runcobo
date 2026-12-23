@@ -103,28 +103,28 @@ export default defineConfig({
     ],
     sidebar: [
       {
-        text: 'Introduction',
+        text: 'Getting Started',
         items: [
-          { text: 'What is Runcobo?', link: '/guide/introduction' },
+          { text: 'Why Runcobo?', link: '/guide/introduction' },
           { text: 'Installation', link: '/guide/installation' },
           { text: 'Quick Start', link: '/guide/quick-start' },
-          { text: 'Cheat Sheet', link: '/guide/cheatsheet' },
+          { text: 'Tutorial: A Blog', link: '/guide/example' },
           { text: 'Project Structure', link: '/guide/project-structure' },
-          { text: 'Example: A Complete Blog', link: '/guide/example' },
+          { text: 'Cheat Sheet', link: '/guide/cheatsheet' },
         ],
       },
       {
-        text: 'Essentials',
+        text: 'Requests & Responses',
         items: [
           { text: 'Actions', link: '/guide/actions' },
           { text: 'Routing', link: '/guide/routing' },
-          { text: 'Request Contracts', link: '/guide/contracts' },
-          { text: 'Request Bodies & Uploads', link: '/guide/uploads' },
+          { text: 'Contracts', link: '/guide/contracts' },
           { text: 'Filters', link: '/guide/filters' },
           { text: 'Responses', link: '/guide/responses' },
           { text: 'Views', link: '/guide/views' },
-          { text: 'Translations (I18n)', link: '/guide/i18n' },
-          { text: 'OpenAPI Documents', link: '/guide/openapi' },
+          { text: 'Uploads & Request Bodies', link: '/guide/uploads' },
+          { text: 'Cookies & Sessions', link: '/guide/cookies' },
+          { text: 'Error Handling', link: '/guide/errors' },
         ],
       },
       {
@@ -132,29 +132,29 @@ export default defineConfig({
         items: [
           { text: 'Database Access', link: '/guide/database' },
           { text: 'Migrations', link: '/cli/database' },
-          { text: 'Code Generation', link: '/cli/codegen' },
           { text: 'Query Recipes', link: '/guide/query-recipes' },
           { text: 'Pagination', link: '/guide/pagination' },
           { text: 'Avoiding N+1 Queries', link: '/guide/n-plus-one' },
+          { text: 'Code Generation', link: '/cli/codegen' },
         ],
       },
       {
-        text: 'Server',
+        text: 'Features',
+        items: [
+          { text: 'OpenAPI', link: '/guide/openapi' },
+          { text: 'Background Jobs', link: '/guide/jobs' },
+          { text: 'Real-time', link: '/guide/realtime' },
+          { text: 'Translations', link: '/guide/i18n' },
+        ],
+      },
+      {
+        text: 'Production',
         items: [
           { text: 'Server & Middleware', link: '/guide/server' },
-          { text: 'Error Handling', link: '/guide/errors' },
+          { text: 'Security', link: '/guide/security' },
+          { text: 'Behind a Proxy', link: '/guide/proxies' },
           { text: 'Static Files', link: '/guide/static-files' },
           { text: 'Logging', link: '/guide/logging' },
-          { text: 'Proxies & Client Info', link: '/guide/proxies' },
-          { text: 'Real-time: Events & WebSockets', link: '/guide/realtime' },
-          { text: 'Background Jobs', link: '/guide/jobs' },
-          { text: 'Security', link: '/guide/security' },
-          { text: 'Cookies & Sessions', link: '/guide/cookies' },
-        ],
-      },
-      {
-        text: 'Testing & Deployment',
-        items: [
           { text: 'Testing', link: '/guide/testing' },
           { text: 'Deployment', link: '/guide/deployment' },
         ],
@@ -162,22 +162,15 @@ export default defineConfig({
       {
         text: 'cobo CLI',
         items: [
-          { text: 'Overview', link: '/cli/' },
+          { text: 'Commands', link: '/cli/' },
           { text: 'runcobo.yml', link: '/cli/configuration' },
         ],
       },
       {
         text: 'Coming From',
         items: [
-          {
-            text: 'Ruby on Rails',
-            collapsed: false,
-            items: [
-              { text: 'Cheat Sheet', link: '/compare/rails' },
-              { text: 'Migration Guide', link: '/migrate/rails' },
-              { text: 'Component Map', link: '/migrate/rails-map' },
-            ],
-          },
+          { text: 'Ruby on Rails', link: '/migrate/rails' },
+          { text: 'Rails Component Map', link: '/migrate/rails-map' },
           { text: 'Spring Boot', link: '/compare/spring-boot' },
           { text: 'FastAPI', link: '/compare/fastapi' },
           { text: 'Gin', link: '/compare/gin' },

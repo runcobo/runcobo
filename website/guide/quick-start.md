@@ -1,12 +1,10 @@
 ---
-description: Build a small JSON API with Runcobo in five minutes — routes, typed input, templates, validation errors.
+description: Build a small JSON API with Runcobo, one step at a time. No database needed.
 ---
 
 # Quick Start
 
-In this guide you'll build a tiny notes API: create a note, list notes, and fetch one by ID. Along the way you'll see routes, request contracts, templates and automatic validation errors. Notes are kept in memory, so there's no database to set up — [Database Access](/guide/database) shows the same ideas on PostgreSQL.
-
-You'll need Crystal installed — see [Installation](/guide/installation).
+You'll build a small notes API: list notes, add one, fetch one. Each step runs, so you can stop anywhere. Notes are kept in memory, so all you need is Crystal ([install it](https://crystal-lang.org/install/)).
 
 ## 1. Create the project
 
@@ -15,7 +13,7 @@ crystal init app notebook
 cd notebook
 ```
 
-Add Runcobo to `shard.yml` and install it:
+Add Runcobo to `shard.yml`:
 
 ```yaml [shard.yml]
 dependencies:
@@ -24,152 +22,79 @@ dependencies:
     version: ~> 3.7
 ```
 
+Install it, set the project up without a database, and start it:
+
 ```sh
 shards install
 bin/cobo init --database none
+bin/cobo dev
 ```
 
-`cobo init` writes the [standard layout](/guide/project-structure): `src/app.cr` loads the application, `src/main.cr` starts it, and `src/actions/base_action.cr` defines `Notebook::BaseAction`, the base of every action. `--database none` leaves the database out.
+Open [http://localhost:3000](http://localhost:3000). A welcome page means it works. Leave `cobo dev` running: it rebuilds each time you save.
 
-## 2. Write the endpoints
+## 2. Add an endpoint
 
-One class, `Notes`, holds the three endpoints. `src/app.cr` already requires everything under `src/actions/` and `src/contracts/`:
+Create a file for everything about notes:
 
 ```crystal [src/actions/notes.cr]
 abstract class Notes < Notebook::BaseAction
-  # Notes are kept in memory for this example.
-  record Note, id : Int64, title : String, body : String?
-  NOTES = [] of Note
-
-  post "/notes", :create_note do
-    input = validate(CreateNoteContract)
-    note = Note.new(NOTES.size.to_i64 + 1, input.title, input.body)
-    NOTES << note
-    render status_code: 201
-  end
-
   get "/notes", :list_notes do
-    notes = NOTES
-    render
-  end
-
-  get "/notes/:id", :show_note do
-    input = validate(ShowNoteContract)
-    if note = NOTES.find { |candidate| candidate.id == input.id }
-      render
-    else
-      render_json({error: "not_found"}, status_code: 404)
-    end
+    render_json({notes: ["Buy milk", "Call Ada"]})
   end
 end
 ```
 
-Each endpoint is a route, a name and a block. The name leads to its contract and its template.
+Save it, and in another terminal:
 
-## 3. Say what comes in
+```sh
+curl localhost:3000/notes
+# {"notes":["Buy milk","Call Ada"]}
+```
 
-A contract says what a client may send. Creating a note takes a title and, optionally, a body:
+An endpoint is a route, a name and a block. There's nothing to register: `cobo init` wrote a `src/app.cr` that loads every file in `src/actions/`.
+
+## 3. Accept input
+
+To add notes, first say what a client may send. That's a **contract**, in a file of its own:
 
 ```crystal [src/contracts/notes/create_note_contract.cr]
 class Notes::CreateNoteContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
-    optional :body, String, nullable: true
+    optional :body, String
   end
 end
 ```
 
-Fetching a note takes its ID, from the URL:
+Then use it. Replace `notes.cr` with:
 
-```crystal [src/contracts/notes/show_note_contract.cr]
-class Notes::ShowNoteContract < RequestValidation::Contract
-  schema do
-    required :id, Int64
+```crystal [src/actions/notes.cr]
+abstract class Notes < Notebook::BaseAction
+  record Note, id : Int64, title : String, body : String?
+  NOTES = [] of Note   # in memory, so a restart clears it
+
+  get "/notes", :list_notes do
+    render_json({notes: NOTES.map(&.title)})
+  end
+
+  post "/notes", :create_note do
+    input = validate(CreateNoteContract)
+    note = Note.new(NOTES.size.to_i64 + 1, input.title, input.body)
+    NOTES << note
+    render_json({id: note.id, title: note.title}, status_code: 201)
   end
 end
 ```
 
-Listing notes needs no input, so it has no contract.
-
-## 4. Say what goes out
-
-Each endpoint renders the template with its name. Both single-note templates share a partial:
-
-```crystal [src/views/notes/create_note.jbuilder]
-json.partial! "notes/partials/note", note: note
+```sh
+curl localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":"Buy milk"}'
+# {"id":1,"title":"Buy milk"}
 ```
 
-```crystal [src/views/notes/partials/note.jbuilder]
-# locals: note
-json.id note.id
-json.title note.title
-json.body note.body
-```
-
-```crystal [src/views/notes/show_note.jbuilder]
-json.partial! "notes/partials/note", note: note
-```
-
-```crystal [src/views/notes/list_notes.jbuilder]
-json.array!("notes", notes) do |json, note|
-  json.id note.id
-  json.title note.title
-end
-```
-
-A few things to notice:
-
-- `:create_note` in `Notes` is the action `Notes::CreateNote`. Its contract is `Notes::CreateNoteContract`, and its template `notes/create_note.jbuilder`.
-- `validate(CreateNoteContract)` checks the request against the contract and returns typed input. If the request doesn't fit, Runcobo responds with an error and the rest of the block doesn't run.
-- After that line, `input.title` is a `String` and `input.body` is a `String?` — the types come from the contract.
-- `render` can use the block's local variables, such as `note`. Templates shared by an area's actions go in its `partials/`.
-
-## 5. Run it
+Now send something wrong:
 
 ```sh
-bin/cobo dev
-```
-
-```text
-... INFO - runcobo: Runcobo 3.7.0 (development) is listening on http://localhost:3000
-```
-
-`cobo dev` watches `src/`, rebuilds on every save and restarts the server — and if a change doesn't compile, the previous version keeps running. See [`cobo dev`](/cli/#cobo-dev).
-
-## 6. Try it
-
-Create a note:
-
-```sh
-curl -i localhost:3000/notes \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Hello","body":"First note"}'
-```
-
-```http
-HTTP/1.1 201 Created
-X-Request-Id: 3f0c2d1e-...
-Content-Type: application/json
-
-{"id":1,"title":"Hello","body":"First note"}
-```
-
-List and fetch:
-
-```sh
-curl localhost:3000/notes
-# {"notes":[{"id":1,"title":"Hello"}]}
-
-curl localhost:3000/notes/1
-# {"id":1,"title":"Hello","body":"First note"}
-```
-
-## 7. Send something invalid
-
-```sh
-curl -i localhost:3000/notes \
-  -H 'Content-Type: application/json' \
-  -d '{"title":""}'
+curl -i localhost:3000/notes -H 'Content-Type: application/json' -d '{"title":""}'
 ```
 
 ```http
@@ -179,22 +104,144 @@ Content-Type: application/json
 {"errors":[{"source":"request","path":["title"],"code":"filled","params":{}}]}
 ```
 
-The rest of the block never ran: `validate` rejected the request, and Runcobo answered with a structured error that a client can map to a form field. Try a few more:
+(Other headers are left out here.) You didn't write that response. `validate` found the problem, answered the client and stopped the block, so the lines below it only ever see good input. There, `input.title` is a `String` and `input.body` is a `String?`.
 
-| Request | Status | Error code |
-| --- | --- | --- |
-| `GET /notes/abc` | 422 | `invalid_type` on `["id"]` — the path parameter isn't a number |
-| `{"title": 42}` | 422 | `invalid_type` — a JSON number is not converted to a string |
-| `{}` | 422 | `missing` on `["title"]` |
-| body `{oops` | 400 | `invalid_json` |
-| a body sent as `text/plain` | 415 | `unsupported_media_type` |
+::: details Try a few more bad requests
+| Send | You get |
+| --- | --- |
+| `{}` | `422`, `missing` on `title` |
+| `{"title": 42}` | `422`, `invalid_type`: a JSON number isn't turned into a string |
+| `{oops` | `400`, `invalid_json` |
+| the header `Content-Type: text/plain` | `415`, `unsupported_media_type` |
+:::
 
-For the last row, change the header in the command above to `-H 'Content-Type: text/plain'`. Leaving the header out doesn't give a `415`: `curl -d` then sends `application/x-www-form-urlencoded`, which is read as a form.
+## 4. Move the JSON to a template
 
-## Where to go next
+Building JSON in the action gets crowded as it grows. A **template** keeps it apart. Create one named after the endpoint:
 
-- See how a full application is organized: [Project Structure](/guide/project-structure)
-- Store data in PostgreSQL, MySQL or SQLite: [Database Access](/guide/database)
-- Learn everything an action can do: [Actions](/guide/actions)
-- Go deeper on validation: [Request Contracts](/guide/contracts)
-- Read a complete application: [Example: A Complete Blog](/guide/example)
+```crystal [src/views/notes/create_note.jbuilder]
+json.id note.id
+json.title note.title
+json.body note.body
+```
+
+and in `:create_note`, replace the `render_json` line with:
+
+```crystal
+render status_code: 201
+```
+
+`render` finds the template by the endpoint's name, and the template can use the block's local variables, such as `note`.
+
+## 5. Break it
+
+Rename `create_note.jbuilder` to `create.jbuilder` and look at `cobo dev`. The build stops with:
+
+```text
+Template not found: src/views/notes/create_note.jbuilder
+```
+
+```text
+cobo: Build failed; the previous server keeps running
+```
+
+The mistake never reached a request, and the API still answers. Now rename the file back.
+
+Any typo works the same way. Try `note.titel` in the template.
+
+## 6. Fetch one note
+
+`:id` in a route is an input like any other, so it goes in a contract:
+
+```crystal [src/contracts/notes/show_note_contract.cr]
+class Notes::ShowNoteContract < RequestValidation::Contract
+  schema do
+    required :id, Int64
+  end
+end
+```
+
+Add the endpoint to `Notes`:
+
+```crystal [src/actions/notes.cr]
+get "/notes/:id", :show_note do
+  input = validate(ShowNoteContract)
+  if note = NOTES.find { |candidate| candidate.id == input.id }
+    render
+  else
+    render_json({error: "not_found"}, status_code: 404)
+  end
+end
+```
+
+`cobo dev` now asks for `show_note.jbuilder`, because this endpoint has no template yet. It returns the same fields as `:create_note`, so share them. Move the three lines into a **partial**, which names the variables it needs on its first line:
+
+```crystal [src/views/notes/partials/note.jbuilder]
+# locals: note
+json.id note.id
+json.title note.title
+json.body note.body
+```
+
+Both templates are now one line, the same in `create_note.jbuilder` and `show_note.jbuilder`:
+
+```crystal [src/views/notes/show_note.jbuilder]
+json.partial! "notes/partials/note", note: note
+```
+
+The rebuild cleared the notes, so add one again, then:
+
+```sh
+curl localhost:3000/notes/1
+# {"id":1,"title":"Buy milk","body":null}
+curl localhost:3000/notes/9
+# {"error":"not_found"}
+curl localhost:3000/notes/abc
+# {"errors":[{"source":"request","path":["id"],"code":"invalid_type","params":{"expected":"Int64"}}]}
+```
+
+## 7. Test it
+
+`cobo init` wrote a helper, `dispatch`, that sends a request through the app without a server:
+
+```crystal [spec/notes_spec.cr]
+require "./spec_helper"
+
+describe "POST /notes" do
+  it "creates a note" do
+    response = dispatch("POST", "/notes", %({"title":"Buy milk"}), json_headers)
+    response.status_code.should eq(201)
+  end
+
+  it "refuses an empty title" do
+    response = dispatch("POST", "/notes", %({"title":""}), json_headers)
+    response.status_code.should eq(422)
+  end
+end
+```
+
+```sh
+bin/cobo test
+```
+
+## What you've seen
+
+`:create_note` in `Notes` gave you three things that find each other by name:
+
+```tree
+src/
+  actions/
+    notes.cr                       # the route and the logic
+  contracts/
+    notes/
+      create_note_contract.cr      # what comes in
+  views/
+    notes/
+      create_note.jbuilder         # what goes out
+```
+
+That's how every Runcobo app is laid out. From here:
+
+- **Add a database.** [Tutorial: A Blog](/guide/example) builds a complete app on PostgreSQL.
+- **Get Swagger UI.** [OpenAPI Documents](/guide/openapi) turns these files into API docs.
+- **Look something up.** The [Cheat Sheet](/guide/cheatsheet) has everything on one page.

@@ -1,118 +1,93 @@
 ---
-description: How a Runcobo application is organized — actions, contracts and templates, each grouped by business area.
+description: Where each file of a Runcobo application goes, how names connect them, and how the app is loaded.
 ---
 
 # Project Structure
 
-A Runcobo application keeps its actions, contracts and templates in three folders, each divided **by business area**. An area such as posts is one class of actions, `src/actions/posts.cr`, with its contracts in `src/contracts/posts/` and its templates in `src/views/posts/`. Everything else in `src/` is grouped by responsibility.
+A Runcobo app is divided by **area**: posts, comments, accounts. An area has one file of actions, a folder of contracts and a folder of templates, all named after it.
 
-[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project; business areas are what you add, and `shared/`, `integrations/` and `jobs/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
+```tree
+src/
+  actions/
+    base_action.cr             # Blog::BaseAction, shared by every action
+    posts.cr                   # Posts: all the endpoints about posts
+  contracts/
+    posts/
+      create_post_contract.cr  # what POST /posts accepts
+      show_post_contract.cr
+  views/
+    posts/
+      create_post.jbuilder     # what POST /posts returns
+      show_post.jbuilder
+      partials/
+        post.jbuilder          # shared by the area's templates
+```
+
+[`bin/cobo init`](/cli/#cobo-init) creates the folders. You add areas.
+
+## How names connect files
+
+`:show_post` in the class `Posts` defines the action `Posts::ShowPost`. Everything else is found from that:
+
+| | In `Posts`, for `:show_post` |
+| --- | --- |
+| Contract | `ShowPostContract`, in `src/contracts/posts/show_post_contract.cr` |
+| Template | `render` uses `src/views/posts/show_post.jbuilder` |
+| In logs, `cobo routes` and OpenAPI | `Posts::ShowPost` |
+
+- **Write one contract per file**, as `class Posts::ShowPostContract`. Don't wrap it in `module Posts`: `Posts` is a class. A contract nested in another stays in the same file.
+- **Helpers several endpoints need** are private methods of the area's class.
+- **Templates several endpoints need** go in the area's `partials/`.
+
+To go from a URL to its code, run [`bin/cobo routes`](/cli/#cobo-routes).
+
+## The whole project
+
+This is the [example blog](https://github.com/runcobo/runcobo/tree/main/examples/blog), with the areas shortened:
 
 ```tree
 blog/
   src/
-    app.cr                       # Loads the application
-    main.cr                      # Opens the store and starts the server
-    seed.cr                      # Sample data for cobo db seed
+    app.cr                 # Loads the application
+    main.cr                # Opens the database and starts the server
+    seed.cr                # Sample data
     actions/
-      base_action.cr             # Blog::BaseAction, the base of every action
-      posts.cr                   # Posts: the endpoints of one business area
-      comments.cr
-      home.cr
     contracts/
-      posts/
-        create_post_contract.cr  # The input of Posts::CreatePost
-        show_post_contract.cr
-        ...
-      comments/
-        create_comment_contract.cr
     views/
       layouts/
-        application.water        # The HTML layout
-      home/
-        show_home.water          # The home page
-      posts/
-        create_post.jbuilder     # The response of Posts::CreatePost
-        show_post.jbuilder
-        ...
-        partials/
-          post.jbuilder          # Templates shared by this area's actions
-      comments/
-        create_comment.jbuilder
-        partials/
-          comment.jbuilder
-    web/                         # The request boundary
-      handlers.cr                # Puts the store on each request
+        application.water  # The HTML layout
+    web/
+      handlers.cr          # Gives each request the database store
     persistence/
       generated/
-        queries.cr               # Written by cobo generate
+        queries.cr         # Written by cobo generate. Commit it, don't edit it
   db/
-    migrations/                  # SQL migrations
-    queries/                     # Named SQL queries, one file per table
-      comments.sql
-      posts.sql
+    migrations/            # SQL migrations
+    queries/               # Named SQL queries, one file per table
   config/
-    locales/                     # Translations: app.<language>.yml, rosetta.<language>.yml
-  public/                        # Static files
+    locales/               # Translations and date formats
+  public/                  # Static files
   spec/
-  AGENTS.md                      # Instructions for coding agents, written by cobo init
-  runcobo.yml                    # Settings for cobo
-  sqlc.yaml                      # Settings for code generation
+  AGENTS.md                # Instructions for coding agents
+  runcobo.yml              # Settings for cobo
+  sqlc.yaml                # Settings for code generation
   shard.yml
 ```
 
-## An endpoint and its files
+As the app grows, these folders have a usual meaning. Create them when you need them:
 
-An area's endpoints are written in one class. Each has a name, and its contract and template are found by that name:
+| Folder | For |
+| --- | --- |
+| `src/actions/<area>/` | [Actions with a file of their own](#an-action-in-its-own-file) |
+| `src/web/` | Route handlers and middleware |
+| `src/persistence/` | Database code you write yourself, next to `generated/` |
+| `src/shared/` | Helpers used by several areas |
+| `src/integrations/` | Clients for outside services |
+| `src/jobs/` | [Background jobs](/guide/jobs), set up by `cobo add queue` |
 
-```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
-  get "/posts/:id", :show_post do
-    input = validate(ShowPostContract)   # path, query and body, checked together
-    if post = store.get_post?(id: input.id)
-      comments = store.list_comments_for_post(post_id: post.id)
-      render   # → src/views/posts/show_post.jbuilder
-    else
-      not_found "post"   # a helper in Blog::BaseAction, below
-    end
-  end
+## An action in its own file
 
-  # ... the area's other endpoints
-end
-```
-
-```crystal [src/contracts/posts/show_post_contract.cr]
-class Posts::ShowPostContract < RequestValidation::Contract
-  schema do
-    required :id, Int64
-  end
-end
-```
-
-```crystal [src/views/posts/show_post.jbuilder]
-json.partial! "posts/partials/post", post: post
-json.updated_at post.updated_at.to_rfc3339
-json.array!("comments", comments) do |json, comment|
-  json.partial! "comments/partials/comment", comment: comment
-end
-```
-
-```crystal [src/views/posts/partials/post.jbuilder]
-# locals: post
-json.id post.id
-json.title post.title
-json.body post.body
-json.created_at post.created_at.to_rfc3339
-```
-
-- **Names line up.** `:show_post` in `Posts` is the action `Posts::ShowPost`. Its contract is `Posts::ShowPostContract`, written as just `ShowPostContract` inside `Posts`, and `render` finds `posts/show_post.jbuilder`.
-- **Input is read with `validate`.** The first line validates the request against the action's contract and returns typed input — see [Request Contracts](/guide/contracts).
-- **One contract per file.** Write `class Posts::ShowPostContract`, not a `module Posts` wrapper. A contract's nested contracts are inner classes in the same file.
-- **Shared code stays in the area.** Helpers several endpoints of an area need are private methods of its class; shared templates go in its `partials/`.
-
-### An action in a file of its own
-
-An endpoint that needs several routes, helpers of its own or a different body limit reads better as a class. Put it in a folder named after the area, and inherit from the area's class to get its filters and helpers:
+An endpoint with several routes, or a few helpers of its own, reads better as a class. Put it in a folder named after the area, and inherit from the area to get its filters and helpers:
 
 ```crystal [src/actions/posts/export_post.cr]
 class Posts::ExportPost < Posts
@@ -125,28 +100,15 @@ class Posts::ExportPost < Posts
 end
 ```
 
-Both forms define the same kind of action, so contracts, templates, `cobo routes` and OpenAPI work alike.
+Contracts, templates, `cobo routes` and OpenAPI work the same for both forms.
 
-::: warning Keep the area's class outside that folder
-`src/actions/posts.cr` loads before the files in `src/actions/posts/`. Inside the folder, a file such as `export_post.cr` would load first and the build would stop with `Posts is not a class, it's a module` or `undefined constant Posts`.
+::: warning Keep `posts.cr` outside `posts/`
+`src/actions/posts.cr` loads before the files in `src/actions/posts/`. If you move it inside, `export_post.cr` loads first and the build stops with `Posts is not a class, it's a module` or `undefined constant Posts`.
 :::
 
-## Where everything else goes
+## `app.cr` loads, `main.cr` starts
 
-| Folder | Holds |
-| --- | --- |
-| `actions/` | One file per area, and `actions/<area>/` for actions in files of their own |
-| `contracts/<area>/` | Request contracts |
-| `views/<area>/` | Templates, with shared ones in `partials/`; layouts in `views/layouts/` |
-| `web/` | The request boundary: route handlers, middleware, authentication |
-| `persistence/` | Database access code you write; generated queries in `persistence/generated/` |
-| `shared/` | Plain helpers used across areas |
-| `integrations/` | Adapters for external services |
-| `jobs/` | Background jobs and their base class, written by [`cobo add queue`](/cli/#cobo-add-queue) with `src/worker.cr` |
-
-## `app.cr` and `main.cr`
-
-`app.cr` loads the application in dependency order — the generated queries and the base action first, then everything that uses them:
+`src/app.cr` requires everything, in order: the generated queries, the base action, then the code that builds on them.
 
 ```crystal [src/app.cr]
 require "runcobo"
@@ -161,9 +123,9 @@ require "./actions/**"
 require "./contracts/**"
 ```
 
-`Runcobo.i18n` declares the application's languages and loads `config/locales/` — see [Translations](/guide/i18n). `./actions/**` and `./contracts/**` load every action and contract — you never require one by hand. Actions come first, because `class Posts::ShowPostContract` needs `Posts` to be defined already. An action can still use its contract: Crystal checks the code inside an action after every file is loaded. Templates aren't required at all; `render` compiles them in.
+You rarely touch it. The last two lines pick up new files by themselves, and `render` compiles templates in without a `require`.
 
-`main.cr` loads the app and starts the server:
+`src/main.cr` starts the server:
 
 ```crystal [src/main.cr]
 require "./app"
@@ -178,40 +140,20 @@ Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog:
 end
 ```
 
-Keep the two separate. Several tools load your routes and classes **without** starting a server:
+Keep them apart. Specs, `cobo routes`, `cobo openapi`, `cobo console` and `cobo runner` all load `app.cr` without starting a server. If it started one, each of them would hang.
 
-| Tool | Loads |
-| --- | --- |
-| `cobo routes`, `cobo openapi` | `src/app.cr`, to print the route table or write the OpenAPI document |
-| `cobo console`, `cobo runner` | `src/app.cr`, before your code |
-| Specs | `src/app.cr`, to dispatch requests in-process |
-| `cobo dev` | `src/main.cr`, to run the server |
-
-If `app.cr` started the server, each of these would block on `Runcobo.start`.
+::: tip Another base class
+Crystal needs a class before anything can inherit from it, and `./actions/**` loads a folder alphabetically. If you add a second base class, require it by name next to `base_action`.
+:::
 
 ## `Blog::BaseAction`
 
-Every action inherits from one abstract base class, named after the application. It's the place for what all actions share — filters, helpers, and access to dependencies:
+Every action inherits from one class named after your app. Put what all actions share there: filters, helpers, and access to the database.
 
 ```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
-  before set_locale
-
   protected def store : Blog::Store::Queries
     context.blog_store
-  end
-
-  # Every request starts in the default locale; pick the reader's from the
-  # Accept-Language header.
-  private def set_locale
-    I18n.locale = request.preferred_locale(I18n.available_locales, default: I18n.default_locale)
-    response.headers["Content-Language"] = I18n.locale
-    response.headers.add("Vary", "Accept-Language")
-  end
-
-  # For actions that change posts: `before: authenticate`.
-  private def authenticate
-    # ... answers 401 without the admin token
   end
 
   private def not_found(resource : String)
@@ -220,25 +162,8 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-`set_locale` runs for every action. `authenticate` runs only for the actions that ask for it, such as `post "/posts", :create_post, before: authenticate do` — see [Filters](/guide/filters).
+`not_found` isn't part of Runcobo. The blog defines it, and the examples in this guide use it. `context.blog_store` is set for every request in `src/web/handlers.cr`; see [Dependencies](/guide/server#dependency-injection).
 
-`store` reads the store from the request context, where `Blog::RouteHandler` in `src/web/handlers.cr` puts it for every request. [Dependency injection](/guide/server#dependency-injection) shows that wiring and why dependencies travel on the context; [Database Access](/guide/database#_4-give-actions-a-store) explains `Blog::Store`.
+## What to commit
 
-::: warning Require order
-Crystal needs a class defined before another class inherits from it. `require "./actions/**"` loads a folder's own files alphabetically, so an area that sorts before `base_action.cr`, such as `accounts.cr`, would load before `Blog::BaseAction` exists. That's why `app.cr` requires `base_action` explicitly, before `actions/**`. Do the same with any other base class you add.
-:::
-
-## Ignored files
-
-```text [.gitignore]
-/docs/
-/lib/
-/bin/
-/.shards/
-*.dwarf
-/.local/                   # cobo's caches and SQLite databases
-```
-
-`crystal init` writes this `.gitignore`, and `cobo init` adds `/.local/`. `db/schema.snapshot.sql`, written by [`cobo db snapshot`](/cli/database#schema-snapshot), can be ignored or committed.
-
-Commit `src/persistence/generated/` — it's generated, but it's part of your source.
+`crystal init` and `cobo init` write a `.gitignore` that covers `bin/`, `lib/` and `.local/`, where `cobo` keeps its caches and SQLite databases. Commit everything else, including `src/persistence/generated/` and `shard.lock`.

@@ -1,94 +1,36 @@
 ---
-description: Request IDs, access logs, and configuring log output and levels.
+description: Read the access log, find a request's queries, follow one request by its ID, and choose what gets logged.
 ---
 
 # Logging
 
-Runcobo logs through Crystal's standard [`Log`](https://crystal-lang.org/api/Log.html) module under the source name `runcobo`.
-
-## Access logs
-
-`Runcobo::LogHandler`, first in the handler list that `cobo init` writes in `src/main.cr`, logs one line per request:
-
-```text
-INFO - runcobo: request_completed request_id=7c1f... method=GET path=/posts/1 status=200 elapsed_ms=0.412
-```
-
-- The **query string is not logged**, so tokens and personal data in URLs stay out of your logs.
-- Failures are logged at `error` level with the exception attached, as `request_failed` or `unhandled_exception`.
-- An exception handled by [`rescue_from`](/guide/errors#known-exceptions-rescue-from) is logged as `rescued_exception` at `debug`, or at `error` when the handler leaves a `5xx`.
-
-## Database queries
-
-With the store's query observer set to `Runcobo::QueryLog` — `cobo init` writes this in `src/main.cr` — the access log line also shows how many queries the request ran and how long they took in total:
-
-```crystal [src/main.cr]
-Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
-  Runcobo.start(handlers: [...] of HTTP::Handler)
-end
-```
+Each request writes one line:
 
 ```text
 INFO - runcobo: request_completed request_id=7c1f... method=GET path=/posts status=200 elapsed_ms=3.912 queries=2 db_ms=1.204
 ```
 
-A request that ran no query has no `queries=` field.
+It says how long the request took, how many database queries it ran and how long they took. The query string is left out, so tokens and personal data in addresses stay out of your log.
 
-Each query is also logged at `debug` level under the `runcobo.query` source, by its name in `db/queries/` — never its SQL or arguments:
+Unhandled exceptions are logged as errors, with their backtrace. Those you [map to a response](/guide/errors#map-an-exception-to-a-response) are logged at `debug`.
 
-```text
-DEBUG - runcobo.query: query name=GetPost elapsed_ms=0.402 -- request_id: "7c1f..."
-DEBUG - runcobo.query: query_failed name=CreatePost elapsed_ms=1.113 error=PQ::PQError -- request_id: "7c1f..."
-```
+## Follow a request
 
-To see them in development, call `Log.setup_from_env` in `src/main.cr` and add `LOG_LEVEL: DEBUG` to `development_environment` in [`runcobo.yml`](/cli/configuration), or bind only this source:
+Every request has an ID. It's in each log line, in `request.request_id`, and in the `X-Request-Id` header of the response, so a visitor can quote it. If your load balancer sends an `X-Request-Id`, that one is used.
 
-```crystal
-Log.setup do |config|
-  config.bind "*", :info, Log::IOBackend.new
-  config.bind "runcobo.query", :debug, Log::IOBackend.new
-end
-```
-
-### Repeated queries
-
-When one request runs the same query 10 times or more, a warning names it — usually a lookup inside a loop. Replace it with one batch query ([Avoiding N+1 Queries](/guide/n-plus-one)):
-
-```text
-WARN - runcobo.query: repeated_query name=ListCommentsForPost count=25 method=GET path=/posts
-```
-
-Change the threshold with `Runcobo::QueryLog.repeat_threshold = 20`, or turn the warning off with `nil`.
-
-Queries are counted for the fiber that handles the request. Queries run in a fiber you `spawn` are logged but not counted.
-
-## Request IDs
-
-When `LogHandler` is installed, every request gets an ID:
-
-- If the client (or your load balancer) sends a non-empty `X-Request-Id` header, that value is used.
-- Otherwise a random UUID is generated.
-
-The ID is returned in the `X-Request-Id` response header, available as `request.request_id`, and attached to the log context — so logs you write while handling the request carry it automatically:
+Lines you log while handling a request carry it too:
 
 ```crystal
 module Posts
   Log = ::Log.for("posts")
 end
-
-abstract class Posts < Blog::BaseAction
-  post "/posts", :create_post, before: authenticate do
-    input = validate(CreatePostContract)
-    post = store.create_post(title: input.title.strip, body: input.body)
-    Posts::Log.info { "post_created id=#{post.id}" }   # carries request_id in its context
-    render status_code: 201
-  end
-end
 ```
 
-### In spawned fibers and jobs
+```crystal
+Posts::Log.info { "post_created id=#{post.id}" }
+```
 
-The ID lives in the log context of the fiber that handles the request, and `LogHandler` clears it when the request ends, so the next request on a kept-alive connection starts without it. A fiber you `spawn` starts with an empty context, so pass the ID along:
+[Background jobs](/guide/jobs#the-request-s-id-and-locale) keep the ID of the request that started them. A fiber you `spawn` doesn't, so pass it along:
 
 ```crystal
 request_id = request.request_id
@@ -99,39 +41,47 @@ spawn do
 end
 ```
 
-Background jobs need nothing: with Slate 0.4, a job enqueued during a request runs with that request's ID in its log context. See [The request's ID and locale](/guide/jobs#the-request-s-id-and-locale).
+## Database queries
 
-## Configuring output
+At `debug` level, each query has a line with its name in `db/queries/`, never its SQL or values:
 
-Use the standard `Log.setup` in `src/main.cr`, before starting the server. Pick one of these — a later `Log.setup` replaces an earlier one:
-
-```crystal
-Log.setup(:info)                              # info and above to STDOUT (the default)
+```text
+DEBUG - runcobo.query: query name=GetPost elapsed_ms=0.402 -- request_id: "7c1f..."
 ```
 
-```crystal
-Log.setup(:debug, Log::IOBackend.new(STDERR)) # more detail, to STDERR
+When one request runs the same query 10 times or more, a warning tells you. It usually means a [query inside a loop](/guide/n-plus-one):
+
+```text
+WARN - runcobo.query: repeated_query name=ListCommentsForPost count=25 method=GET path=/posts
 ```
 
+Change the number with `Runcobo::QueryLog.repeat_threshold = 20`, or set it to `nil` for no warning.
+
+This works because `cobo init` passes `observer: Runcobo::QueryLog.observer(Blog::Store)` when it opens the store. Queries in a fiber you `spawn` are logged but not counted.
+
+## Choose what's logged
+
+Runcobo uses Crystal's [`Log`](https://crystal-lang.org/api/Log.html), and logs `info` and above to standard output. To set the level from outside, add this to `src/main.cr` before the server starts:
+
 ```crystal
-Log.setup do |config|                         # a level per source
-  config.bind "*", :warn, Log::IOBackend.new
-  config.bind "runcobo", :info, Log::IOBackend.new
+Log.setup_from_env
+```
+
+Then `LOG_LEVEL=DEBUG` shows every query and `LOG_LEVEL=WARN` hides the access log. For development, put it in [`runcobo.yml`](/cli/configuration#development-server). Without that line, `LOG_LEVEL` does nothing.
+
+For a level per source, set it up in code instead:
+
+```crystal
+Log.setup do |config|
+  config.bind "*", :info, Log::IOBackend.new
+  config.bind "runcobo.query", :debug, Log::IOBackend.new
 end
 ```
 
-`Runcobo.logger(io, level: :info)` is a shortcut for `Log.setup(level, Log::IOBackend.new(io))`.
+Only the last `Log.setup` counts.
 
-To control the level with the `LOG_LEVEL` environment variable instead (`DEBUG`, `INFO`, `WARN`, `ERROR`, `NONE`), call `Log.setup_from_env` before starting the server. Without it, `LOG_LEVEL` has no effect.
+## Turn off the access log
 
-```crystal
-Log.setup_from_env   # LOG_LEVEL=WARN hides the access log
-```
+Prefer `LOG_LEVEL=WARN`. If you remove `Runcobo::LogHandler` from the handlers in `src/main.cr`, requests also lose their IDs.
 
-## Turning access logs off
-
-Leave `Runcobo::LogHandler` out of the handler list in `src/main.cr`. `SKIP_LOG=true` does the same, but only for the default handlers — when `Runcobo.start` is called without `handlers:`, as in a project without a database. With a database, `main.cr` passes its own list and `SKIP_LOG` has no effect. Either way, exceptions are still logged by `ErrorHandler`.
-
-::: warning No LogHandler, no request IDs
-`LogHandler` is also what assigns request IDs. Without it, `request.request_id` is `nil`, no `X-Request-Id` header is sent, and exception logs can't be correlated with requests. If you build your own handler list, keep `Runcobo::LogHandler` first.
-:::
+In an app that calls `Runcobo.start` without `handlers:`, `SKIP_LOG=true` removes it for you.

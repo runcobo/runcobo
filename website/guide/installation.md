@@ -1,39 +1,26 @@
 ---
-description: Create a Runcobo project — crystal init, shards install, then cobo init.
+description: Install Crystal, add Runcobo to a project and set it up with PostgreSQL, MySQL, SQLite or no database.
 ---
 
 # Installation
 
-## Requirements
+Four commands take you from an empty folder to a running app. If you'd rather learn by building something, start with the [Quick Start](/guide/quick-start).
 
-- **Crystal** `>= 1.22.0, < 2.0.0` — see the [official install guide](https://crystal-lang.org/install/).
-- **Shards**, Crystal's dependency manager (ships with Crystal).
-- For a database: **[sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) `1.31.1`**, and a PostgreSQL or MySQL server you run. SQLite needs no server.
+## What you need
 
-Check your setup:
-
-```sh
-crystal --version
-shards --version
-```
+- [Crystal](https://crystal-lang.org/install/) 1.22.0 or newer, below 2.0. It comes with Shards, its package manager.
+- For an app with a database, [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) 1.31.1, which turns your SQL into Crystal methods, and one of:
+  - PostgreSQL or MySQL, running on your machine, with its command-line programs (`psql` and `pg_dump`, or `mysql` and `mysqldump`)
+  - SQLite, with `sqlite3`. It needs no server.
 
 ## Create a project
 
-<Flow>
-  <FlowStep title="Create" code="crystal init app blog" />
-  <FlowStep title="Add Runcobo" code="shards install" note="Also builds bin/cobo." />
-  <FlowStep title="Set up" code="bin/cobo init" note="Turns it into a Runcobo app." />
-  <FlowStep title="Run" code="bin/cobo dev" />
-</Flow>
-
-Create a Crystal project:
+Create a Crystal project, and add Runcobo to its `shard.yml`:
 
 ```sh
 crystal init app blog
 cd blog
 ```
-
-Add Runcobo to `shard.yml`:
 
 ```yaml [shard.yml]
 dependencies:
@@ -42,22 +29,35 @@ dependencies:
     version: ~> 3.7
 ```
 
-Install it. This also builds the [`cobo` CLI](#the-cobo-cli) into `bin/cobo`:
+Install it, then choose your database:
 
-```sh
+::: code-group
+
+```sh [PostgreSQL]
 shards install
+bin/cobo init
 ```
 
-Set the project up as a Runcobo application, choosing its database:
-
-```sh
-bin/cobo init                       # PostgreSQL
-bin/cobo init --database sqlite     # or mysql, or none
+```sh [MySQL]
+shards install
+bin/cobo init --database mysql
 ```
 
-`cobo init` writes the [standard layout](/guide/project-structure) and, with a database, adds the driver to `shard.yml`, installs it and generates the query code. It never overwrites your own files. See [`cobo init`](/cli/#cobo-init) for what it writes.
+```sh [SQLite]
+shards install
+bin/cobo init --database sqlite
+```
 
-Start it:
+```sh [No database]
+shards install
+bin/cobo init --database none
+```
+
+:::
+
+`shards install` also builds `bin/cobo`, the [command-line tool](/cli/) you'll use for everything else. `cobo init` writes the [standard layout](/guide/project-structure), adds the database driver and generates the first query code. It never overwrites your files.
+
+Start the app:
 
 ```sh
 bin/cobo dev
@@ -67,7 +67,7 @@ bin/cobo dev
 ... INFO - runcobo: Runcobo 3.7.0 (development) is listening on http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — most terminals make the address clickable. A new application shows a welcome page there, in development, until you add a `get "/"` action:
+Open [http://localhost:3000](http://localhost:3000). Until you write a `get "/"` endpoint, you'll see this page, in development only:
 
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
@@ -89,17 +89,27 @@ onUnmounted(() => window.removeEventListener('resize', fit))
 
 <iframe ref="frame" class="welcome-preview" :src="withBase('/welcome-page.html')" title="The Runcobo welcome page" @load="fit"></iframe>
 
-With PostgreSQL or MySQL, `cobo` connects to the server on `127.0.0.1` as `postgres` or `root`; set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if yours differs. `bin/cobo test --prepare` creates the test database and checks the connection.
+Next, write an endpoint in the [Quick Start](/guide/quick-start), or build a whole application in the [tutorial](/guide/example).
 
-Next, add an action — the [Quick Start](/guide/quick-start) shows how — or read the [blog example](/guide/example) for a complete application.
+## If something goes wrong
 
-## The `cobo` CLI
+### `cobo` can't connect to the database
 
-`cobo` is Runcobo's command-line toolchain. It runs the development server, lists routes, creates local databases, runs migrations and generates typed SQL queries. It's used during development and deployment; your compiled application doesn't load it.
+It connects to `127.0.0.1` as `postgres` (PostgreSQL) or `root` (MySQL), without a password. Set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if yours differ. For a password, put a full URL in `DEVELOPMENT_DATABASE_URL` and `TEST_DATABASE_URL`.
 
-Shards compiles it when Runcobo is installed or upgraded, which adds a few seconds to that `shards install`. Later installs with no changes reuse the existing binary. `bin/` is in the `.gitignore` that `crystal init` generates, so the binary isn't committed.
+`bin/cobo test --prepare` creates the test database and runs a spec that checks the connection.
 
-To use `cobo` from anywhere instead, install it system-wide from a checkout of the framework:
+### `cobo init` couldn't generate queries
+
+sqlc is missing or isn't on your `PATH`. Install version 1.31.1, then run `bin/cobo generate`. The rest of the project is already set up.
+
+### `bin/cobo` doesn't exist
+
+Installing Runcobo runs one script, which compiles `cobo` from the installed source. If you passed `--skip-postinstall`, run `shards install` again without it. To skip the build on purpose, for example on a server that only needs the library, pass both `--skip-postinstall` and `--skip-executables`.
+
+## Use `cobo` from anywhere
+
+To run `cobo` instead of `bin/cobo`, install it from a checkout of the framework:
 
 ```sh
 git clone https://github.com/runcobo/runcobo.git
@@ -107,8 +117,4 @@ cd runcobo
 make install INSTALL_DIR="$HOME/.local/bin"   # installs cobo and runcobo-dbmate
 ```
 
-See the [CLI overview](/cli/) for what each command does.
-
-::: tip What runs at install time
-Installing Runcobo runs one script: it compiles `cobo` from the installed source. Skip it with `shards install --skip-postinstall --skip-executables` (both flags: with only the first, Shards fails because `bin/cobo` was never built). Database tooling (dbmate) and the SQL code generator are fetched only when you first run a command that needs them.
-:::
+`cobo` is a development and deployment tool. Your compiled application doesn't load it.

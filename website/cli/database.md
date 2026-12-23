@@ -1,78 +1,14 @@
 ---
-description: Create PostgreSQL, MySQL or SQLite databases for development and test, write and verify SQL migrations, and migrate staging and production.
+description: Create databases, write and undo SQL migrations, check that rollbacks work, and migrate production.
 ---
 
 # Migrations
 
-The `cobo db` commands create your development and test databases and apply migrations everywhere. Migrations are run by [dbmate](https://github.com/amacneil/dbmate).
-
-They work with PostgreSQL, MySQL and SQLite. The engine comes from `engine` in your [`sqlc.yaml`](/cli/codegen#configure-sqlc). A project without a `sqlc.yaml` has no database: `cobo dev` and `cobo test` run without `DATABASE_URL`, and `cobo db` asks you to add one.
-
-| | PostgreSQL | MySQL | SQLite |
-| --- | --- | --- | --- |
-| Local server | One you run | One you run | None — a file |
-| Programs on `PATH` | `psql`, `pg_dump` | `mysql`, `mysqldump` | `sqlite3` |
-| `verify` replays in | A temporary schema | A temporary database | A temporary file |
-| Concurrent deploys | Serialized by a migration lock | Not locked | Not locked |
-
-## Requirements
-
-- The programs for your engine, listed above.
-- dbmate — **installed automatically**: `cobo` uses `runcobo-dbmate` next to itself, then `dbmate` on your `PATH`, and otherwise downloads a pinned, checksum-verified release into `.local/runcobo/dbmate/` on first use (needs `curl` and `sha256sum` or `shasum`).
-- A [`runcobo.yml`](/cli/configuration).
-
-## Local databases
-
-For PostgreSQL and MySQL, `cobo` uses a server you already run — installed locally, Postgres.app, Docker, whatever you like. `ensure` and `prepare` create `<prefix>_development` and `<prefix>_test` on it. For SQLite, databases are files in `.local/sqlite/`.
-
-Local database URLs default to:
-
-```text
-postgresql://postgres@127.0.0.1:5432/<prefix>_development
-mysql://root@127.0.0.1:3306/<prefix>_development
-sqlite3:./.local/sqlite/<prefix>_development.sqlite3
-```
-
-and the same with `_test`. To change them:
-
-- Set `database_user` and `database_port` in [`runcobo.yml`](/cli/configuration#local-database) if your server uses another user or port.
-- Or put a full URL — with a password, if needed — in `DEVELOPMENT_DATABASE_URL` and `TEST_DATABASE_URL`.
-
-Local URLs must name the `<prefix>_development` or `<prefix>_test` database, and PostgreSQL and MySQL URLs must point at `127.0.0.1` or `localhost`, so `cobo` never touches another database by mistake.
-
-## Everyday commands
+A migration is a SQL file with a way forward and a way back:
 
 ```sh
-bin/cobo db new create_posts   # write db/migrations/<UTC time>_create_posts.sql
-bin/cobo db prepare            # create blog_development if missing, migrate, seed it if just created
-bin/cobo db prepare test       # same for blog_test
-bin/cobo db migrate            # apply pending migrations to an existing database
-bin/cobo db status             # applied / pending / missing migrations
-bin/cobo db rollback           # undo the most recent migration
-bin/cobo db seed               # run seed_command
-bin/cobo db console            # open psql, mysql or sqlite3
+bin/cobo db new create_comments
 ```
-
-The environment argument defaults to `development`.
-
-| Command | Environments | Notes |
-| --- | --- | --- |
-| `ensure [ENV]` | development, test | Create the database if missing |
-| `prepare [ENV]` | development, test | `ensure`, then `migrate`; a development database it creates is then seeded with `seed_command` |
-| `migrate [ENV]` | development, test, staging, production | Database must already exist |
-| `status [ENV]` | development, test, staging, production | Doesn't change anything |
-| `wait [ENV]` | development, test, staging, production | Wait for the server to accept connections |
-| `rollback [ENV]` | development, test, staging, production | Roll back the most recent migration |
-| `seed [ENV]` | development, test, staging, production | Runs `seed_command` with `DATABASE_URL` set |
-| `console [ENV]` | development, test, staging, production | `psql`, `mysql` or `sqlite3` on that database |
-| `verify` | test | Check every migration's rollback and replay |
-| `snapshot` | test | Write a read-only schema reference |
-
-Run `bin/cobo db --help`, or `bin/cobo db migrate --help` for per-command options.
-
-## Writing migrations
-
-Migrations are SQL files in `db/migrations/`, named `YYYYMMDDHHMMSS_description.sql` with the UTC time they were written. `bin/cobo db new description` writes one with empty sections; the name is lowercase letters, digits and `_`, and must not repeat an existing migration's. Put the forward and backward steps in one file:
 
 ```sql [db/migrations/20261204093547_create_comments.sql]
 -- migrate:up
@@ -90,25 +26,67 @@ CREATE INDEX comments_post_id_index ON comments (post_id);
 DROP TABLE comments;
 ```
 
-Rules `cobo` enforces:
+```sh
+bin/cobo db migrate
+bin/cobo generate      # if queries use the new table
+```
 
-- Every migration marks its forward steps with `-- migrate:up`; put its rollback under `-- migrate:down`.
-- Version prefixes must be 14 digits and unique.
-- Migrations are applied in version order, and dbmate's strict mode refuses to apply a migration older than one already applied.
-- On PostgreSQL, an advisory lock stops two deploys from migrating at once.
-- Applied migrations are recorded in `schema_migrations`.
+Once a migration has run anywhere but your own machine, don't edit it. Write a new one.
 
-Treat published migration files as immutable. Fix mistakes with a new migration.
+`cobo` works with PostgreSQL, MySQL and SQLite. It reads which one from `engine` in `sqlc.yaml`, and runs migrations with [dbmate](https://github.com/amacneil/dbmate), which it downloads for you the first time.
 
-## Verifying migrations
+## Commands
+
+| Command | |
+| --- | --- |
+| `db new NAME` | Write an empty migration, named with the current UTC time |
+| `db migrate` | Apply the ones that haven't run |
+| `db rollback` | Undo the latest |
+| `db status` | List what has run and what hasn't |
+| `db prepare` | Create the database if it's missing, then migrate. A new development database is also seeded |
+| `db seed` | Run your [`seed_command`](/cli/configuration#development-server) |
+| `db console` | Open `psql`, `mysql` or `sqlite3` |
+| `db ensure` | Only create the database |
+| `db wait` | Wait until the server accepts connections |
+| `db verify` | [Check that rollbacks work](#check-that-rollbacks-work) |
+| `db snapshot` | [Write the current structure](#schema-snapshot) to a file |
+
+They work on the development database. Add `test`, `staging` or `production` for another: `bin/cobo db status production`. `prepare` and `ensure` are for development and test only, and `verify` and `snapshot` always use the test database.
+
+`bin/cobo db migrate --help` lists a command's options.
+
+## Local databases
+
+For PostgreSQL and MySQL, `cobo` uses a server you run, any way you like. SQLite databases are files in `.local/sqlite/`. The defaults are
+
+```text
+postgresql://postgres@127.0.0.1:5432/blog_development
+mysql://root@127.0.0.1:3306/blog_development
+sqlite3:./.local/sqlite/blog_development.sqlite3
+```
+
+and the same with `_test`. Another user or port goes in [`runcobo.yml`](/cli/configuration#local-database), and a full URL in `DEVELOPMENT_DATABASE_URL` and `TEST_DATABASE_URL`. These must name `blog_development` or `blog_test` on your own machine, so a local command never reaches another database.
+
+You need the database's own programs: `psql` and `pg_dump`, `mysql` and `mysqldump`, or `sqlite3`.
+
+## The rules
+
+- File names start with 14 digits, all different, and run in that order.
+- A migration older than one that has already run is refused.
+- Every file has a `-- migrate:up` line. Put the way back under `-- migrate:down`.
+- What has run is recorded in a table, `schema_migrations`.
+
+## Check that rollbacks work
+
+A rollback is code nobody runs until they need it badly. This runs all of them:
 
 ```sh
 bin/cobo db verify
 ```
 
-In a throwaway place — a schema in the PostgreSQL test database, a database on the MySQL server, or a SQLite file — `verify` applies each migration, rolls it back, and applies it again, comparing a dump of the structure after every step (`pg_dump`, `mysqldump` or `sqlite3`). It fails if a rollback doesn't restore the previous structure exactly, or if replaying doesn't reproduce it. Run it in CI.
+In a temporary place, it applies each migration, undoes it and applies it again, and compares the structure each time. It fails if undoing doesn't bring back exactly what was there. Run it in CI.
 
-On PostgreSQL, replay runs in an isolated schema, so migrations must use unqualified, schema-local statements — no `public.` prefixes, `CREATE SCHEMA` or `SET search_path`. On MySQL, the database user needs permission to create and drop databases. Verification checks structure, not data.
+It checks structure, not data. On PostgreSQL it uses a temporary schema, so don't write `public.` in front of names, and don't use `CREATE SCHEMA` or `SET search_path`. On MySQL, your user must be allowed to create and drop databases.
 
 ## Schema snapshot
 
@@ -116,31 +94,30 @@ On PostgreSQL, replay runs in an isolated schema, so migrations must use unquali
 bin/cobo db snapshot
 ```
 
-Writes `db/schema.snapshot.sql`: the structure produced by replaying all migrations, as a **read-only reference** for humans and code review. Nothing reads it back; migrations remain the only source of truth. Add it to `.gitignore` or commit it — your choice.
+Writes `db/schema.snapshot.sql`, the structure all your migrations add up to. It's for people to read. Nothing uses it, so commit it or ignore it as you like.
 
 ## Staging and production
 
-In deploy jobs, `cobo` connects only through `STAGING_DATABASE_URL` or `PRODUCTION_DATABASE_URL`:
-
 ```sh
-bin/cobo db status production --exit-code      # exit 1 if migrations are pending
+export PRODUCTION_DATABASE_URL="postgresql://app@db.internal:5432/blog"
+bin/cobo db status production --exit-code      # 1 if something is pending
 bin/cobo db migrate production --wait --migration-lock-timeout 2m
 ```
 
-- The URL must name a host and database explicitly (for SQLite, a file: `sqlite3:/var/lib/blog/production.sqlite3`).
-- PostgreSQL: if you don't set `sslmode`, `cobo` uses **`sslmode=verify-full`** — the server certificate and host name are verified. Use a direct or session-pooling connection; the migration lock doesn't work through transaction-pooling proxies.
-- MySQL: if you don't set `tls`, `cobo` adds **`tls=true`**, which verifies the server certificate. Other values: `skip-verify`, `preferred`, `false`.
-- Run the migration files from the release you're deploying.
+Only `STAGING_DATABASE_URL` and `PRODUCTION_DATABASE_URL` count here. Use the migration files of the release you're deploying.
 
-Useful options:
+| | PostgreSQL | MySQL | SQLite |
+| --- | --- | --- | --- |
+| Encryption, unless your URL says otherwise | `sslmode=verify-full` | `tls=true` | |
+| Two deploys at once | The second waits for the first | Not protected, so run one at a time | Not protected |
 
-| Option | Commands | Description |
+`verify-full` and `tls=true` check the server's certificate. The lock on PostgreSQL needs a direct connection, not one through a pooler in transaction mode.
+
+| Option | For | |
 | --- | --- | --- |
-| `--wait` | migrate, rollback, status | Wait for the server first |
-| `--wait-timeout TIME` | all | Max wait (default `60s`) |
-| `--wait-interval TIME` | all | Time between attempts (default `1s`) |
-| `--migration-lock-timeout TIME` | migrate, rollback | Max wait for the lock (default `5m`). PostgreSQL only. |
-| `--migration-application-name` | migrate, rollback | Include the migration version in the connection's application name. PostgreSQL only. |
-| `-v`, `--verbose` | migrate, rollback | Print each statement's result |
-| `--exit-code` | status | Exit `1` when migrations are pending |
-| `--quiet` | status | No output; implies `--exit-code` |
+| `--wait` | `migrate`, `rollback`, `status` | Wait for the server first |
+| `--wait-timeout TIME`, `--wait-interval TIME` | the same and `wait` | How long, and how often to try. `60s` and `1s` |
+| `--migration-lock-timeout TIME` | `migrate`, `rollback` | How long to wait for another deploy. `5m`, PostgreSQL only |
+| `--migration-application-name` | `migrate`, `rollback` | Show the migration's version in PostgreSQL's list of connections |
+| `--verbose` | `migrate`, `rollback` | Print the result of each statement |
+| `--exit-code`, `--quiet` | `status` | Exit with `1` if something is pending, and print nothing |

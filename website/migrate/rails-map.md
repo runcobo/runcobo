@@ -1,10 +1,12 @@
 ---
-description: Every part of Rails — Railties, Action Pack, Active Record, Active Job, Action Mailer, Action Cable and common gems — and what replaces it in Runcobo, for migrating an application by hand or with an AI assistant.
+description: Every part of Rails and its common gems, with what replaces it in Runcobo. A lookup table and an order of work for migrating an app by hand or with an AI assistant.
 ---
 
 # Rails → Runcobo Map
 
-This page lines up Rails, component by component, with what replaces it in Runcobo. Use it as a checklist when migrating an application, or give it to an AI assistant with your Rails code: each row is a rule for one kind of code. For a walkthrough of the same ideas with examples, see [Coming from Rails](/migrate/rails).
+Look up a part of Rails and see what replaces it. The tables follow Rails' own components, then common gems. Compared: Rails 8.1, Runcobo 3.7.
+
+New to Runcobo? Read [Coming from Rails](/migrate/rails) first: it explains the same ideas with code. Moving a whole app? There's an [order of work](#migrating-with-an-ai-assistant) at the end, which also suits an AI assistant.
 
 The **Kind** column says where the replacement comes from:
 
@@ -16,13 +18,14 @@ The **Kind** column says where the replacement comes from:
 | **Yours** | Not provided: a few lines in your app, or your infrastructure |
 | **—** | Nothing to add: not needed in Runcobo, or no replacement |
 
-Each row's Kind is where its main replacement — the first one named — comes from.
+When a row names several replacements, Kind is about the first.
 
 ## Project and tooling (Railties)
 
 | Rails | Runcobo | Kind |
 | --- | --- | --- |
 | `rails new` | `crystal init app NAME` + `bin/cobo init` | Built in |
+| `rails new --database=postgresql` | `bin/cobo init`, for PostgreSQL; or `--database mysql`, `sqlite`, `none` | Built in |
 | `app/` + Zeitwerk autoloading | `src/`; `src/app.cr` requires everything with `require "./actions/**"` and `require "./contracts/**"` | Built in |
 | `config/application.rb`, initializers | `src/app.cr` (load) and `src/main.cr` (start), plain Crystal | Built in |
 | `config/environments/*.rb` | Environment variables; `cobo dev`/`cobo test` set them from [`runcobo.yml`](/cli/configuration) | Built in |
@@ -32,6 +35,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `rails dbconsole` | `bin/cobo db console`, or `bin/cobo db console production` | Built in |
 | Rake tasks | Project tasks in `runcobo.yml`, run with `bin/cobo task run NAME [production]` | Built in |
 | `rails routes` | `bin/cobo routes` | Built in |
+| `config.log_level` | `LOG_LEVEL`, read by `Log.setup_from_env` | Stdlib |
 | `rails generate` | No code generators; `cobo init`, `cobo add deploy`, `cobo add openapi` and `cobo add queue` set up a project, and `cobo db new NAME` writes a migration | — |
 | Bootsnap | Not needed: the app is compiled | — |
 | `GET /up` health check | `GET /healthcheck` | Built in |
@@ -48,8 +52,9 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `posts_path`, `url_for` | None; write paths as strings | Yours |
 | Rack middleware | [Handlers](/guide/server#handlers) (`HTTP::Handler`) | Built in |
 | `request.request_id`, `request.remote_ip`, `request.url` | Request IDs in logs; `request.remote_ip`, `request.url` with [trusted proxies](/guide/proxies) | Built in |
-| `force_ssl` | TLS at the proxy, or the server's [TLS options](/guide/server#tls) | Built in |
+| `force_ssl` | TLS at the proxy, or the server's [TLS options](/guide/server#options) | Built in |
 | `rack-cors` | [`Runcobo::CORSHandler`](/guide/security#cors) | Built in |
+| `config.action_dispatch.trusted_proxies` | [`Runcobo::ProxyConfig`](/guide/proxies) | Built in |
 | `rack-attack`, `rate_limit` | `rate_limit: {to:, within:, by:}` on an action ([rate limiting](/guide/security#rate-limiting)), or limits at the proxy | Built in |
 | `public/` files | [`Runcobo::StaticFiles`](/guide/static-files) | Built in |
 
@@ -63,21 +68,24 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `before_action` / `after_action` / `skip_before_action` | [`before` / `after` / `skip`](/guide/filters) | Built in |
 | `only:` / `except:` on filters | `before: authenticate` on the actions that need it, or `skip: authenticate` on those that don't | Built in |
 | `around_action` | A `before` and an `after` filter, or a handler | Built in |
-| `rescue_from` | [`rescue_from Error, with: handler`](/guide/errors#known-exceptions-rescue-from) in a base action, inherited by subclasses; errors without a handler go to the error handler | Built in |
+| `rescue_from` | [`rescue_from Error, with: handler`](/guide/errors#map-an-exception-to-a-response) in a base action, inherited by subclasses; errors without a handler go to the error handler | Built in |
+| `public/500.html` | [`Runcobo::ErrorHandler`](/guide/errors), optionally with a block that writes the response | Built in |
 | `render json:` | `render_json(...)`, or a Jbuilder template with `render` | Built in |
 | `head :no_content` | `render_empty status_code: 204` | Built in |
 | `redirect_to` | `redirect(url)` | Built in |
 | `send_file` / `send_data` | `render_file(path, content_type:)` / `render_body(body, content_type:)` | Built in |
 | `ActionController::Live`, SSE | `stream do \|events\| … end` ([Real-time](/guide/realtime)) | Built in |
 | `request`, `response`, `response.headers[...]` | `request`, `response`, `response.headers[...]` | Built in |
+| `request.raw_post` | [`raw_body`](/guide/uploads) | Built in |
+| Default security headers | Set them in a `before` filter ([Security](/guide/security)) | Yours |
 | `cookies[:theme] = "dark"`, `cookies[:theme]` | `cookies.set :theme, "dark"`, `cookies.get?(:theme)` ([Cookies](/guide/cookies#cookies)) | Built in |
 | `cookies.encrypted`, `cookies.signed` | `cookies.encrypted.set` / `get?`; no signed cookies | Built in |
 | `session[:user_id] = id`, `reset_session` | `session.set :user_id, id`, `session.get?(:user_id, Int64)`, `session.clear` ([Session](/guide/cookies#session)); no `flash` | Built in |
-| `protect_from_forgery` | Automatic when an action uses `session` on a non-GET request; not needed for header auth; with a cookie of your own, [check `Origin`](/guide/security#csrf-and-cookies) in a `before` filter | Built in |
-| `authenticate_with_http_token` | Read `Authorization` in a `before` filter in the base action, like the blog's `authenticate` ([Security](/guide/security#authenticate-before-reading-the-body)) | Yours |
+| `protect_from_forgery` | Automatic when an action uses `session` on a non-GET request; not needed for header auth; with a cookie of your own, [check `Origin`](/guide/security#cookies-and-forms) in a `before` filter | Built in |
+| `authenticate_with_http_token` | Read `Authorization` in a `before` filter in the base action, like the blog's `authenticate` ([Security](/guide/security#check-who-is-asking)) | Yours |
 | `respond_to` formats | One response per action; a separate action per format | Built in |
 | `kaminari`, `pagy` | [`Runcobo::Pagination`](/guide/pagination); `Runcobo::CursorPagination` for pagy `:keyset` | Built in |
-| Body size limits (Rack) | [Body size limit](/guide/uploads#body-size-limit) and upload limits | Built in |
+| Body size limits (Rack) | [Body size limit](/guide/uploads#change-the-size-limit) and upload limits | Built in |
 
 ## Views (Action View)
 
@@ -99,7 +107,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | Rails | Runcobo | Kind |
 | --- | --- | --- |
 | Models | Named SQL queries turned into typed methods on `store` by [crsql](/guide/database) | Built in |
-| `Post.find(id)` | `store.get_post?(id:)` — `nil` instead of an exception | Built in |
+| `Post.find(id)` | `store.get_post?(id:)` gives `nil` for a missing row; `store.get_post(id:)` raises | Built in |
 | `where`, `order`, scopes | A named query per use; [optional filters](/guide/query-recipes#optional-filters) in SQL | Built in |
 | Associations (`post.comments`) | A `JOIN`, or a second query (`store.list_comments_for_post(post_id:)`) | Built in |
 | `includes` / `preload` | A batch query with `ANY(...)` and `group_by` ([N+1](/guide/n-plus-one)) | Built in |
@@ -111,12 +119,13 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `enum` | A string or integer column, `allowed_values:` in the contract | Built in |
 | STI, polymorphic associations | A type column and queries per type | Yours |
 | `has_secure_password`, `bcrypt` | `Crypto::Bcrypt::Password` | Stdlib |
-| Encrypted attributes | Encrypt with [`MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages) in the action before saving | Built in |
+| Encrypted attributes | Encrypt with [`MessageEncryptor`](/guide/cookies#links-that-can-t-be-forged) in the action before saving | Built in |
 | `db/migrate/*.rb` | SQL files in `db/migrations/` with `-- migrate:up` / `-- migrate:down` | Built in |
 | `rails generate migration` | `bin/cobo db new create_comments`: an empty migration named with the UTC time | Built in |
 | `rails db:create db:migrate` | `bin/cobo db prepare` | Built in |
 | `rails db:migrate` | `bin/cobo db migrate` | Built in |
 | `db:rollback` | `bin/cobo db rollback`, or `bin/cobo db rollback production`; `bin/cobo db verify` replays every rollback | Built in |
+| `db:migrate:status` | `bin/cobo db status` | Built in |
 | `schema.rb` | The migrations; `bin/cobo db snapshot` writes a read-only reference | Built in |
 | `db/seeds.rb` | `seed_command` in `runcobo.yml`, run by `bin/cobo db seed` | Built in |
 
@@ -139,7 +148,7 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | `Rails.logger` | Crystal's `Log`; [access logs](/guide/logging) with request IDs | Stdlib |
 | SQL in the log, `ActiveRecord: 3.2ms` | [`Runcobo::QueryLog`](/guide/logging#database-queries): query names at `debug`, `queries=N db_ms=X` on each request, repeated-query warnings | Built in |
 | Active Support time helpers (`1.day.ago`) | `1.day.ago`, `Time.utc` | Stdlib |
-| `MessageVerifier`, `MessageEncryptor`, `generates_token_for` | [`Runcobo::MessageVerifier`, `Runcobo::MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages); `purpose:` is required | Built in |
+| `MessageVerifier`, `MessageEncryptor`, `generates_token_for` | [`Runcobo::MessageVerifier`, `Runcobo::MessageEncryptor`](/guide/cookies#links-that-can-t-be-forged); `purpose:` is required | Built in |
 | `ActiveSupport::Notifications` | Not provided | — |
 | `rswag`, API docs | [`cobo openapi`](/guide/openapi), checked against the code and the tests | Built in |
 
@@ -149,9 +158,10 @@ Each row's Kind is where its main replacement — the first one named — comes 
 | --- | --- | --- |
 | Minitest, RSpec, `rspec-rails`, `rails test` | Crystal's `spec`, run with `bin/cobo test` | Stdlib |
 | Request specs | `dispatch` through the app's handlers ([Testing](/guide/testing)) | Built in |
+| `rails db:test:prepare` | `bin/cobo test --prepare` | Built in |
 | Fixtures, `factory_bot`, `faker` | No maintained shard; insert rows through your store in `before_each`, and truncate between examples | Yours |
 | System tests (Capybara) | Not provided | — |
-| Testing streams and WebSockets | [`runcobo/testing`](/guide/realtime#testing) against a real server | Built in |
+| Testing streams and WebSockets | [`runcobo/testing`](/guide/realtime#test-it) against a real server | Built in |
 | `assert_enqueued_with`, `perform_enqueued_jobs` | `Slate::Testing.capture` and `Slate::Testing.perform_enqueued` ([Background Jobs](/guide/jobs)) | Shard |
 | RuboCop, Standard | `crystal tool format`, and the [`crystal-ameba/ameba`](https://github.com/crystal-ameba/ameba) linter | Stdlib |
 | Kamal, Capistrano | [`cobo add deploy`](/guide/deployment): releases, restarts without downtime, rollback | Built in |
@@ -169,7 +179,7 @@ Gems that aren't covered in the sections above:
 | `faraday`, `httparty` | `HTTP::Client` | Stdlib |
 | `oj`, `json` | `JSON` | Stdlib |
 | `jwt` | [`crystal-community/jwt`](https://github.com/crystal-community/jwt) | Shard |
-| `circuitbox`, `stoplight` | [`Runcobo::CircuitBreaker`](/guide/errors#a-failing-service-circuit-breaker) | Built in |
+| `circuitbox`, `stoplight` | [`Runcobo::CircuitBreaker`](/guide/errors#when-another-service-fails) | Built in |
 | `devise` | Your own sign-in action, and a `before` filter that checks a token or the [session](/guide/cookies#session) | Yours |
 | `pundit`, `cancancan` | `before` filters, or checks in the action | Yours |
 | `sidekiq`, `good_job` | [Slate](/guide/jobs), with no Redis; [`hugopl/sidekiq.cr`](https://github.com/hugopl/sidekiq.cr) or [`mosquito-cr/mosquito`](https://github.com/mosquito-cr/mosquito) if you already run Redis | Shard |
@@ -190,7 +200,7 @@ Notes such as "not updated since 2024" describe each shard's repository as check
 
 ## Migrating with an AI assistant
 
-Give the assistant this page, [Coming from Rails](/migrate/rails), the project's `AGENTS.md` (written by `cobo init`) and the Rails code, then migrate one area at a time:
+Give the assistant four things: this page, [Coming from Rails](/migrate/rails), the project's `AGENTS.md` (written by `cobo init`) and the Rails code. Then move one area at a time:
 
 1. **Inventory.** List every route from `rails routes`, and every gem from the `Gemfile` with its row in the tables above.
 2. **Schema.** Turn `schema.rb` or the migrations into SQL migrations; check them with `bin/cobo db verify`.
@@ -199,4 +209,4 @@ Give the assistant this page, [Coming from Rails](/migrate/rails), the project's
 5. **Cross-cutting code.** Filters for authentication and authorization, `CORSHandler` for CORS, workers for jobs and mail.
 6. **Tests.** Port request specs to `dispatch`; with [OpenAPI](/guide/openapi) on, `bin/cobo test` also checks every response against its declaration.
 
-Rows marked **Yours** or **Shard** are where the assistant should stop and ask you: they're decisions about your infrastructure, not translations.
+Tell the assistant to stop and ask at rows marked **Yours** or **Shard**. Those are your decisions, not translations.

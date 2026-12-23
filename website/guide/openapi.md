@@ -1,35 +1,23 @@
 ---
-description: Generate OpenAPI documents from actions, contracts and Jbuilder templates, checked against the code and the tests.
+description: Get Swagger UI and OpenAPI documents from your actions, contracts and templates, checked against the code and your specs.
 ---
 
 # OpenAPI Documents
 
-`cobo openapi` writes OpenAPI documents from your code, without running tests or a database. Each thing is written once: routes come from actions, parameter types from contracts, response structures from templates, and an `openapi do ... end` block after each one adds what code can't say, such as descriptions and examples.
+Runcobo can write your API's documentation from the code you already have. Routes come from actions, input types and limits from contracts. You add what code can't say, such as descriptions and examples.
 
 ```sh
-bin/cobo add openapi   # writes config/openapi/openapi.yml; OpenAPI is on while it exists
-bin/cobo openapi       # checks the declarations and writes swagger/openapi.json
+bin/cobo add openapi   # turn it on
+bin/cobo openapi       # write swagger/openapi.json
 ```
 
-The `openapi` blocks never run while serving requests, and templates render exactly as before.
+Open [http://localhost:3000/docs](http://localhost:3000/docs) for Swagger UI. Run `bin/cobo openapi` again when the API changes. It needs no database and runs no tests.
 
-## Example
+## Describe an endpoint
 
-The blog's `POST /posts`, with an `openapi` block added to each of its files:
+Add an `openapi` block to each file of the endpoint. None of them runs while the app serves requests.
 
-```crystal [src/contracts/posts/create_post_contract.cr]
-class Posts::CreatePostContract < RequestValidation::Contract
-  schema do
-    required :title, String, filled: true, strip: true, max_size: 200
-    required :body, String, filled: true, max_size: 20_000
-  end
-
-  openapi do # no types: they come from schema
-    field :title, desc: "Title", eg: "First post"
-    field :body, desc: "Text of the post", eg: "Hello, Crystal."
-  end
-end
-```
+**The action** says what the endpoint is for and how it can answer:
 
 ```crystal [src/actions/posts.cr]
 abstract class Posts < Blog::BaseAction
@@ -47,15 +35,23 @@ abstract class Posts < Blog::BaseAction
 end
 ```
 
-```crystal [src/views/posts/create_post.jbuilder]
-json.partial! "posts/partials/post", post: post
-json.updated_at post.updated_at.to_rfc3339
+**The contract** already has types and limits, so it only describes the fields:
 
-openapi do # templates declare types
-  partial "posts/partials/post" # described by the partial's own openapi block
-  field :updated_at, Time
+```crystal [src/contracts/posts/create_post_contract.cr]
+class Posts::CreatePostContract < RequestValidation::Contract
+  schema do
+    required :title, String, filled: true, strip: true, max_size: 200
+    required :body, String, filled: true, max_size: 20_000
+  end
+
+  openapi do
+    field :title, desc: "Title", eg: "First post"
+    field :body, desc: "Text of the post", eg: "Hello, Crystal."
+  end
 end
 ```
+
+**The template** lists the type of each field it writes:
 
 ```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
@@ -72,143 +68,138 @@ openapi do
 end
 ```
 
-The route, the request body's types and constraints, the `422` for invalid input, the tag `Posts` and the operation ID `posts.createPost` all come from the code. A field a template writes but its block doesn't declare is left out of the document; `cobo openapi` counts such templates, and `--explain` names the fields.
+```crystal [src/views/posts/create_post.jbuilder]
+json.partial! "posts/partials/post", post: post
 
-## Conventions
-
-What a convention gives is never written; writing it anyway is an error.
-
-| Part | Convention |
-| --- | --- |
-| Contract | `Posts::CreatePost` uses `Posts::CreatePostContract` if it exists |
-| Parameter location | Route parameter → path; GET, HEAD, DELETE → query; POST, PUT, PATCH → body |
-| Success response | A template named after the action → `response 200, :template` |
-| Validation errors | Actions with a contract → 422 |
-| Tags | Parent modules: `Posts::CreatePost` → `Posts`, `V1::Posts::CreatePost` → `V1/Posts` |
-| operationId | `Posts::CreatePost` → `posts.createPost` |
-| Common fields | `id`, `created_at`, `updated_at` have built-in descriptions |
-
-`in:` only changes the document; `validate` still reads path, query and body together.
-
-## Declarations
-
-Each `openapi` block goes after the code it describes: after `schema` in a contract, below its action as `openapi :create_post do`, and at the end of a template, at the top level. A name that no action above it has is a compile error. In an [action written as a class](/guide/actions#an-action-as-a-class), write `openapi do` after `call`. The options `desc:` (a description), `eg:` (an example) and `ext:` (extensions, a hash whose keys start with `x-`) mean the same in all three.
-
-### Contract
-
-Types and constraints come from `schema`, so a contract's block only documents its fields:
-
-```crystal
-# for a schema with optional :status, String, allowed_values: ["draft", "published"]
-#              and optional :dry_run, Bool
 openapi do
-  field :status, desc: "Post status", eg: "published", enum: {draft: "Draft", published: "Published"}
-  field :dry_run, in: :query, desc: "Validate without saving", eg: false
+  partial "posts/partials/post"
 end
 ```
 
-| Option | Meaning |
+::: warning Undeclared response fields are left out
+A template without an `openapi` block gives a response with no body in the document, and a field you forget to list is missing from it. `cobo openapi` tells you when that happens, and `--explain` names the fields.
+:::
+
+## What you don't have to write
+
+These come from the code. Writing one anyway is an error, so nothing is said twice.
+
+| Part | Comes from |
 | --- | --- |
-| `desc:`, `eg:` | Description and example |
-| `enum:` | A literal hash of the `allowed_values` and what each means; its keys must match `allowed_values` |
-| `in: :query`, `:body`, `:path` | Where the document places the field, instead of the conventional location |
-| `ext:` | Extensions |
+| Input | The contract with the action's name |
+| Where a field goes | The path if it's in the route. Otherwise the query for `GET`, `HEAD` and `DELETE`, and the body for `POST`, `PUT` and `PATCH` |
+| Success | `200` with the template of the action's name. Declare another status, as with `201` above |
+| `422` | Any action with a contract |
+| Tag | The area: `Posts` |
+| Operation ID | The action: `posts.createPost` |
+| `id`, `created_at`, `updated_at` | Have a description built in |
 
-Request headers aren't contract fields; declare them in the action with `header`.
+## Keep it true
 
-### Template
+`cobo openapi` compares what you declared with the code. It stops, with the file and line, when a template never writes a field you listed, a contract has no such field, or an example doesn't fit its type.
 
-A template's block declares the type of each field it writes:
+Your specs check the rest. With OpenAPI on, `bin/cobo test` compares every request the specs make with the document. A status you didn't declare, a value of another type or a field in the wrong place fails the run.
 
-| Declaration | Meaning |
-| --- | --- |
-| `field :name, Type` | `String`, `Bool`, `Int32`, `Int64`, `Float64`, `Time`, `JSON::Any`, or an array of one, such as `Array(String)` |
-| `field :name, Object do ... end` | A nested object, declared inside the block |
-| `field :name, Array do ... end` | An array of objects, each declared inside the block |
-| `partial "path"` | Inserts a partial's declared fields, at the top level or inside `Object` and `Array` |
-| `optional: true` | The field may be missing |
-| `nullable: true` | The field may be `null` |
-| `desc:`, `eg:`, `ext:` | Description, example, extensions |
-| `enum:` | A literal hash of the field's values and what each means |
-
-One block per template.
-
-### Action
-
-| Declaration | Meaning |
-| --- | --- |
-| `summary "..."`, `desc "..."` | Summary and description |
-| `request OtherContract` / `request nil` | A contract other than the conventional one, or none |
-| `response 201, :template` | A success body from a template; a list means one of several |
-| `response 404, desc: "..."` | An error; the body is the `error_response` template |
-| `response 204` · `response 302, redirect: true` · `response 200, file: "application/pdf"` · `response 200, stream: "text/event-stream"` | No body, redirect, download, event stream |
-| `file :cover` / `file :photos, Array` | Uploads, with `optional:`, `content_types:`; the body becomes `multipart/form-data` |
-| `header "X-Device-Id", required: true` | A request header |
-| `security :bearer` / `security nil` | Override the default security, or make the action public |
-| `consumes "application/x-www-form-urlencoded"` | Request content types (default JSON) |
-| `operation_id "..."`, `deprecated`, `hidden`, `document :admin` | Rename, deprecate, leave out, or place in another document |
-| `ext({"x-apifox-status" => "integrating"})` | Extensions |
-
-Examples in the document are built from `eg:`, with placeholders such as `"string"` for the rest.
-
-The document also carries extensions for [Apifox](https://apifox.com), an API design and testing tool, so it keeps field order, enum meanings and folders on import: `x-apifox-orders`, `x-apifox-enum` and `x-apifox-folder`. Set `apifox: false` in the configuration to leave them out.
-
-## Checks
-
-`cobo openapi` writes nothing when a check fails; each error names the file and line and how to fix it.
-
-- **Always fail:** a declared template field the template never writes; a contract doc for a field missing from `schema`; `enum:` keys that differ from `allowed_values`; an `eg:` that doesn't fit its field; `in: :path` without that route parameter; `upload`/`uploads` names that differ from `file` ([see below](#uploads-in-helpers)); repeating a convention.
-- **Listed, fail with `strict: true`:** fields without `desc:` or `eg:`, templates without an `openapi` block, a field name with several descriptions (unless in `allow_variants`), missing or outdated translations.
+In CI, make sure the committed document is current:
 
 ```sh
-bin/cobo openapi --check                     # CI: fails on a failed check or an outdated committed document
-bin/cobo openapi --explain posts.createPost  # where each part of an operation comes from
+bin/cobo openapi --check
 ```
 
-With OpenAPI on, `bin/cobo test` also checks every request the specs make: rendered templates must match their declarations, statuses must be declared (except the framework's own answers to a request it can't read, a bad pagination cursor, a cross-site session request or a rate limit), the validated contract must be the documented one, fields must be where the document puts them, and uploads must be declared. Mismatches are listed after the summary and fail the run.
+To see where each part of an operation comes from:
 
-### Uploads in helpers
-
-`file` is checked against the `upload` and `uploads` calls inside the action's own block. A call moved into a private method isn't seen, and the check reports the file as never uploaded. Call `upload` in the block and pass the file on:
-
-```crystal
-put "/avatar", :update_avatar, before: authenticate do
-  store_avatar(upload("avatar"))
-  render_empty status_code: 204
-end
+```sh
+bin/cobo openapi --explain posts.createPost
 ```
 
-## Configuration
+## Reference: the action
 
-```yaml
-# config/openapi/openapi.yml
+The block goes below its action, as `openapi :create_post do`. In an action [written as a class](/guide/actions#an-action-as-a-class), it's `openapi do` after `call`.
+
+| Write | For |
+| --- | --- |
+| `summary "..."`, `desc "..."` | What it does, short and long |
+| `response 201, :template` | A success body from a template. A list means one of several |
+| `response 404, desc: "..."` | An error |
+| `response 204` | No body |
+| `response 302, redirect: true` | A redirect |
+| `response 200, file: "application/pdf"` | A download |
+| `response 200, stream: "text/event-stream"` | An event stream |
+| `request OtherContract`, `request nil` | Another contract, or none |
+| `file :cover`, `file :photos, Array` | Uploads, with `optional:` and `content_types:` |
+| `header "X-Device-Id", required: true` | A request header |
+| `security :bearer`, `security nil` | How to sign in, or that it's public |
+| `consumes "application/x-www-form-urlencoded"` | A body that isn't JSON |
+| `operation_id "..."`, `deprecated`, `hidden` | Rename, deprecate or leave out |
+| `document :admin` | Put it in [another document](#several-documents) |
+| `ext({"x-apifox-status" => "integrating"})` | Extensions |
+
+::: warning Call `upload` in the action's own block
+`file` is compared with the `upload` calls inside the action. One moved to a private method isn't seen, and the check says the file is never uploaded. Fetch it in the block and pass it on: `store_avatar(upload("avatar"))`.
+:::
+
+## Reference: fields
+
+In all three blocks, `desc:` describes, `eg:` gives an example and `ext:` adds extensions.
+
+**In a contract,** after `schema`:
+
+| Option | For |
+| --- | --- |
+| `enum: {draft: "Draft", published: "Published"}` | What each of the `allowed_values` means. The names must match |
+| `in: :query`, `:body`, `:path` | Show the field somewhere else in the document. `validate` still reads it from anywhere |
+
+**In a template,** at the end of the file:
+
+| Write | For |
+| --- | --- |
+| `field :name, Type` | `String`, `Bool`, `Int32`, `Int64`, `Float64`, `Time`, `JSON::Any`, or an array such as `Array(String)` |
+| `field :name, Object do ... end` | An object, with its fields inside |
+| `field :name, Array do ... end` | An array of objects |
+| `partial "path"` | The fields of a partial |
+| `optional: true`, `nullable: true` | It may be missing, or `null` |
+| `enum:` | The values and what each means |
+
+## Settings
+
+`cobo add openapi` writes `config/openapi/openapi.yml`. OpenAPI is on while that file exists.
+
+```yaml [config/openapi/openapi.yml]
 version: 3.1.0                    # or 3.0.3
 format: json                      # or yaml
-output: swagger/openapi.json      # the default; .yaml with format: yaml
-locales: [en]                     # the language in code, then translations
+output: swagger/openapi.json
 info: {title: Blog API, version: 1.0.0}
 servers: [{url: https://api.example.com}]
 security_schemes:
   bearer: {type: http, scheme: bearer, bearerFormat: JWT}
-security: [bearer]                # default for every action
-error_response: errors/show       # the template describing every error body
+security: [bearer]                # for every action
+error_response: errors/show       # the template that describes every error body
 default_responses:                # statuses every action may return
   401: {desc: Not signed in, when: authenticated}
 headers: [{name: X-Client-Version, desc: Client version, eg: "1.2.0"}]
-tags:                             # descriptions for the tags
+tags:
   - {name: Posts, description: Writing and reading posts}
+locales: [en]                     # the language in the code, then translations
 strict: false
 ```
 
-- **`default_responses`** adds each status to every operation that doesn't declare it. `when: authenticated` — the only value `when:` accepts — limits it to operations that require security: through `security` here, or `security :scheme` in the action. An action with `security nil`, or every action when `security` isn't set, doesn't get it.
-- **`tags`** only describes tags; it doesn't assign them. Each operation's tag always comes from its parent modules (see [Conventions](#conventions)), so use the same names, such as `Posts`. The list is written as the document's `tags`, in this order, and each `description` can be [translated](#translations) under `tags.<name>`.
-- **`apifox: false`** leaves out the Apifox extensions.
+- **`error_response`**: without it, a `422` is described by Runcobo's own error format, and other errors have no body.
+- **`default_responses`**: `when: authenticated` limits a status to actions with `security`.
+- **`tags`** describes the tags. It doesn't assign them.
+- **`strict: true`** also fails on missing descriptions, examples, `openapi` blocks and translations, which are only listed otherwise.
+- **`apifox: false`** leaves out extensions for [Apifox](https://apifox.com), which keep the order of fields, the meaning of enums and folders.
 
-Without `error_response`, 422 uses the built-in `ValidationErrors` structure and other errors have no body. Components are named after their source: `posts/partials/post` → `Post`, `posts/create_post.jbuilder` → `CreatePostResponse`, `Posts::CreatePostContract` → `CreatePost`, the error template → `Error`; colliding names get their area, such as `Admin.Post`.
+## Swagger UI
 
-## Several documents and versions
+`/docs` shows every document, in development and in production, while OpenAPI is on. An action of your own at `/docs` replaces it. The [deploy scripts](/guide/deployment) ship the files it needs.
 
-```yaml
+It loads Swagger UI from the jsDelivr CDN. To serve it yourself, run `bin/cobo openapi --vendor-ui`.
+
+## Several documents
+
+Split an API by version or audience:
+
+```yaml [config/openapi/openapi.yml]
 documents:
   v1: {prefix: /api/v1, info: {version: 1.9.0}}             # swagger/openapi.v1.json
   v2:
@@ -216,28 +207,20 @@ documents:
     info: {title: Blog API V2, version: 2.0.0}
     servers: [{url: https://v2.example.com}]
     error_response: v2/errors/show
-    default_responses: {}
-    headers: [{name: X-Signature, required: true}]
 ```
 
-An operation goes to the document with the longest matching `prefix`, or the one its action names with `document :v2`; the rest stay in the main document, which isn't written when it's empty. A document inherits the global settings: its `info` fields override one by one, and `servers`, `error_response`, `default_responses` and `headers` replace them whole. Component names are decided per document, so a new version never renames an older one's.
+An action goes to the document with the longest matching `prefix`, or the one it names with `document :v2`. The rest stay in the main one. Each document starts from the global settings. `info` is changed field by field; `servers`, `error_response`, `default_responses` and `headers` are replaced whole.
 
 ## Translations
 
-Each locale after the first gets its own document, such as `swagger/openapi.ja.json`, from `config/openapi/locales/ja.yml`:
+List a second language in `locales`, and it gets its own file, such as `swagger/openapi.ja.json`:
 
-```yaml
+```yaml [config/openapi/locales/ja.yml]
 CreatePost.title: {source: Title, text: タイトル}
 CreatePost.body: {source: Text of the post, text: 本文}
 operations.posts.createPost: {source: Create a post, text: 記事作成}
 ```
 
-A field with `enum:` takes an `enum:` hash too, translating each value's meaning.
+`bin/cobo openapi --extract ja` adds the entries you're missing. When the text in the code changes, the entry no longer matches its `source`: it's listed, and the original text is used until you update it.
 
-Keys are `<Component>.<field path>`, `operations.<operationId>` (with `.desc`, `.responses.<status>`), `headers.<name>`, `responses.<status>`, `info.title` and `tags.<name>`; in a document under `documents` they start with its name, such as `v2.Post.title`. When the code's text changes, the entry no longer matches its `source` and is listed; until it's updated, the code's text is used. `bin/cobo openapi --extract ja` appends the missing entries, filling in any source already translated elsewhere.
-
-## Swagger UI
-
-The app serves Swagger UI at `/docs` with every document and locale `cobo openapi` wrote, in development and in production, while `config/openapi/openapi.yml` exists. `cobo add deploy`'s scripts ship `config/openapi/` and `swagger/` with each release. An application route at `/docs` takes precedence. It loads Swagger UI from jsDelivr; where the CDN is slow, `bin/cobo openapi --vendor-ui` saves the assets to `swagger/ui/`.
-
-`cobo add openapi` also appends these conventions to an existing `AGENTS.md`, so AI assistants write `openapi` blocks the same way.
+Keys start with the component (`CreatePost.title`), or with `operations.`, `headers.`, `responses.`, `info.` or `tags.`. In one of several documents, they start with its name, as in `v2.Post.title`.

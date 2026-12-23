@@ -1,49 +1,33 @@
 ---
-description: Push updates to clients with server-sent events and WebSockets — authenticated with filters, validated with contracts, and closed cleanly on shutdown.
+description: Push updates to browsers with server-sent events, talk both ways with WebSockets, and reach every client across processes.
 ---
 
-# Real-time: Events & WebSockets
+# Real-time
 
-Runcobo has two ways to push data to a client over a long-lived connection:
+Two ways to keep a connection open and send data as it happens:
 
 | | Server-sent events | WebSockets |
 | --- | --- | --- |
-| Direction | Server → client | Both ways |
-| Route | `get "/path", :name do` | `ws "/path", :name do` |
-| In the action | `stream do \|events\| ... end` | `websocket do \|socket\| ... end` |
-| Browser API | `EventSource` (reconnects by itself) | `WebSocket` |
-| Good for | Notifications, live feeds, progress | Chat, collaboration, games |
+| Who talks | The server | Both sides |
+| Route | `get` | `ws` |
+| In the action | `stream do \|events\|` | `websocket do \|socket\|` |
+| In the browser | `EventSource`, which reconnects by itself | `WebSocket` |
+| Good for | Notifications, feeds, progress | Chat, games, editing together |
 
-Prefer server-sent events when only the server talks: they're plain HTTP, pass through proxies, and browsers reconnect automatically.
+If only the server talks, choose events. They're plain HTTP and pass through proxies.
 
-Both run **inside an action**: `before` filters and `validate` run first, as for any endpoint, so a request that fails authentication or validation gets a normal `401` or `422` and never opens a stream. Both are closed cleanly when the server [shuts down](#shutdown).
+Both run inside an ordinary action. Filters and `validate` come first, so a request that isn't allowed gets a normal `401` or `422` and no connection opens.
 
 ## Server-sent events
 
-Call `stream` in an action. It responds with `text/event-stream` and yields an event stream; the response ends when the block returns. Sending a post's comment count every 5 seconds:
-
-```sql [db/queries/comments.sql]
--- name: CountCommentsForPost :one
-SELECT count(*) AS total FROM comments WHERE post_id = sqlc.arg(post_id);
-```
-
-```crystal [src/contracts/posts/watch_post_contract.cr]
-class Posts::WatchPostContract < RequestValidation::Contract
-  schema do
-    required :id, Int64
-  end
-end
-```
+This sends a post's number of comments every 5 seconds. It uses a contract with `id`, and a query named `CountCommentsForPost`:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
-  get "/posts/:id/events", :watch_post do
-    input = validate(WatchPostContract)
-    stream do |events|
-      events.send "watching", event: "hello"
-      while events.wait(5.seconds)
-        events.send store.count_comments_for_post(post_id: input.id).total.to_s, event: "comments"
-      end
+get "/posts/:id/events", :watch_post do
+  input = validate(WatchPostContract)
+  stream do |events|
+    while events.wait(5.seconds)
+      events.send store.count_comments_for_post(post_id: input.id).total.to_s, event: "comments"
     end
   end
 end
@@ -54,42 +38,30 @@ const source = new EventSource("/posts/1/events")
 source.addEventListener("comments", (e) => console.log(e.data))
 ```
 
-| Method | Description |
+`events.wait` pauses, and returns `false` once the client leaves or the server stops, which ends the loop.
+
+| | |
 | --- | --- |
-| `events.send(data, event:, id:, retry:)` | Sends an event. Data with line breaks is sent as several `data:` lines. Returns `false` once the stream is closed |
-| `events.wait(span)` | Waits up to `span`, returning early when the stream closes. Returns `true` while it's open, so it can drive a loop |
-| `events.closed?` | Whether the client went away, the server is stopping, or the block returned |
-| `events.on_close { ... }` | Runs when the stream closes — for example to unsubscribe |
-| `events.comment(text)` | Sends a comment, which clients ignore |
+| `events.send(data, event:, id:, retry:)` | Send an event. Returns `false` if the stream is closed |
+| `events.wait(span)` | Pause. `true` while the stream is open |
+| `events.on_close { ... }` | Clean up when it closes |
+| `events.closed?` | Has it closed? |
+| `events.comment(text)` | Send something clients ignore |
 
-Runcobo sends a comment every 15 seconds while the stream is idle. It keeps proxies from timing the connection out and notices clients that disconnected; change it with `stream(heartbeat: 30.seconds)`. The response also carries `Cache-Control: no-cache` and `X-Accel-Buffering: no`, so nginx passes events through without buffering.
+Runcobo sends a comment every 15 seconds of silence, so proxies don't close the connection and lost clients are noticed. Change it with `stream(heartbeat: 30.seconds)`.
 
-A stream holds one connection and one fiber per client. Fibers are cheap, but don't keep a database connection checked out while waiting: query, then `wait`.
+Each client takes a connection and a fiber, which is cheap. A database connection isn't: finish the query before you `wait`.
 
 ## WebSockets
 
-Declare the route with `ws` and accept the connection with `websocket`:
-
-```crystal [src/contracts/chat/join_room_contract.cr]
-class Chat::JoinRoomContract < RequestValidation::Contract
-  schema do
-    required :room, String, filled: true, max_size: 50
-  end
-end
-```
-
 ```crystal [src/actions/chat.cr]
 abstract class Chat < Blog::BaseAction
-  ws "/chat/:room", :join_room, before: authenticate do # see Authentication below
+  ws "/chat/:room", :join_room, before: authenticate do
     input = validate(JoinRoomContract)
     websocket do |socket|
       socket.send "joined #{input.room}"
-      socket.on_message do |message|
-        socket.send message.upcase
-      end
-      socket.on_close do |code, reason|
-        # clean up
-      end
+      socket.on_message { |message| socket.send message.upcase }
+      socket.on_close { |code, reason| } # clean up here
     end
   end
 end
@@ -101,15 +73,13 @@ socket.onmessage = (e) => console.log(e.data)
 socket.onopen = () => socket.send("hello")
 ```
 
-- `ws "/chat/:room"` matches only upgrade requests. A plain `GET` to the same path goes to a `get` route, if there is one.
-- The handshake happens when the action finishes, after the `before` filters and `validate`. Return `byebye` from a filter, or fail validation, and the client gets that HTTP response instead of a socket.
-- The block receives Crystal's [`HTTP::WebSocket`](https://crystal-lang.org/api/HTTP/WebSocket.html): register `on_message`, `on_binary` and `on_close`, and call `send` or `close`. Runcobo then reads frames until the connection closes.
-- The block can use the local variables of the action, such as `input` above.
-- An exception in the block is logged as `websocket_failed` and closes the socket with code `1011`.
+`socket` is Crystal's [`HTTP::WebSocket`](https://crystal-lang.org/api/HTTP/WebSocket.html). Set up `on_message`, `on_binary` and `on_close` in the block. After it, Runcobo reads messages until the connection closes.
 
-## Authentication
+A `ws` route answers only WebSocket requests, so a `get` can share its path. An exception in the block is logged, and closes the socket with code `1011`.
 
-Authenticate in a `before` filter, as for any action. Browsers' `EventSource` and `WebSocket` can't set an `Authorization` header, so a browser client authenticates with a cookie, or with a short-lived token in the query string:
+## Who is connecting?
+
+A browser can't add an `Authorization` header to either kind of connection. Use a cookie, or a short-lived token in the address:
 
 ```crystal
 private def authenticate
@@ -121,11 +91,11 @@ private def authenticate
 end
 ```
 
-Runcobo's request log records the path without the query string. A WebSocket also isn't protected by CORS: check the `Origin` header in a filter if cookies authenticate it. See [Security](/guide/security).
+The access log leaves out query strings, so the token isn't recorded there. If a cookie decides, check the `Origin` header too: CORS doesn't cover WebSockets.
 
-## Sending to many clients
+## Send to many clients
 
-`stream` and `websocket` handle one client each. To push one update to everyone watching, connect them through a small publish/subscribe hub. In one process, channels are enough:
+`stream` and `websocket` talk to one client. To tell everyone who is watching a post, you need something in between that knows who is listening. In one process, a small hub is enough:
 
 ```crystal [src/web/hub.cr]
 # Delivers messages published on a topic to every subscriber of that topic.
@@ -158,58 +128,9 @@ class Blog::Hub
 end
 ```
 
-Like the store, the hub is created once in `main.cr` and reaches actions on the request context ([Dependency injection](/guide/server#dependency-injection)). Require `./web/hub` in `src/app.cr` before `./web/handlers`, then add it next to the store:
+Create one in `main.cr` and hand it to actions as `hub`, the way [dependencies](/guide/server#dependency-injection) work. Require `./web/hub` in `src/app.cr` before `./web/handlers`.
 
-```crystal [src/web/handlers.cr]
-class HTTP::Server::Context
-  property! blog_store : Blog::Store::Queries
-  property! blog_hub : Blog::Hub
-end
-
-module Blog
-  class RouteHandler < Runcobo::RouteHandler
-    def initialize(@store : Store::Queries, @hub : Hub)
-    end
-
-    protected def build_action(action_class : Runcobo::Action.class, context : HTTP::Server::Context) : Runcobo::Action
-      context.blog_store = @store
-      context.blog_hub = @hub
-      super
-    end
-  end
-end
-```
-
-```crystal [src/actions/base_action.cr]
-abstract class Blog::BaseAction < ::BaseAction
-  protected def store : Blog::Store::Queries
-    context.blog_store
-  end
-
-  protected def hub : Blog::Hub
-    context.blog_hub
-  end
-end
-```
-
-```crystal [src/main.cr]
-require "./app"
-
-hub = Blog::Hub.new
-
-Blog::Store.open(ENV["DATABASE_URL"], observer: Runcobo::QueryLog.observer(Blog::Store)) do |store|
-  Runcobo.start(handlers: [
-    Runcobo::LogHandler.new,
-    Runcobo::ErrorHandler.new,
-    Blog::RouteHandler.new(store, hub),
-    Runcobo::RouteNotFoundHandler.new,
-  ] of HTTP::Handler)
-end
-```
-
-Pass a hub in `spec/spec_helper.cr` too: `Blog::RouteHandler.new(TEST_STORE, Blog::Hub.new)`.
-
-Subscribe in the stream, and publish where the data changes:
+Listen in the stream:
 
 ```crystal [src/actions/posts.cr]
 get "/posts/:id/events", :watch_post do
@@ -225,6 +146,8 @@ get "/posts/:id/events", :watch_post do
 end
 ```
 
+Publish where the data changes:
+
 ```crystal [src/actions/comments.cr]
 if comment = store.create_comment?(post_id: input.post_id, author: input.author.strip, body: input.body)
   hub.publish("post:#{input.post_id}", {author: comment.author, body: comment.body}.to_json)
@@ -232,11 +155,11 @@ if comment = store.create_comment?(post_id: input.post_id, author: input.author.
 end
 ```
 
-When the client disconnects or the server stops, the stream closes, `on_close` unsubscribes and closes the channel, `receive?` returns `nil`, and the loop ends.
+When the client leaves, `on_close` unsubscribes, `receive?` returns `nil` and the loop ends.
 
 ### Across processes
 
-With several processes, such as the two web processes `cobo add deploy` runs, a message published in one must reach subscribers in all of them. PostgreSQL's `LISTEN`/`NOTIFY` does this without extra infrastructure. Each process listens and feeds its hub, in `main.cr` after creating it:
+With several processes, a message must reach the clients of all of them. PostgreSQL can carry it, with `LISTEN` and `NOTIFY`. Each process listens, and feeds its own hub:
 
 ```crystal [src/main.cr]
 PG.connect_listen(ENV["DATABASE_URL"], "blog_events") do |notification|
@@ -245,7 +168,7 @@ PG.connect_listen(ENV["DATABASE_URL"], "blog_events") do |notification|
 end
 ```
 
-and publishing becomes a `NOTIFY`, through a named query. `pg_notify` returns nothing, so the query counts the notifications to give sqlc a result column:
+To publish, run a query instead of calling the hub. It counts the notifications, because sqlc needs a column to return:
 
 ```sql [db/queries/events.sql]
 -- name: NotifyEvent :one
@@ -256,22 +179,20 @@ SELECT count(*) AS sent FROM (SELECT pg_notify('blog_events', sqlc.arg(payload):
 store.notify_event(payload: "post:#{input.post_id}\t#{message}")
 ```
 
-A `NOTIFY` payload is limited to 8000 bytes; send an ID and let subscribers load the rest. For channels, presence and an ActionCable-compatible protocol, see [cable-cr/cable](https://github.com/cable-cr/cable).
+A payload can be at most 8000 bytes, so for anything big send an ID and let the listener load the rest. For channels, presence and a client library that speaks ActionCable, see [cable-cr/cable](https://github.com/cable-cr/cable).
 
-## Shutdown
+## Behind nginx
 
-When the server stops, it stops accepting connections and then closes the open ones:
-
-- event streams close: `events.wait` returns `false`, `on_close` callbacks run, and the response ends;
-- WebSockets receive a close frame with code `1001 Going Away`.
-
-Shutdown then waits, up to `shutdown_timeout`, for them to finish like any other request — see [Graceful shutdown](/guide/server#graceful-shutdown). Browsers' `EventSource` reconnects by itself; WebSocket clients should reconnect when they see `1001`.
-
-## Behind a proxy
-
-Long-lived connections need two things from a reverse proxy: a read timeout longer than the heartbeat, and, for WebSockets, the upgrade headers. With nginx:
+Long connections need a long read timeout, and WebSockets need two headers:
 
 ```nginx
+# in the http block
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+# in the server block
 location / {
   proxy_pass http://app;
   proxy_http_version 1.1;
@@ -279,21 +200,17 @@ location / {
   proxy_set_header Connection $connection_upgrade;
   proxy_read_timeout 1h;
 }
-
-# in the http block
-map $http_upgrade $connection_upgrade {
-  default upgrade;
-  ''      close;
-}
 ```
 
-## Testing
+Event streams already ask nginx not to buffer them.
 
-`Runcobo::Testing` runs your app on a random port and reads streams and sockets. Add its require to `spec/spec_helper.cr`, after `require "spec"`:
+## Shutdown
 
-```crystal [spec/spec_helper.cr]
-require "runcobo/testing"
-```
+When the server stops, event streams close and `events.wait` returns `false`. WebSockets get the close code `1001`. The server then waits for them like for [any other request](/guide/server#shutting-down). `EventSource` reconnects by itself; a WebSocket client should do so when it sees `1001`.
+
+## Test it
+
+`Runcobo::Testing` runs your app on a free port and connects to it. Add `require "runcobo/testing"` to `spec/spec_helper.cr`, after `require "spec"`:
 
 ```crystal [spec/watch_post_spec.cr]
 require "./spec_helper"
@@ -303,7 +220,6 @@ describe "GET /posts/:id/events" do
     post = TEST_STORE.create_post(title: "Hello", body: "World")
     Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE, Blog::Hub.new)] of HTTP::Handler) do |url|
       events = Runcobo::Testing::EventSource.open(url.resolve("/posts/#{post.id}/events"))
-      events.status_code.should eq(200)
 
       HTTP::Client.post(url.resolve("/posts/#{post.id}/comments"),
         headers: HTTP::Headers{"Content-Type" => "application/json"},
@@ -316,24 +232,11 @@ describe "GET /posts/:id/events" do
     end
   end
 end
-
-describe "WS /chat/:room" do
-  it "echoes messages" do
-    Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE, Blog::Hub.new)] of HTTP::Handler) do |url|
-      socket = Runcobo::Testing::WebSocketClient.open(url.resolve("/chat/lobby"), HTTP::Headers{"Authorization" => "Bearer test-token"})
-      socket.receive.should eq("joined lobby")
-      socket.send "hi"
-      socket.receive.should eq("HI")
-      socket.close
-    end
-  end
-end
 ```
 
-| Helper | Description |
+| | |
 | --- | --- |
-| `Runcobo::Testing.serve(handlers) { \|url\| ... }` | Runs the handlers on `127.0.0.1` and a free port, yields the base URL, then shuts down |
-| `EventSource.open(url, headers)` | Opens an event stream; `status_code`, `headers`, `receive(timeout)`, `ended?`, `close` |
-| `WebSocketClient.open(url, headers)` | Opens a WebSocket; `send`, `receive(timeout)`, `closed` (the close code), `close`. Raises `Socket::Error` when the handshake is refused |
+| `EventSource.open(url, headers)` | `status_code`, `headers`, `receive(timeout)`, `ended?`, `close` |
+| `WebSocketClient.open(url, headers)` | `send`, `receive(timeout)`, `closed` (the close code), `close`. Raises `Socket::Error` if it's refused |
 
-`receive` raises `Runcobo::Testing::Timeout` after 5 seconds without a message, so a missing event fails the spec instead of hanging it.
+`receive` raises `Runcobo::Testing::Timeout` after 5 seconds, so a missing message fails the spec instead of hanging it.
