@@ -80,6 +80,30 @@ abstract class ActionGroupLimitSpec < BaseAction
   end
 end
 
+abstract class ActionGroupGuardedSpec < BaseAction
+  before deny
+
+  post "/action_group_guarded", :change_item, rate_limit: {to: 1, within: 1.minute} do
+    render_plain "never reached"
+  end
+
+  private def deny
+    render_plain "denied", status_code: 401
+    byebye
+  end
+end
+
+abstract class ActionGroupRescueSpec < BaseAction
+  record Item, id : Int32
+  ITEMS = [Item.new(1)]
+
+  get "/action_group_rescue", :show_item do
+    render_plain ITEMS[request.query_params["index"].to_i].id.to_s
+  rescue error : IndexError
+    render_plain "no such item", status_code: 404
+  end
+end
+
 abstract class ActionGroupLoginSpec < BaseAction
   post "/action_group_login", :login, before: deny, rate_limit: {to: 1, within: 1.minute} do
     render_plain "never reached"
@@ -164,6 +188,15 @@ describe "actions in one class" do
   it "counts requests that the action's own filters refuse" do
     group_request("POST", "/action_group_login").status_code.should eq(401)
     group_request("POST", "/action_group_login").status_code.should eq(429)
+  end
+
+  it "doesn't count requests that the shared filters refuse" do
+    2.times { group_request("POST", "/action_group_guarded").status_code.should eq(401) }
+  end
+
+  it "takes a rescue in the block, and types and constants in the class" do
+    group_request("GET", "/action_group_rescue?index=0").body.should eq("1")
+    group_request("GET", "/action_group_rescue?index=5").status_code.should eq(404)
   end
 
   it "keeps the file and lines of an action and its openapi block" do
