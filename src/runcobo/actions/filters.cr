@@ -9,6 +9,9 @@ module Runcobo
   #
   # A filter that returns `byebye` halts the request: the remaining filters, the
   # `call` block and, for before filters, the after filters are skipped.
+  #
+  # An action copies its parent's filters when it is defined, so in a class that holds
+  # its own actions, filters go above them; anything else is a compile error.
   module Filters
     class Byebye
     end
@@ -18,15 +21,18 @@ module Runcobo
     end
 
     macro before(method)
+      check_above_actions "before {{method.id}}"
       {% BEFORE_FILTERS << method.id %}
     end
 
     macro after(method)
+      check_above_actions "after {{method.id}}"
       {% AFTER_FILTERS << method.id %}
     end
 
     # Skips an inherited before or after filter by name.
     macro skip(method)
+      check_above_actions "skip {{method.id}}"
       {% SKIPPED_FILTERS << method.id %}
     end
 
@@ -63,6 +69,14 @@ module Runcobo
           call_filters AFTER_FILTERS
         end
       end
+    end
+
+    # :nodoc:
+    macro check_above_actions(declaration)
+      {% action = @type.subclasses.find(&.name.starts_with?("#{@type.name}::")) %}
+      {% if action %}
+        {% raise "#{declaration.id} must be written above the actions of #{@type}; #{action} would not get it" %}
+      {% end %}
     end
 
     # :nodoc:

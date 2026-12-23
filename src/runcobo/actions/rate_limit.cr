@@ -16,6 +16,7 @@ module Runcobo
   # in fixed windows, so with several processes each one counts on its own.
   module RateLimiting
     macro rate_limit(to, within, by = nil, name = nil)
+      check_above_actions "rate_limit"
       {% filter = "rate_limit_#{(name || "default").id}".id %}
       {% if BEFORE_FILTERS.includes?(filter) %}
         {% raise "rate_limit: #{@type} already has a limit named #{(name || "default").id}; give each one a different name:" %}

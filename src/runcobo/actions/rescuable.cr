@@ -19,6 +19,7 @@ module Runcobo
   # handler reach `Runcobo::ErrorHandler`.
   module Rescuable
     macro rescue_from(*exceptions, **options)
+      check_above_actions "rescue_from"
       {% raise "rescue_from needs at least one exception class" if exceptions.empty? %}
       {% handler = options[:with] %}
       {% raise "rescue_from needs a handler: rescue_from #{exceptions.splat}, with: method_name" unless handler %}

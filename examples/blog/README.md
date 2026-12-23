@@ -54,10 +54,10 @@ curl -X POST http://localhost:3000/posts/1/comments \
 ```text
 db/migrations/              posts and comments tables
 db/queries/                 named SQL queries; bin/cobo generate turns them into Crystal
-src/actions/base_action.cr  Blog::BaseAction: the store and a not_found helper
-src/actions/admin_action.cr Blog::AdminAction: the bearer token check
-src/actions/posts/          one action, contract and template per endpoint
-src/actions/comments/
+src/actions/base_action.cr  Blog::BaseAction: the store, the bearer token check and a not_found helper
+src/actions/posts.cr        the five post endpoints in one class
+src/actions/posts/          their contracts and templates
+src/actions/comments/       one endpoint, with its action in a file of its own
 src/actions/home/           the HTML home page
 src/actions/layouts/        the HTML layout
 src/seed.cr                 sample data for development

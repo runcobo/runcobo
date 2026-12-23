@@ -427,6 +427,60 @@ describe "cobo openapi" do
     end
   end
 
+  it "checks uploads and strict validation of each action in a shared class by itself" do
+    Runcobo::Tasks.temporary_directory("openapi-group-") do |root|
+      OpenAPITaskSpec.project(root)
+      group = root / "src/actions/albums.cr"
+      File.write(group, <<-CRYSTAL)
+        abstract class Albums < BaseAction
+          post "/albums", :create_album do
+            validate(AlbumContract, strict: true)
+            upload("cover")
+            render_empty status_code: 204
+          end
+
+          openapi :create_album do
+            request AlbumContract
+            file :cover
+            response 204
+          end
+
+          put "/albums", :replace_album do
+            validate(AlbumContract)
+            render_empty status_code: 204
+          end
+
+          openapi :replace_album do
+            request AlbumContract
+            response 204
+          end
+        end
+        CRYSTAL
+      Dir.mkdir(root / "src/actions/albums")
+      File.write(root / "src/actions/albums/album_contract.cr", <<-CRYSTAL)
+        class Albums::AlbumContract < RequestValidation::Contract
+          schema do
+            required :title, String
+          end
+        end
+        CRYSTAL
+
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should eq(0), result.output + result.error
+      explained = OpenAPITaskSpec.cobo(root, ["openapi", "--explain", "albums.createAlbum"])
+      explained.output.should contain("albums.createAlbum  POST /albums  Albums::CreateAlbum (src/actions/albums.cr)")
+      explained.output.should contain("additionalProperties: false")
+      explained = OpenAPITaskSpec.cobo(root, ["openapi", "--explain", "albums.replaceAlbum"])
+      explained.output.should_not contain("additionalProperties: false")
+
+      File.write(group, File.read(group).sub("validate(AlbumContract)\n", %(validate(AlbumContract)\n    upload("back")\n)))
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should_not eq(0)
+      result.error.should contain(%(src/actions/albums.cr:16: upload("back") has no file declaration; add file :back))
+      result.error.should_not contain(%(upload("cover")))
+    end
+  end
+
   it "fails with the file, line and a fix when declarations disagree with the code" do
     Runcobo::Tasks.temporary_directory("openapi-broken-") do |root|
       OpenAPITaskSpec.project(root)

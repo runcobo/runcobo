@@ -9,14 +9,23 @@ require "./version"
 
 module Runcobo::OpenAPI
   # One action as the generator sees it: its declaration, its conventional contract and
-  # the file of its `call`.
+  # the file of its `call`, with its lines when it shares the file with other actions.
   struct ActionSource
     getter declaration : ActionDeclaration
     getter convention_contract : RequestValidation::Contract.class | Nil
     getter source_file : String?
+    getter source_lines : Range(Int32, Int32)?
 
     def initialize(@declaration : ActionDeclaration, @convention_contract : RequestValidation::Contract.class | Nil,
-                   @source_file : String? = nil)
+                   @source_file : String? = nil, @source_lines : Range(Int32, Int32)? = nil)
+    end
+
+    # The action's code as `{line, line number}`; nil when its file can't be read.
+    def code : Array({String, Int32})?
+      file = @source_file || return
+      lines = (File.read_lines(file) rescue return).map_with_index(1) { |line, number| {line, number} }
+      range = @source_lines
+      range ? lines.select { |_, number| range.includes?(number) } : lines
     end
   end
 
@@ -652,7 +661,7 @@ module Runcobo::OpenAPI
 
     # True when the action's source validates this contract with `strict: true`.
     private def strict_source?(source : ActionSource, contract : RequestValidation::Contract.class) : Bool
-      text = source.source_file.try { |file| File.read(file) rescue nil } || return false
+      text = source.code.try(&.join('\n', &.first)) || return false
       text.scan(/\bvalidate\(\s*([A-Z][\w:]*)\s*,\s*strict:\s*true\s*\)/).any? do |match|
         written = match[1]
         written == contract.name || contract.name.ends_with?("::#{written}")
@@ -663,12 +672,11 @@ module Runcobo::OpenAPI
     private def check_uploads(name : String, source : ActionSource) : Nil
       file = source.source_file || return
       return unless @checked.add?("uploads:#{name}")
-      text = File.read(file) rescue nil
-      return unless text
+      code = source.code || return
       declaration = source.declaration
       used = {} of String => Tuple(Bool, Int32)
       dynamic = false
-      text.each_line.with_index(1) do |line, number|
+      code.each do |line, number|
         line.scan(/\b(uploads?)\(\s*(?:"([^"]+)"|(\S))/) do |match|
           if upload_name = match[2]?
             used[upload_name] ||= {match[1] == "uploads", number}

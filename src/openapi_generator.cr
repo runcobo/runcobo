@@ -9,7 +9,7 @@ module Runcobo::OpenAPI
     {% begin %}
       {
         {% for klass in Runcobo::Action.all_subclasses.reject { |klass| klass.abstract? || klass.private? } %}
-          {{klass.name.stringify}} => ActionSource.new(::{{klass}}.openapi_declaration, ::{{klass}}.openapi_convention_contract, ::{{klass}}.openapi_source_file),
+          {{klass.name.stringify}} => ActionSource.new(::{{klass}}.openapi_declaration, ::{{klass}}.openapi_convention_contract, ::{{klass}}.openapi_source_file, ::{{klass}}.openapi_source_lines),
         {% end %}
       } of String => ActionSource
     {% end %}
