@@ -21,6 +21,11 @@
   `cobo init` writes this layout, and `render` looks in `src/views`. See Project
   Structure.
 
+### Fixed
+
+- `json.partial!` compiles, and `cobo openapi` documents Jbuilder templates, when
+  `Runcobo.views` sets `engine: :water` or `:ecr`.
+
 ## 3.6.0 - 2026-12-21
 
 ### Added

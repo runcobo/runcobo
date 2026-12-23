@@ -428,6 +428,23 @@ describe "cobo openapi" do
     end
   end
 
+  it "documents Jbuilder templates when the default engine is another one" do
+    Runcobo::Tasks.temporary_directory("openapi-water-") do |root|
+      OpenAPITaskSpec.project(root)
+      app = root / "src/app.cr"
+      File.write(app, File.read(app).sub(%(require "runcobo"\n), %(require "runcobo"\nRuncobo.views "src/views", engine: :water\n)))
+      {"users/show", "posts/show_post", "posts/create_post"}.each do |name|
+        action = root / "src/actions/#{name}.cr"
+        File.write(action, File.read(action)
+          .sub("    render\n", "    render engine: :jbuilder\n").sub("status_code: 201", "status_code: 201, engine: :jbuilder"))
+      end
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should eq(0), result.output + result.error
+      paths = JSON.parse(File.read(root / "swagger/openapi.json"))["paths"]
+      paths["/posts"]["post"]["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].should eq("#/components/schemas/CreatePostResponse")
+    end
+  end
+
   it "checks uploads and strict validation of each action in a shared class by itself" do
     Runcobo::Tasks.temporary_directory("openapi-group-") do |root|
       OpenAPITaskSpec.project(root)

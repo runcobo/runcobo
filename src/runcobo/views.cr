@@ -32,13 +32,16 @@ module Runcobo
     {% end %}
   end
 
-  # Without a `Runcobo.views` call, registers the default views once the whole
-  # program is known, so Jbuilder partials work without any configuration.
+  # Once the whole program is known, registers the default views when there was no
+  # `Runcobo.views` call, and the Jbuilder partials when the default engine is another
+  # one, unless the application registered its own with `Jbuilder.templates`.
   macro finished
-    {% unless @type.has_constant?("VIEW_OPTIONS") %}
+    {% if !@type.has_constant?("VIEW_OPTIONS") %}
       {% if file_exists?("src/views") %}
         ::Runcobo.views "src/views"
       {% end %}
+    {% elsif !::Jbuilder.resolve.has_constant?("TEMPLATE_ROOT") %}
+      ::Jbuilder.templates {{@type.constant("VIEW_OPTIONS")[:root]}}
     {% end %}
   end
 
