@@ -181,6 +181,7 @@ end
 
 describe "actions in one class, compile-time checks" do
   {
+    "undefined_method" => "In spec/fixtures/action_group/undefined_method.cr:6:18",
     "filter_below"     => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
     "rate_limit_below" => "rate_limit must be written above the actions of FixtureGroup",
     "same_limit_name"  => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
