@@ -199,6 +199,9 @@ For a site that's mostly HTML, make Water or ECR the default, once, in `src/app.
 
 ```crystal [src/app.cr]
 Runcobo.views "src/views", engine: :water
+Jbuilder.templates "src/views"   # only if you also have Jbuilder partials
 ```
+
+The second line is what lets `json.partial!` find its files. With Jbuilder as the default, Runcobo adds it for you.
 
 The first argument is the folder of templates. `layout_dir:` moves the layouts, which are in `<folder>/layouts` otherwise.

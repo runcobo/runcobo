@@ -101,6 +101,8 @@ You now have a typed method for each: `store.create_post(title:, body:)`, `store
 
 ## 4. Create and read posts
 
+This step has several files that need each other, so `cobo dev` reports errors until the last one is saved.
+
 Say what a new post needs, and what identifies one:
 
 ```crystal [src/contracts/posts/create_post_contract.cr]
