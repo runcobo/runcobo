@@ -104,7 +104,7 @@ Content-Type: application/json
 {"errors":[{"source":"request","path":["title"],"code":"filled","params":{}}]}
 ```
 
-You didn't write that response. `validate` found the problem, answered the client and stopped the block, so the lines below it only ever see good input. There, `input.title` is a `String` and `input.body` is a `String?`.
+(Other headers are left out here.) You didn't write that response. `validate` found the problem, answered the client and stopped the block, so the lines below it only ever see good input. There, `input.title` is a `String` and `input.body` is a `String?`.
 
 ::: details Try a few more bad requests
 | Send | You get |
@@ -174,7 +174,7 @@ get "/notes/:id", :show_note do
 end
 ```
 
-It returns the same fields as `:create_note`, so share them. Move the three lines into a **partial**, which names the variables it needs on its first line:
+`cobo dev` now asks for `show_note.jbuilder`, because this endpoint has no template yet. It returns the same fields as `:create_note`, so share them. Move the three lines into a **partial**, which names the variables it needs on its first line:
 
 ```crystal [src/views/notes/partials/note.jbuilder]
 # locals: note

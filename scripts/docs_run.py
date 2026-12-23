@@ -49,7 +49,9 @@ class Dev:
             new = self.out()[self.mark:]
             if "Build failed" in new: time.sleep(1); break
             if "cobo: Built in" in new or "reusing it" in new:
-                time.sleep(2)
+                time.sleep(2.5)
+                new = self.out()[self.mark:]
+                if new.count("changed; rebuilding") > new.count("cobo: Built in") + new.count("Build failed"): time.sleep(0.5); continue
                 for _ in range(40):
                     if subprocess.run(["curl", "-sf", BASE + "/healthcheck"], stdout=subprocess.DEVNULL).returncode == 0: break
                     time.sleep(0.5)
@@ -153,14 +155,16 @@ def quick_start():
 
 def partial_probe(root):
     """Does json.partial! work when the default engine is not Jbuilder?"""
-    for engine in ["jbuilder", "water", "ecr"]:
-        copy = f"{WORK}/probe-{engine}"; shutil.copytree(root, copy, symlinks=True)
-        app = read(copy, "src/app.cr").replace('require "runcobo"\n', f'require "runcobo"\n\nRuncobo.views "src/views", engine: :{engine}\n', 1)
-        write(copy, "src/app.cr", app)
+    line = Page("views").text("Change the defaults", "Runcobo.views")
+    for name, setup in [("water", 'Runcobo.views "src/views", engine: :water\n'), ("ecr", 'Runcobo.views "src/views", engine: :ecr\n'),
+                        ("water, as the page says", line), ("ecr, as the page says", line.replace(":water", ":ecr"))]:
+        copy = f"{WORK}/probe-{name.replace(', ', '-').replace(' ', '-')}"; shutil.copytree(root, copy, symlinks=True)
+        write(copy, "src/app.cr", read(copy, "src/app.cr").replace('require "runcobo"\n', 'require "runcobo"\n\n' + setup, 1))
         n = read(copy, "src/actions/notes.cr").replace("render status_code: 201", "render status_code: 201, engine: :jbuilder")
         n = re.sub(r"^(\s+)render$", r"\1render engine: :jbuilder", n, flags=re.M); write(copy, "src/actions/notes.cr", n)
         r = sh("crystal build --no-codegen --no-color src/main.cr", copy)
-        log(f"DOCRUN NOTE partial probe, default engine {engine}: {'builds' if r.returncode == 0 else 'FAILS'}")
+        if "page" in name: check(f"views.md {name}", r.returncode == 0, r.stdout)
+        else: log(f"DOCRUN NOTE partial probe, default engine {name}: {'builds' if r.returncode == 0 else 'FAILS'}")
 
 def tutorial():
     t = Page("example"); root = WORK + "/blog"; H = "-H 'Authorization: Bearer secret'"
