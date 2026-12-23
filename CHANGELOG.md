@@ -11,6 +11,8 @@
   can still be a class of its own. See Actions.
 - A `before`, `after`, `skip`, `rate_limit` or `rescue_from` written below the
   actions of its class is a compile error, because those actions wouldn't get it.
+- A route without a name in an `abstract class`, such as `get "/up"` in
+  `abstract class Health`, is a compile error, because no action answers it.
 
 ### Changed
 

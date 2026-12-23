@@ -56,6 +56,18 @@ module Runcobo
           end
         end
       end
+
+      # A route without a name belongs to an action written as a class.
+      # :nodoc:
+      macro {{method.id}}(url, &block)
+        \{% if @def %} # a helper of the action that has the same name
+          self.{{method.id}}(\{{url}}) \{{block}}
+        \{% elsif block || @type.abstract? %}
+          \{% url.raise "{{method.id}} #{url} in #{@type} needs a name for its action: {{method.id}} #{url}, :show_item do" %}
+        \{% else %}
+          route {{method.id.stringify.upcase}}, \{{url}}
+        \{% end %}
+      end
     {% end %}
   end
 end
