@@ -1,53 +1,29 @@
 ---
-description: What Runcobo protects against by default, and what your application must do — input, SQL, HTML escaping, authentication, CSRF, proxies, secrets and headers.
+description: What Runcobo protects by default, what your app must decide, and a checklist before you go live.
 ---
 
 # Security
 
-Runcobo closes the common holes by default and leaves the rest visible in your code. This page lists both: what you get for free, and what each application must decide.
+Runcobo closes the common holes by default and leaves the rest visible in your code.
 
-## What Runcobo does for you
+## Already taken care of
 
-| Risk | Default |
+| Risk | What happens |
 | --- | --- |
-| Malformed or unexpected input | [Contracts](/guide/contracts) check types and constraints; JSON is never coerced; undeclared fields are dropped |
-| Huge request bodies | Bodies over **1 MiB** are rejected with `413` before they're buffered ([limits](/guide/uploads#body-size-limit)) |
-| SQL injection | Generated queries always send values as bind parameters ([database](/guide/database)) |
-| HTML injection in templates | Water escapes text inside tags; Jbuilder encodes JSON; ECR templates escape with `h(value)` |
-| Leaking errors | Unhandled exceptions become a bare `500`; messages and stack traces stay in the log ([errors](/guide/errors#unhandled-exceptions)) |
-| Spoofed client IPs | `X-Forwarded-*` headers are ignored until you list trusted proxies ([proxies](/guide/proxies)) |
-| Path traversal | Static files resolve strictly inside their directory; `..`, encoded `..` and outside symlinks are "not found" ([static files](/guide/static-files)) |
-| Leftover uploads | Temporary upload files are deleted at the end of every request |
+| Unexpected input | [Contracts](/guide/contracts) check it and drop what you didn't declare |
+| Huge bodies | Over 1 MiB, refused with a `413` before they're read ([change it](/guide/uploads#change-the-size-limit)) |
+| SQL injection | Generated queries send values separately from the SQL |
+| Markup in a title | Water escapes text, Jbuilder encodes JSON. [ECR doesn't](#escape-html) |
+| Forged forms | Actions that use [`session`](/guide/cookies#forms-are-protected) refuse cross-site requests |
+| Error details | The client sees a plain `500`. The message stays in [your log](/guide/errors) |
+| Faked IP addresses | `X-Forwarded-*` headers are ignored until you [trust a proxy](/guide/proxies) |
+| Paths such as `../../etc` | [Static files](/guide/static-files) never leave their folder |
 
-## Validate every input
+The rest of this page is what you decide.
 
-Read input only through `validate`. It checks the path, query and body together and gives you typed values:
+## Check who is asking
 
-```crystal
-patch "/posts/:id", :update_post, before: authenticate do
-  input = validate(UpdatePostContract)   # anything below this line has valid input
-  # ...
-end
-```
-
-- Constrain sizes and ranges in the contract — `max_size:`, `gteq:`, `lteq:`, `allowed_values:` — so a client can't send a 10 MB title or `per_page=1000000`.
-- Fields the contract doesn't declare are ignored. Pass `strict: true` to reject them instead, which catches typos and mass-assignment attempts early.
-- Avoid reading `request.query_params` or `request.route_params` directly: those values are unchecked strings.
-
-## Write SQL with parameters
-
-Every value in a generated query is a bind parameter — `sqlc.arg(title)` becomes `$1`, never pasted into the SQL text:
-
-```sql
--- name: GetPost :one
-SELECT id, title FROM posts WHERE id = sqlc.arg(id);
-```
-
-Keep it that way: don't build SQL strings with interpolation in hand-written code. For optional filters, use a fixed query with `sqlc.narg` ([recipe](/guide/query-recipes#optional-filters)) instead of concatenating `WHERE` clauses. An `ORDER BY` column chosen by the client must come from a fixed list, for example with `allowed_values:` in the contract and a `CASE` in the query.
-
-## Authenticate before reading the body
-
-Put authentication in a `before` [filter](/guide/filters), defined in the base action, and fail closed:
+Do it in a `before` [filter](/guide/filters), in the base action. This one, from the blog, checks an admin token:
 
 ```crystal [src/actions/base_action.cr]
 require "crypto/subtle"
@@ -64,59 +40,84 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-Ask for it on an action with `before: authenticate`, or for a whole class with `before authenticate` above its actions.
+- **It fails closed.** If nobody configured a token, everyone is refused.
+- **It compares in constant time.** With `==`, response times would hint at how much of a guess was right.
+- **It runs before the body is read,** so a stranger can't make the server parse a large upload.
 
-- A `before` filter runs before the body is read, so an unauthenticated client can't make the server parse a large upload.
-- **Fail closed:** a missing configuration value must deny, not allow.
-- Compare secrets with `Crypto::Subtle.constant_time_compare`, not `==`, so response timing doesn't reveal how much of a token was right.
-- When most of a class needs signing in, protect the class and opt the public actions out with [`skip:`](/guide/filters#skipping-an-inherited-filter), so the exceptions are explicit and a new action starts out protected.
-- **Authorization is separate:** after authenticating, check that *this* user may touch *this* record, typically by including the owner in the query (`WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)`).
+Use it on an action with `before: authenticate`. If most of a class needs it, put `before authenticate` at the top and [`skip:`](/guide/filters#protect-a-whole-class) the exceptions. Then a new action starts out protected.
 
-## Escaping HTML
+Knowing who someone is doesn't say what they may touch. Put the owner in the query, so a wrong ID finds nothing: `WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)`.
 
-[Water](/guide/views#water) escapes text passed to a tag, so this is safe with any title:
+## Rate limiting
+
+Cap how often a client may call an action:
 
 ```crystal
-h1 post.title        # <h1>&lt;script&gt;...</h1>
+abstract class Sessions < Blog::BaseAction
+  post "/sessions", :create_session, rate_limit: {to: 10, within: 1.minute} do
+    # ...
+  end
+end
 ```
 
-Two places are **not** escaped:
+Over the limit, the client gets a `429` with `Retry-After`. Override `rate_limited(retry_after)` in a base action to send something else.
 
-- **Attributes** — the `%|...|` string is written as is. Interpolate only values you control, such as numeric IDs, or escape them with `HTML.escape`:
+A client is an IP address unless you say otherwise. `by:` takes any expression, and a second limit needs a `name:`:
 
-  ```crystal
-  a %|href="/posts/#{post.id}"|, post.title                         # an Int64: safe
-  a %|href="#{HTML.escape(user.website)}" rel="nofollow"|, user.name  # escaped
-  ```
-
-- **`text`** — writes raw HTML. Use it for markup you wrote, never for user input.
-
-[ECR](/guide/views#ecr) templates print `<%= %>` values as they are. Escape anything that comes from a user with `h`:
-
-```erb
-<h1><%= h(post.title) %></h1>
+```crystal
+abstract class Reports < Blog::BaseAction
+  rate_limit to: 100, within: 1.hour, by: request.headers["X-Api-Key"]?, name: "api_key"
+  # ...
+end
 ```
 
-A URL from a user can still be `javascript:...` after escaping; accept only `http://` and `https://` URLs in the contract (for example with a rule) before rendering them as links.
+A limit at the top of a class covers all its actions, and each action counts on its own. When `by:` is `nil`, the request isn't counted.
 
-JSON from [Jbuilder](/guide/views#jbuilder) or `render_json` is always properly encoded.
+::: warning Count failed sign-ins
+A filter at the top of a class runs before an action's own `rate_limit:`. With `before authenticate` up there, a wrong token is refused before the limit sees it, so guessing is never slowed down. Write the `rate_limit` line above `before authenticate`, or put `before: authenticate` on the action. [Order of filters](/guide/filters#order).
+:::
 
-## CSRF and cookies
+Counts live in memory, in fixed windows. Each process counts for itself, and a restart starts again from zero. For one limit across processes, set it at the proxy. Behind a proxy, list it as [trusted](/guide/proxies), or every request seems to come from the same address.
 
-An API authenticated with a header (`Authorization: Bearer ...`) isn't exposed to cross-site request forgery, because browsers don't attach that header automatically.
+In specs, counts start from zero in each example. `dispatch` has no client address, so test a limit through `by:`.
 
-If you sign users in with [`session`](/guide/cookies#session), forms are protected for you:
+## Validate input
 
-- the session cookie is `HttpOnly`, `Secure` over HTTPS and `SameSite=Lax`,
-- and on a request other than `GET`, `HEAD` or `OPTIONS`, the first use of `session` checks `Sec-Fetch-Site` (or `Origin` from older browsers) and answers a cross-site request with a `403`.
+Read input only with `validate`. Values in `request.query_params` and `request.route_params` are unchecked text.
 
-Accept changes only through `POST`, `PATCH`, `PUT` and `DELETE`, never `GET`: `GET` requests aren't checked. If you keep a sign-in in a cookie of your own instead, check `Origin` in a `before` filter yourself.
+Give everything a bound: `max_size:` on text, `lteq:` on numbers, `allowed_values:` on choices. Otherwise someone will send a 1 MB title or ask for a million rows.
 
-To hand any other value to a client and trust it when it comes back — a password-reset link, a signed URL — sign or encrypt it with [`MessageVerifier` or `MessageEncryptor`](/guide/cookies#signed-and-encrypted-messages), so a client can't forge or change it. See [Cookies & Sessions](/guide/cookies) for both.
+`validate(Contract, strict: true)` refuses fields you didn't declare, which catches typos and attempts to set something they shouldn't.
+
+## Keep SQL and values apart
+
+`sqlc.arg(title)` becomes a parameter, never text in the SQL. If you write database code by hand, do the same, and never build SQL with `#{...}`.
+
+For optional filters, use [one fixed query](/guide/query-recipes#optional-filters). For a sort order chosen by the client, accept only names from a list, and pick the column with a `CASE` in the query.
+
+## Escape HTML
+
+[Water](/guide/views#water) escapes the text inside a tag, but not its attributes, nor what you write with `text`:
+
+```crystal
+h1 post.title                                                       # escaped
+a %|href="/posts/#{post.id}"|, post.title                           # an ID is safe
+a %|href="#{HTML.escape(user.website)}" rel="nofollow"|, user.name  # escape the rest
+```
+
+[ECR](/guide/views#ecr) escapes nothing. Write `<%= h(post.title) %>`.
+
+A link can be dangerous even when escaped: `javascript:...` is a valid URL. Accept only `http://` and `https://` addresses, with a [rule](/guide/contracts#rules) in the contract.
+
+## Cookies and forms
+
+If you sign people in with [`session`](/guide/cookies#session), forms on other sites can't act for them. Change data only with `POST`, `PUT`, `PATCH` and `DELETE`, because `GET` requests aren't checked.
+
+If you keep a sign-in in a cookie of your own, check the `Origin` header in a filter yourself. An API that reads `Authorization` isn't exposed: browsers don't add that header on their own.
 
 ## CORS
 
-Runcobo sends no CORS (Cross-Origin Resource Sharing) headers by default, so browsers block cross-origin calls to your API. If a front end on another origin needs access, add `Runcobo::CORSHandler` with exactly the origins that need it, right after `LogHandler`:
+Browsers let a page call only its own site, unless the other site agrees. If a front end on another address needs your API, list that address:
 
 ```crystal [src/main.cr]
 Runcobo.start(handlers: [
@@ -128,36 +129,22 @@ Runcobo.start(handlers: [
 ] of HTTP::Handler)
 ```
 
-- **Preflight** `OPTIONS` requests are answered by the handler (`204`, or `403` for another origin) and never reach your routes.
-- **Other requests** from an allowed origin get `Access-Control-Allow-Origin` with that origin and `Vary: Origin`. Requests from other origins still run — CORS only stops the browser from showing the response to the page — so authorization stays your filters' job.
-- **Errors** rendered by `ErrorHandler` keep the CORS headers, so the front end sees the `500` instead of a CORS failure.
+Put it right after `LogHandler`. It answers the browser's `OPTIONS` checks, so they never reach your routes, and error responses keep the headers a browser needs to read them.
 
 | Option | Default | |
 | --- | --- | --- |
-| `origins` | required | Exact origins (`"https://app.example.com"`, no trailing slash), regular expressions matched against the whole origin (`/https:\/\/[a-z0-9-]+\.preview\.example\.com/`), or `"*"` |
-| `methods` | `GET HEAD POST PUT PATCH DELETE` | Methods preflight allows |
-| `headers` | `Accept Authorization Content-Type` | Request headers preflight allows |
-| `expose_headers` | `X-Request-Id` | Response headers scripts may read |
-| `credentials` | `false` | Let browsers send cookies; not allowed with `"*"` |
-| `max_age` | `2.hours` | How long browsers cache a preflight answer; `nil` leaves it to the browser |
+| `origins` | required | Exact addresses without a trailing slash, regular expressions that match a whole address, or `"*"` |
+| `methods` | `GET HEAD POST PUT PATCH DELETE` | What the front end may use |
+| `headers` | `Accept Authorization Content-Type` | Headers it may send |
+| `expose_headers` | `X-Request-Id` | Headers its scripts may read |
+| `credentials` | `false` | Send cookies. Not allowed with `"*"` |
+| `max_age` | `2.hours` | How long a browser remembers the answer. `nil` leaves it to the browser |
 
-Read the origins from the environment so each deployment lists its own: `origins: ENV["CORS_ORIGINS"].split(',')`.
+CORS doesn't keep anyone out. Requests from elsewhere still run; the browser only hides the answer. Deciding who may do what stays with your filters.
 
-## Behind a proxy
+## Response headers
 
-Configure [trusted proxies](/guide/proxies) only for the load balancers actually in front of the app. Trusting a range that clients can reach lets them choose their own `remote_ip`, which breaks rate limits and audit logs.
-
-Terminate TLS at the proxy or with Runcobo's [TLS options](/guide/server#tls), and serve the app only over HTTPS in production.
-
-## Secrets
-
-- Read secrets from environment variables, as the [deployment guide](/guide/deployment#_2-configure-with-environment-variables) does. Don't commit them.
-- `cobo dev` can generate a development secret for you ([`secret_environment`](/cli/configuration)); production needs its own, of at least 32 random bytes ([how to make one](/guide/cookies#secrets)).
-- Don't log tokens, passwords or full request bodies. Runcobo's request log has the method, path, status and duration — not headers or bodies.
-
-## Security headers
-
-Set the headers your application needs in a `before` filter on the base action — before anything is written, so they're always sent — or in a [handler](/guide/server#custom-handlers) for every response:
+Set the ones you want in a filter on the base action, or in a [handler](/guide/server#write-a-handler) to cover every response:
 
 ```crystal
 abstract class Blog::BaseAction < ::BaseAction
@@ -172,40 +159,19 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-HTML applications should also set a `Content-Security-Policy`.
+A site with HTML pages should also send a `Content-Security-Policy`.
 
-## Rate limiting
+## Secrets
 
-`rate_limit` caps how often a client may call an action. Write it on an action, or at the top of a class to limit every action in it; each action still counts on its own:
+Read them from environment variables and don't commit them. Production needs its own, [at least 32 random bytes](/guide/cookies#secrets). Runcobo logs the method, path, status and time of a request, never its headers, body or query string. Keep it that way in your own log lines.
 
-```crystal
-abstract class Sessions < Blog::BaseAction
-  rate_limit to: 100, within: 1.hour, by: request.headers["X-Api-Key"]?, name: "api_key"
+## Before you go live
 
-  post "/sessions", :create_session, rate_limit: {to: 10, within: 1.minute} do
-    # ...
-  end
-end
-```
-
-::: warning Failed sign-ins behind a class's filter aren't counted
-An action's `rate_limit:` runs before the action's own filters but **after** filters at the top of its class. With `before authenticate` up there, a request with a wrong token is refused before the limit sees it, so guessing tokens is never slowed down. To count those requests, write `rate_limit` above `before authenticate` in the class, or put `before: authenticate` on the action — see [Rate limits](/guide/filters#rate-limits).
-:::
-
-`by` is evaluated in the action and defaults to `request.remote_ip`; a request for which it is `nil` isn't counted by that limit. Configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
-
-Counts are kept in memory in fixed windows, per process: with several processes, each counts on its own, and a restart starts over. For one limit across processes, limit at the proxy instead.
-
-In specs, counts start from zero in every example, and the OpenAPI checks don't ask you to declare the `429`. A request made with `dispatch` has no client address, so test a limit through a `by:` value the request carries, such as its `X-Api-Key` header.
-
-## Checklist
-
-- [ ] Every action reads input with `validate`, and contracts bound sizes and ranges.
-- [ ] No SQL is built by string interpolation.
-- [ ] Authentication is a `before` filter, and fails closed.
-- [ ] Attempts to sign in are rate limited, and the limit runs before the filter that refuses them.
-- [ ] Records are scoped to the user who may access them.
-- [ ] Untrusted values never go into Water attributes or `text` unescaped.
-- [ ] Cookie-authenticated forms use `session`, or check `Origin` themselves.
-- [ ] Only real proxies are trusted; production is HTTPS only.
+- [ ] Every action reads its input with `validate`, and sizes have limits.
+- [ ] No SQL is built with `#{...}`.
+- [ ] Authentication is a `before` filter that fails closed.
+- [ ] Sign-in attempts are rate limited, and failed ones are counted.
+- [ ] Queries for private records include their owner.
+- [ ] Nothing from a user goes into a Water attribute, `text` or ECR unescaped.
+- [ ] Only your own proxies are trusted, and the app is served over HTTPS.
 - [ ] Secrets come from the environment and never reach the log.

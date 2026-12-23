@@ -1,60 +1,68 @@
 ---
-description: Keep a visitor's session, set plain and encrypted cookies from actions, and sign or encrypt values you hand to clients — password-reset links, signed URLs, invitations — with MessageVerifier and MessageEncryptor.
+description: Keep a visitor signed in with an encrypted session, set cookies, and hand out links that can't be forged.
 ---
 
 # Cookies & Sessions
 
-Every action has `session` for a signed-in visitor and `cookies` for any other cookie. Both are read only when an action first calls them, so actions that don't use them pay nothing. To hand any other value to a client and trust it when it comes back, [sign or encrypt it](#signed-and-encrypted-messages).
-
-They need a secret in `SESSION_SECRET` (see [Secrets](#secrets)). `cobo dev` sets one for development.
-
-The examples assume an app with users, such as the blog with sign-in added.
-
-## Session
-
-The session keeps a few values in one encrypted cookie, `_session`. Set a value and read it back with its type:
+Every action has `session`, for who is signed in, and `cookies`, for everything else:
 
 ```crystal
 session.set :user_id, user.id          # sign in
 session.get?(:user_id, Int64)          # => Int64?
-session.get(:user_id, Int64)           # raises KeyError if it's missing
-session.get?(:locale)                  # without a type, String?
-session.delete :locale
-session.clear                          # sign out: deletes the cookie
+session.clear                          # sign out
+
+cookies.set :theme, "dark", expires_in: 365.days
+cookies.get?(:theme)                   # => "dark", or nil
 ```
 
-- **Values** are `String`, `Int32`, `Int64`, `Float64` or `Bool`. `get?` returns `nil` when the value is missing or has another type, and the compiler makes you handle that `nil`. Keep IDs in the session, not records: a cookie holds 4 KB.
-- **It is encrypted:** clients can neither read nor change it. A changed or expired cookie reads as an empty session.
-- **It lasts 14 days** from the last change. `Runcobo.session expires_in: 30.days` changes that, and `secret:` and `cookie_name:` the other defaults, once in `src/app.cr`.
-- **Cross-site requests are refused.** On a request other than `GET`, `HEAD` or `OPTIONS`, the first use of `session` checks that the browser sent it from your site, by `Sec-Fetch-Site` (sent by every current browser) or else `Origin`, and answers a cross-site one with a `403`. This is what protects forms against [CSRF](/guide/security#csrf-and-cookies). Clients that send neither header, such as a mobile app, aren't browsers and are let through.
+They need a secret in the environment variable `SESSION_SECRET`. `cobo dev` sets one for you. For production, [make your own](#secrets).
 
-Read the session in one place, so the key is written once:
+## Session
+
+The session is a few values in one encrypted cookie. The visitor can't read or change it.
+
+Values are `String`, `Int32`, `Int64`, `Float64` or `Bool`. Say which when you read one:
+
+```crystal
+session.get?(:user_id, Int64)          # nil if it's missing or another type
+session.get(:user_id, Int64)           # raises KeyError instead
+session.get?(:locale)                  # a String?, if you don't say
+session.delete :locale
+```
+
+Keep IDs in it, not records: a cookie holds 4 KB. Read it in one place, so the key is written once:
 
 ```crystal [src/actions/base_action.cr]
-abstract class Blog::BaseAction < ::BaseAction
-  private def current_user_id? : Int64?
-    session.get?(:user_id, Int64)
-  end
+private def current_user_id? : Int64?
+  session.get?(:user_id, Int64)
 end
 ```
 
-### A sign-in you can revoke
+It lasts 14 days from the last change. To change that, call this once in `src/app.cr`:
 
-Signing out deletes the cookie from the browser, but a copied cookie keeps working until it expires. To end a sign-in from the server — sign out everywhere, or after a password change — keep sign-ins in a table and only the row's ID in the session, as Rails 8's authentication generator does:
+```crystal
+Runcobo.session expires_in: 30.days
+```
 
-```sql [db/migrations/20261220120000_create_sessions.sql]
--- migrate:up
+### Forms are protected
+
+When a form or script on another site sends a request to yours, the browser adds your cookies. That's cross-site request forgery, and `session` guards against it. On any request other than `GET`, `HEAD` or `OPTIONS`, the first use of `session` checks where the request came from, and answers a cross-site one with a `403`. There's no token to put in your forms.
+
+It reads `Sec-Fetch-Site`, which current browsers send, or `Origin`. A client that sends neither, such as a mobile app, isn't a browser and is let through.
+
+### Sign out everywhere
+
+`session.clear` removes the cookie from this browser. A copy of the cookie would still work until it expires. To end a sign-in from the server, keep sign-ins in a table and only the row's ID in the session:
+
+```sql
 CREATE TABLE sessions (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
--- migrate:down
-DROP TABLE sessions;
 ```
 
-With queries `create_session`, `get_session?`, `delete_session` and `delete_user_sessions` written for it ([Database](/guide/database)):
+With [queries](/guide/database) to create, find and delete rows:
 
 ```crystal
 session.set :session_id, store.create_session(user_id: user.id).id    # sign in
@@ -65,36 +73,69 @@ private def current_user_id? : Int64?                                  # in the 
   end
 end
 
-store.delete_session(id: session.get(:session_id, Int64))              # sign out here
-session.clear
 store.delete_user_sessions(user_id: user.id)                           # sign out everywhere
 ```
 
 ## Cookies
 
-`cookies` sets and reads other cookies:
-
 ```crystal
-cookies.set :theme, "dark"                             # until the browser closes
+cookies.set :theme, "dark"                    # until the browser closes
 cookies.set :theme, "dark", expires_in: 365.days
-cookies.get?(:theme)                                   # => "dark", or nil
-cookies.get(:theme)                                    # raises KeyError if it's missing
+cookies.get?(:theme)
+cookies.get(:theme)                           # raises KeyError if it's missing
 cookies.delete :theme
-cookies.clear                                          # every cookie the request sent
 
 cookies.encrypted.set :cart, cart.id.to_s, expires_in: 7.days
 cookies.encrypted.get?(:cart)
 ```
 
-- **Attributes:** `HttpOnly` unless you pass `http_only: false` for a value JavaScript reads; `Secure` when the request came over HTTPS (behind a proxy, list it in [trusted proxies](/guide/proxies)); `SameSite=Lax` unless you pass `same_site: :strict` or `:none` (which always adds `Secure`); `Path=/` unless you pass `path:`, and `domain:` if you need one.
-- **`get?` sees what this request set**, so a value set in a `before` filter reads back in the action.
-- **`delete` needs the same `path` and `domain`** the cookie was set with, or the browser keeps it.
-- **`clear` deletes only what it can see.** A request carries cookie names and values, not their path or domain, so `clear` deletes each with the default `Path=/`. It also deletes the session and any cookie that other scripts on your domain set. To sign out, use `session.clear`.
-- **`cookies.encrypted`** encrypts with `SESSION_SECRET`, so clients can neither read nor change the value, and `set` raises if the cookie would be over 4 KB, which browsers drop without an error.
+`cookies.encrypted` hides the value from the visitor, with the same secret as the session.
+
+| Attribute | Default | Change it with |
+| --- | --- | --- |
+| `HttpOnly` | On: scripts can't read it | `http_only: false` |
+| `Secure` | On when the request came over HTTPS | Behind a proxy, list it as [trusted](/guide/proxies) |
+| `SameSite` | `Lax` | `same_site: :strict` or `:none` |
+| `Path` | `/` | `path:` |
+| `Domain` | This host only | `domain:` |
+
+Two things to know:
+
+- `delete` needs the `path` and `domain` the cookie was set with, or the browser keeps it.
+- `cookies.clear` deletes every cookie the request sent, the session included, and those other scripts on your domain set. To sign someone out, use `session.clear`.
+
+## Links that can't be forged
+
+To send a value out and trust it when it comes back, as in a password-reset link, sign it. Create the signer once, when the app starts:
+
+```crystal [src/app.cr]
+module Blog
+  RESET_LINKS = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
+end
+```
+
+```crystal
+token = Blog::RESET_LINKS.generate(user.id.to_s, purpose: "password_reset", expires_in: 30.minutes)
+
+if user_id = Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")
+  # this app made the token, for this purpose, and it hasn't expired
+end
+```
+
+`verify?` returns `nil` for a token that was changed, has expired or was made for another purpose. `verify` raises `Runcobo::InvalidMessage` instead.
+
+| | The visitor can read it | The visitor can change it |
+| --- | --- | --- |
+| `Runcobo::MessageVerifier`, with `generate` and `verify?` | Yes | No |
+| `Runcobo::MessageEncryptor`, with `encrypt` and `decrypt?` | No | No |
+
+Values are strings, so store structured data as JSON. Without `expires_in:`, a token never expires.
+
+A token can't be taken back before it expires. To make a reset link work only once, include something that changes when it's used, such as the user's `updated_at`, and compare it.
 
 ## Encrypted cookies outside an action
 
-`session` and `cookies` belong to actions. To read or write an encrypted cookie anywhere else you have an `HTTP::Server::Context`, such as a handler, declare it once with `Runcobo::EncryptedCookie`:
+A [handler](/guide/server#write-a-handler) has no `cookies`. Declare the cookie once, and use it anywhere you have the context:
 
 ```crystal [src/app.cr]
 module Blog
@@ -108,49 +149,14 @@ Blog::PREVIEW_COOKIE.read?(context)        # => "draft-7", or nil
 Blog::PREVIEW_COOKIE.delete(context)
 ```
 
-It has the same attributes as `cookies.encrypted`, with `expires_in:`, `path:`, `domain:`, `same_site:` and `old_secrets:` on `new`. The cookie's name is its encryption purpose, so a value can't be moved from one cookie to another.
-
-## Signed and encrypted messages
-
-To hand a value to a client and trust it when it comes back — a password-reset link, a signed download URL, an invitation — sign or encrypt it with a secret. (For a cookie, use [`session`](#session) or [`cookies.encrypted`](#cookies), which are built on these.)
-
-| | Client can read it | Client can change it |
-| --- | --- | --- |
-| `Runcobo::MessageVerifier` (HMAC-SHA256) | yes | no |
-| `Runcobo::MessageEncryptor` (AES-256-GCM) | no | no |
-
-Create each one once, when the app starts — creating one derives its keys:
-
-```crystal [src/app.cr]
-module Blog
-  RESET_LINKS = Runcobo::MessageVerifier.new(ENV["SESSION_SECRET"])
-  INVITES     = Runcobo::MessageEncryptor.new(ENV["SESSION_SECRET"])
-end
-```
-
-```crystal
-token = Blog::RESET_LINKS.generate(user.id.to_s, purpose: "password_reset", expires_in: 30.minutes)
-
-if user_id = Blog::RESET_LINKS.verify?(input.token, purpose: "password_reset")
-  # trusted: this server made the token for this purpose, and it hasn't expired
-end
-```
-
-- **Values are strings.** Store structured data as JSON: `encrypt(data.to_json, ...)`, then `Data.from_json(value)`.
-- **Every token has a `purpose`**, and only verifies for that purpose — a password-reset token can't be used as a session.
-- **`expires_in`** is optional; without it a token never expires.
-- **`verify?` and `decrypt?` return `nil`** for a token that was changed, has expired or has another purpose, without saying which. `verify` and `decrypt` raise `Runcobo::InvalidMessage` instead.
-
-A token can be revoked only by expiring or by rotating the secret. To make a password-reset link stop working once it's used, put something that changes into the value — the user's `updated_at`, say — and compare it when the token comes back.
-
 ## Secrets
 
-Secrets must be at least 32 bytes of random data. `cobo dev` generates one for development, through the `secret_environment: SESSION_SECRET` that `cobo init` writes to [`runcobo.yml`](/cli/configuration); generate a production one with:
+A secret is at least 32 bytes of random data. Make one for production with:
 
 ```sh
 crystal eval 'puts Random::Secure.urlsafe_base64(48)'
 ```
 
-### Rotating a secret
+To replace a secret for signed links or an `EncryptedCookie` without breaking the ones already out, pass the previous ones: `old_secrets: [ENV["OLD_SESSION_SECRET"]]`. New values use the new secret, and old ones keep working until you remove it.
 
-Pass the previous secrets as `old_secrets: [ENV["OLD_SESSION_SECRET"]]`: new tokens and cookies use the new secret, and old ones keep working until you remove the old secret.
+`session` and `cookies.encrypted` have no such option. Changing `SESSION_SECRET` signs everyone out.

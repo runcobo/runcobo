@@ -1,55 +1,10 @@
 ---
-description: Test actions in-process with Crystal's spec library, against the project's test database.
+description: Test endpoints in memory against a real database, or run the whole app on a free port.
 ---
 
 # Testing
 
-Runcobo apps are tested with Crystal's built-in [`spec`](https://crystal-lang.org/reference/guides/testing.html) library. Specs send requests straight through your actions in memory — no server, no network — while queries run against a real test database.
-
-## Setup
-
-`cobo init` writes `spec/spec_helper.cr`. It loads the app, opens a store on the test database, and defines a `dispatch` helper:
-
-```crystal [spec/spec_helper.cr]
-require "spec"
-# Before the application loads, so it sees the test environment even when the
-# specs run through `crystal spec` instead of `bin/cobo test`.
-ENV["RUNCOBO_ENV"] ||= "test"
-require "../src/app"
-
-TEST_DB    = DB.open(ENV["DATABASE_URL"])
-TEST_STORE = Blog::Store::Queries.new(TEST_DB)
-
-def dispatch(method : String, path : String, body : String? = nil, headers = HTTP::Headers.new,
-             handler : HTTP::Handler = Blog::RouteHandler.new(TEST_STORE)) : HTTP::Client::Response
-  request = HTTP::Request.new(method, path, headers, body)
-  io = IO::Memory.new
-  response = HTTP::Server::Response.new(io)
-  handler.call(HTTP::Server::Context.new(request, response))
-  response.close
-  HTTP::Client::Response.from_io(io.rewind)
-end
-
-def json_headers
-  HTTP::Headers{"Content-Type" => "application/json"}
-end
-```
-
-`dispatch` runs a request through the same `Blog::RouteHandler` the app uses in `main.cr`, so actions get a real `store`. This works because `src/app.cr` [loads the app without starting it](/guide/project-structure#app-cr-and-main-cr). In a project without a database, there's no `TEST_DB` or `TEST_STORE`, and `dispatch` sends requests to `Runcobo::RouteHandler.new`.
-
-Once you have tables, add a hook that starts every example from empty tables — list each of your tables:
-
-```crystal [spec/spec_helper.cr]
-Spec.before_each do
-  TEST_DB.exec "TRUNCATE posts, comments RESTART IDENTITY CASCADE"
-end
-```
-
-Add your own helpers here too, such as headers that carry a token.
-
-## Writing specs
-
-Test behavior through HTTP, the way clients use your API. Use `TEST_STORE` to set up data:
+Specs send a request through your app and look at the answer. There's no server and no network, but the database is real:
 
 ```crystal [spec/comments_spec.cr]
 require "./spec_helper"
@@ -78,25 +33,44 @@ describe "POST /posts/:post_id/comments" do
 end
 ```
 
-## Running specs
+Run them with Crystal's own [`spec`](https://crystal-lang.org/reference/guides/testing.html), through `cobo`:
 
 ```sh
-bin/cobo test --prepare
-```
-
-`cobo test` runs `crystal spec` with `DATABASE_URL` set to the project's local test database (`blog_test`). `--prepare` creates that database if needed and applies pending migrations first — use it after adding a migration. Pass spec arguments after the command:
-
-```sh
+bin/cobo test --prepare                       # create or migrate the test database first
+bin/cobo test
 bin/cobo test spec/posts_spec.cr -- --verbose
 ```
 
-See [Migrations](/cli/database) for the test database.
+`--prepare` is for the first time, and after a new migration.
 
-With [OpenAPI](/guide/openapi) on, `cobo test` also compiles with `-Druncobo_test`, which checks every request the specs make against the declarations: a response with a status the action doesn't declare, for example, fails the run. See [Checks](/guide/openapi#checks).
+## The spec helper
 
-## Testing the full handler chain
+`cobo init` wrote `spec/spec_helper.cr`, with everything used above:
 
-`dispatch` calls your route handler directly. To include logging, error handling and the `404` handler, pass the whole chain:
+| | |
+| --- | --- |
+| `dispatch(method, path, body, headers)` | Sends a request through the app and returns an `HTTP::Client::Response` |
+| `json_headers` | `Content-Type: application/json` |
+| `TEST_STORE` | Your queries, on the test database, to set up and check data |
+| `TEST_DB` | The connection, for plain SQL |
+
+Add your own helpers there, such as headers with a token. Once you have tables, empty them before each example:
+
+```crystal [spec/spec_helper.cr]
+Spec.before_each do
+  TEST_DB.exec "TRUNCATE posts, comments RESTART IDENTITY CASCADE"
+end
+```
+
+Without a database, there's only `dispatch` and `json_headers`.
+
+## Count the queries
+
+The store can report each query, so a spec can prove that a list doesn't run [one per row](/guide/n-plus-one#prove-it-with-a-spec).
+
+## Include logging and error handling
+
+`dispatch` goes straight to your route handler. To test the whole chain, pass it:
 
 ```crystal
 chain = HTTP::Server.build_middleware([
@@ -106,13 +80,12 @@ chain = HTTP::Server.build_middleware([
   Runcobo::RouteNotFoundHandler.new,
 ] of HTTP::Handler)
 
-response = dispatch("GET", "/missing", handler: chain)
-response.status_code.should eq(404)
+dispatch("GET", "/missing", handler: chain).status_code.should eq(404)
 ```
 
 ## Against a real server
 
-For end-to-end tests — real sockets, keep-alive, [event streams and WebSockets](/guide/realtime#testing) — run the app on a free port with `Runcobo::Testing.serve`. Add `require "runcobo/testing"` to `spec/spec_helper.cr`, then:
+For connections that stay open, or anything about sockets, run the app on a free port. Add `require "runcobo/testing"` to the spec helper:
 
 ```crystal
 Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler) do |url|
@@ -121,4 +94,10 @@ Runcobo::Testing.serve([Blog::RouteHandler.new(TEST_STORE)] of HTTP::Handler) do
 end
 ```
 
-The server shuts down when the block ends.
+It stops when the block ends. There are helpers for [event streams and WebSockets](/guide/realtime#test-it).
+
+## More to check
+
+- [Jobs](/guide/jobs#test-jobs): what was enqueued, and running it.
+- [OpenAPI](/guide/openapi#keep-it-true): with it on, every request in your specs is compared with your API document.
+- In CI, also run `bin/cobo generate --check` and [`bin/cobo db verify`](/cli/database#check-that-rollbacks-work).

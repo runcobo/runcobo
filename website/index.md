@@ -6,7 +6,7 @@ titleTemplate: false
 hero:
   name: Runcobo
   text: Request to SQL. All typed.
-  tagline: Rails-style productivity at compiled speed. Typed actions, Jbuilder views, Swagger UI from your code and type-safe SQL, all checked by the compiler.
+  tagline: Rails-style productivity at compiled speed. Write short actions, Jbuilder views and plain SQL. The Crystal compiler checks that they fit together.
   image:
     src: /logo.svg
     alt: Runcobo
@@ -18,44 +18,15 @@ hero:
       text: Why Runcobo?
       link: /guide/introduction
     - theme: alt
-      text: Cheat Sheet
-      link: /guide/cheatsheet
-    - theme: alt
-      text: ★ Star on GitHub
+      text: GitHub
       link: https://github.com/runcobo/runcobo
-
-features:
-  - icon: { src: /icons/shield.svg, width: 24, height: 24, wrap: true }
-    title: Typed actions
-    details: One short block per endpoint, with its route, its filters and a typed input contract. Your code gets typed values; bad input gets a structured 422 automatically.
-    link: /guide/contracts
-  - icon: { src: /icons/layers.svg, width: 24, height: 24, wrap: true }
-    title: Jbuilder views
-    details: Write JSON the way you do in Rails, and HTML with Water or ECR. Templates are compiled in, so a missing one fails the build, not a request.
-    link: /guide/views
-  - icon: { src: /icons/book.svg, width: 24, height: 24, wrap: true }
-    title: Swagger UI from your code
-    details: OpenAPI is generated from your actions, contracts and templates, with Swagger UI at /docs. Your API docs can't drift from your code.
-    link: /guide/openapi
-  - icon: { src: /icons/database.svg, width: 24, height: 24, wrap: true }
-    title: Type-safe SQL
-    details: Write plain SQL and get typed Crystal methods for PostgreSQL, MySQL or SQLite. A misspelled column fails the build, not production.
-    link: /guide/database
-  - icon: { src: /icons/server.svg, width: 24, height: 24, wrap: true }
-    title: Production-ready
-    details: Request IDs, structured logs, error handling, rate limits, uploads, server-sent events, WebSockets, TLS and graceful shutdown, all built in.
-    link: /guide/server
-  - icon: { src: /icons/terminal.svg, width: 24, height: 24, wrap: true }
-    title: One CLI, end to end
-    details: cobo sets up the app, runs a dev server that rebuilds on save, manages the database and migrations, generates code, runs tests and writes deploy scripts.
-    link: /cli/
 ---
 
-<div class="home-section">
+<div class="home-section home-first">
 
-## One area, one class
+## One endpoint, four short files
 
-<p class="home-lead">An area's endpoints read top to bottom in one file. Each has a name, and its input and its response are found by it.</p>
+<p class="home-lead">The action has a name. What it accepts, what it returns and the query it runs are plain files next to it, and the compiler connects them.</p>
 
 <div class="home-split">
 <div class="home-tree">
@@ -70,8 +41,9 @@ src/
   views/
     posts/
       create_post.jbuilder
-      partials/
-        post.jbuilder
+db/
+  queries/
+    posts.sql
 ```
 
 </div>
@@ -82,9 +54,9 @@ src/
 ```crystal [posts.cr]
 abstract class Posts < Blog::BaseAction
   post "/posts", :create_post, before: authenticate do
-    input = validate(CreatePostContract)
+    input = validate(CreatePostContract)          # typed, or a 422
     post = store.create_post(title: input.title.strip, body: input.body)
-    render status_code: 201
+    render status_code: 201                       # create_post.jbuilder
   end
 end
 ```
@@ -99,15 +71,16 @@ end
 ```
 
 ```crystal [create_post.jbuilder]
-json.partial! "posts/partials/post", post: post
-```
-
-```crystal [partials/post.jbuilder]
-# locals: post
 json.id post.id
 json.title post.title
 json.body post.body
 json.created_at post.created_at.to_rfc3339
+```
+
+```sql [posts.sql]
+-- name: CreatePost :one
+INSERT INTO posts (title, body) VALUES (sqlc.arg(title), sqlc.arg(body))
+RETURNING id, title, body, created_at, updated_at;
 ```
 
 :::
@@ -118,17 +91,131 @@ json.created_at post.created_at.to_rfc3339
 
 <div class="home-section">
 
-## How a request flows
+## Bad input stops at the door
 
-<p class="home-lead">Every action reads top to bottom, in the same order.</p>
+<p class="home-lead">You write no error handling for this. The client gets every problem in one answer, with codes it can map to form fields.</p>
 
-<Flow>
-  <FlowStep title="Match the route" code='post "/posts"' />
-  <FlowStep title="Run before filters" code="before authenticate" note="No admin token? It answers 401 and the action never runs." />
-  <FlowStep title="Validate input" code="validate(CreatePostContract)" note="Invalid input? It answers 422 and the action stops." />
-  <FlowStep title="Run your logic" code="store.create_post(...)" note="A typed method generated from SQL." />
-  <FlowStep title="Render" code="create_post.jbuilder" note="Compiled into the binary." />
-</Flow>
+```console
+$ curl localhost:3000/posts -H 'Authorization: Bearer secret' \
+    -H 'Content-Type: application/json' -d '{"title":""}'
+
+{"errors":[
+  {"source":"request","path":["title"],"code":"filled","params":{}},
+  {"source":"request","path":["body"],"code":"missing","params":{}}
+]}
+```
+
+</div>
+
+<div class="home-section">
+
+## So do your own mistakes
+
+<p class="home-lead">Each of these would otherwise fail while someone is using the app. Here it stops the build.</p>
+
+<div class="card-grid">
+<div class="card">
+
+**A value that may be missing**
+
+`store.get_post?` may return `nil`. Until you handle that, the app doesn't compile.
+
+</div>
+<div class="card">
+
+**A renamed template or field**
+
+Templates are compiled into the app, so a missing file or a wrong field name is a build error.
+
+</div>
+<div class="card">
+
+**A misspelled column**
+
+`cobo generate` checks each query against your migrations before it writes a method for it.
+
+</div>
+<div class="card">
+
+**A missing translation**
+
+A key that one of your languages lacks is a build error, not a blank on the page.
+
+</div>
+</div>
+
+</div>
+
+<div class="home-section">
+
+## What's in the box
+
+<div class="card-grid home-features">
+<a class="card" href="./guide/contracts">
+<img src="/icons/shield.svg" alt="" width="24" height="24">
+
+**Contracts**
+
+Path, query, form and JSON input, checked in one line and typed after it.
+
+</a>
+<a class="card" href="./guide/views">
+<img src="/icons/layers.svg" alt="" width="24" height="24">
+
+**Jbuilder views**
+
+JSON the way Rails writes it. HTML with Water or ECR.
+
+</a>
+<a class="card" href="./guide/database">
+<img src="/icons/database.svg" alt="" width="24" height="24">
+
+**Type-safe SQL**
+
+Write SQL, call typed methods. PostgreSQL, MySQL and SQLite.
+
+</a>
+<a class="card" href="./guide/openapi">
+<img src="/icons/book.svg" alt="" width="24" height="24">
+
+**Swagger UI**
+
+OpenAPI documents built from your code and checked by your specs.
+
+</a>
+<a class="card" href="./guide/jobs">
+<img src="/icons/queue.svg" alt="" width="24" height="24">
+
+**Background jobs**
+
+A queue in your own database, with a dashboard. No Redis.
+
+</a>
+<a class="card" href="./guide/realtime">
+<img src="/icons/route.svg" alt="" width="24" height="24">
+
+**Real-time**
+
+Server-sent events and WebSockets, behind the same filters.
+
+</a>
+<a class="card" href="./guide/server">
+<img src="/icons/server.svg" alt="" width="24" height="24">
+
+**Production basics**
+
+Request IDs, logs, rate limits, sessions, TLS and graceful shutdown.
+
+</a>
+<a class="card" href="./cli/">
+<img src="/icons/terminal.svg" alt="" width="24" height="24">
+
+**One CLI**
+
+`cobo` runs the dev server, migrations, tests, a console and deploys.
+
+</a>
+</div>
 
 </div>
 
@@ -136,7 +223,7 @@ json.created_at post.created_at.to_rfc3339
 
 ## Small and fast
 
-<p class="home-lead">One native binary, with no VM or interpreter to warm up. Measured on the blog example.</p>
+<p class="home-lead">One native binary, with no VM or interpreter to warm up. Measured on the <a href="./guide/example">blog example</a>.</p>
 
 <div class="home-stats">
   <div class="home-stat"><div class="home-stat-label">Binary size</div><div class="home-stat-value">2.2 MB</div></div>
@@ -153,10 +240,10 @@ json.created_at post.created_at.to_rfc3339
 
 ## Coming from another framework?
 
-<p class="home-lead">Each cheat sheet puts the way you already know next to the Runcobo way.</p>
+<p class="home-lead">See the way you already know next to the Runcobo way.</p>
 
 <div class="home-frameworks">
-  <a href="./compare/rails">Rails</a>
+  <a href="./migrate/rails">Rails</a>
   <a href="./compare/laravel">Laravel</a>
   <a href="./compare/fastapi">FastAPI</a>
   <a href="./compare/spring-boot">Spring Boot</a>
@@ -168,11 +255,12 @@ json.created_at post.created_at.to_rfc3339
 
 <div class="home-section home-start">
 
-## Start in a minute
+## Try it now
+
+With Crystal installed, this needs no database:
 
 ```sh
-crystal init app blog
-cd blog
+crystal init app notebook && cd notebook
 ```
 
 ```yaml [shard.yml]
@@ -183,11 +271,11 @@ dependencies:
 ```
 
 ```sh
-shards install       # also builds bin/cobo
-bin/cobo init        # turns it into a Runcobo app
-bin/cobo dev         # http://localhost:3000
+shards install                   # also builds bin/cobo
+bin/cobo init --database none    # turns it into a Runcobo app
+bin/cobo dev                     # http://localhost:3000
 ```
 
-[Read the installation guide →](/guide/installation){.home-cta}
+[Build your first API →](/guide/quick-start){.home-cta}
 
 </div>

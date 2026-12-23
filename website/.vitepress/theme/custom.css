@@ -47,26 +47,6 @@
   }
 }
 
-/* ---------- Home: feature cards ---------- */
-
-.VPFeature {
-  border: 1px solid var(--vp-c-divider) !important;
-  background: var(--vp-c-bg) !important;
-  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
-}
-.VPFeature.link:hover {
-  border-color: var(--vp-c-brand-1) !important;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px -12px rgba(43, 95, 217, 0.35);
-}
-.VPFeature .icon {
-  background: var(--vp-c-brand-soft) !important;
-  border-radius: 10px !important;
-}
-.dark .VPFeature .icon img {
-  filter: brightness(1.7) saturate(0.85);
-}
-
 /* ---------- Home: sections ---------- */
 
 .home-section {
@@ -74,7 +54,23 @@
   margin: 0 auto;
   padding: 64px 0 0;
 }
+.home-first {
+  padding-top: 32px;
+}
 .home-section > * { min-width: 0; }
+.VPHome .home-section .card-grid {
+  margin: 0;
+}
+.home-features img {
+  box-sizing: content-box;
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--vp-c-brand-soft);
+}
+.dark .home-features img {
+  filter: brightness(1.7) saturate(0.85);
+}
 .VPHome .home-section h2 {
   margin: 0 0 8px;
   padding: 0;
@@ -307,7 +303,7 @@
 .vp-doc .card p {
   margin: 0;
 }
-.vp-doc .card p:first-child {
+.vp-doc .card p:first-of-type {
   margin-bottom: 6px;
   color: var(--vp-c-text-1);
   font-size: 15px;
@@ -319,7 +315,7 @@
 .vp-doc a.card:hover {
   border-color: var(--vp-c-brand-1);
 }
-.vp-doc a.card p:first-child strong {
+.vp-doc a.card p:first-of-type strong {
   color: var(--vp-c-brand-1);
 }
 

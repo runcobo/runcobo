@@ -1,168 +1,123 @@
 ---
-description: Validate path, query and body input with request contracts and get typed values back.
+description: Declare what an endpoint accepts, get typed values back, and let Runcobo answer bad requests.
 ---
 
 # Request Contracts
 
-A **request contract** describes the input an endpoint accepts. The action calls `validate` with it on its first line, and gets back a typed object — or, if the request doesn't fit, Runcobo answers with a structured error and the rest of the action never runs. Contracts come from the [request_validation](https://github.com/shootingfly/request-validation) library, which Runcobo installs for you.
-
-<Flow>
-  <FlowStep title="Collect" code="path · query · body" note="One contract covers the whole request." />
-  <FlowStep title="Check" code="types · constraints · rules" note="Every problem is collected, not just the first." />
-  <FlowStep title="Typed input" code="input.title : String" note="Or a 422 listing every error; the action stops." />
-</Flow>
-
-Contracts live in `src/contracts/`, in a folder per area, each named after its action ([more](/guide/project-structure#an-endpoint-and-its-files)):
+A **contract** says what an endpoint accepts. `validate` checks the request against it and gives you typed values:
 
 ```crystal [src/contracts/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
-    required :title, String, filled: true, strip: true, max_size: 200
-    required :body, String, filled: true, max_size: 20_000
+    required :title, String, filled: true, max_size: 200
+    optional :tags, Array(String), max_size: 5
   end
 end
 ```
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
-  post "/posts", :create_post, before: authenticate do
-    input = validate(CreatePostContract)
-    post = store.create_post(title: input.title.strip, body: input.body)
-    render status_code: 201
-  end
+post "/posts", :create_post do
+  input = validate(CreatePostContract)
+  input.title   # String
+  input.tags    # Array(String)?
 end
 ```
 
-After `validate`, `input.title` and `input.body` are `String`s. An optional field would be a `String?`.
+If anything is wrong, Runcobo answers with a `422` that lists every problem, and the rest of the block doesn't run:
 
-## Reading input with `validate`
-
-`validate` checks the **whole request** against the contract in one pass. Fields can come from any part of it:
-
-| Part of the request | Example | Read when |
-| --- | --- | --- |
-| Path parameters | `/posts/:id` | Always |
-| Query string | `?page=2&per_page=20` | Always |
-| JSON body | `{"title": "Hello"}` | `Content-Type: application/json` (or `application/*+json`) |
-| Form body | `title=Hello` | `application/x-www-form-urlencoded` or `multipart/form-data` |
-
-So one contract describes everything an endpoint takes — the blog's `UpdatePost` contract lists both the `id` from the path and the fields from the body:
-
-```crystal [src/contracts/posts/update_post_contract.cr]
-class Posts::UpdatePostContract < RequestValidation::Contract
-  schema do
-    required :id, Int64                                               # from the path
-    optional :title, String, filled: true, strip: true, max_size: 200 # from the body
-    optional :body, String, filled: true, max_size: 20_000
-  end
-end
+```json
+{"errors": [{"source": "request", "path": ["title"], "code": "missing", "params": {}}]}
 ```
 
-When the same field name appears in more than one place:
+Call `validate` once, on the first line, before doing any work. Contracts come from the [request_validation](https://github.com/shootingfly/request-validation) library, which Runcobo installs for you.
 
-- a **path parameter** always wins;
-- a **JSON body** value replaces a query value;
-- a **form body** value is added alongside the query value, so a field sent in both fails with `multiple_values`.
+## One contract, the whole request
 
-A request body with any other `Content-Type` is rejected with `415`. Bodies are size-limited — see [Limits](#limits).
-
-::: info Every method reads its body
-`GET` and `HEAD` requests are read the same way as `POST`: a JSON or form body counts. See the [FAQ](/faq#does-a-get-request-accept-a-json-body) for when to use one.
-:::
-
-### When validation fails
-
-`validate` raises, the action stops, and Runcobo responds with every problem it found — see [Error responses](#error-responses). Call it once, at the top of the action, before doing any work.
-
-## Fields
+A contract doesn't care where a field comes from. Path, query and body are read together:
 
 ```crystal
 schema do
-  required :name, Type, **options
-  optional :name, Type, **options
+  required :id, Int64                      # from the path, /posts/:id
+  optional :notify, Bool                   # from the query, ?notify=true
+  optional :title, String, filled: true    # from the body
 end
 ```
 
-### Types
+The body can be JSON, a form or a multipart form. When the same name appears twice, a path parameter always wins, and a JSON body wins over the query. A form value sent next to a query value of the same name fails with `multiple_values`.
 
-| Type | From query, path and form | From JSON |
-| --- | --- | --- |
-| `String` | Kept as-is | Must be a JSON string |
-| `Int32`, `Int64` | Decimal integer string, e.g. `"42"`, `"-7"` | Must be a JSON integer in range |
-| `Float64` | Decimal or exponent string | JSON integer or float |
-| `Bool` | Exactly `"true"` or `"false"` | Must be `true` or `false` |
-| `Array(T)` of the above | Repeated keys: `?tag=a&tag=b` | A JSON array |
-| Another contract | — | A nested JSON object |
-| `Array(T)` of a contract | — | A JSON array of objects |
-| `JSON::Any` | — | Any JSON value, unvalidated |
+`GET` and `HEAD` bodies are read too; [the FAQ](/faq#does-a-get-request-accept-a-json-body) says when that's useful. Bodies are limited to 1 MiB unless you [change it](/guide/uploads#change-the-size-limit).
 
-JSON input is **never coerced**: `{"age": "42"}` fails with `invalid_type`. Query and form values are strings by nature, so they are converted — strictly.
+## Required, optional and `null`
 
-A scalar field sent twice (`?id=1&id=2`) fails with `multiple_values` instead of silently picking one.
-
-### Required, optional and null
-
-| Declaration | Field missing | Field is `null` | Output type |
+| Declaration | Left out | `null` | You get |
 | --- | --- | --- | --- |
 | `required :age, Int32` | ❌ `missing` | ❌ `null_not_allowed` | `Int32` |
 | `required :age, Int32, nullable: true` | ❌ `missing` | ✅ | `Int32?` |
 | `optional :age, Int32` | ✅ | ❌ `null_not_allowed` | `Int32?` |
 | `optional :age, Int32, nullable: true` | ✅ | ✅ | `Int32?` |
 
-`required` only checks presence — an empty string `""`, `0` and `false` are all present. Use `filled: true` to reject empty strings.
+`required` only asks that the field is there. An empty string passes, so add `filled: true` to refuse it.
 
-### Missing vs null
+### "Not sent" or `null`?
 
-Every field gets a `<name>_present?` method. It tells "the client didn't send it" apart from "the client sent `null`" — essential for `PATCH` endpoints:
+In a `PATCH`, leaving a field out and setting it to `null` mean different things. Every field has a `_present?` method that tells them apart:
 
 ```crystal
-class Profiles::UpdateProfileContract < RequestValidation::Contract
-  schema do
-    optional :bio, String, nullable: true
-  end
-end
-
-# {}            → bio_present? == false  → leave the bio alone
-# {"bio": null} → bio_present? == true, bio == nil → clear the bio
-# {"bio": "Hi"} → bio_present? == true, bio == "Hi" → update it
-if input.bio_present?
-  profile.bio = input.bio
-end
+optional :bio, String, nullable: true
 ```
 
-### Constraints
+| The client sends | `bio_present?` | `bio` | Meaning |
+| --- | --- | --- | --- |
+| `{}` | `false` | `nil` | Leave it alone |
+| `{"bio": null}` | `true` | `nil` | Clear it |
+| `{"bio": "Hi"}` | `true` | `"Hi"` | Change it |
 
-Common checks can be declared on the field:
+[Partial updates](/guide/query-recipes#partial-updates) shows the query that goes with it.
+
+## Types
+
+| Type | In a path, query or form | In JSON |
+| --- | --- | --- |
+| `String` | Any text | A string |
+| `Int32`, `Int64` | `42`, `-7` | An integer in range |
+| `Float64` | A decimal or exponent | Any number |
+| `Bool` | Exactly `true` or `false` | `true` or `false` |
+| `Array(T)` of these | `?tag=a&tag=b` | An array |
+| Another contract, or an array of one | — | An object, or an array of them |
+| `JSON::Any` | — | Anything, unchecked |
+
+JSON is taken at its word: `{"age": "42"}` fails with `invalid_type`, because a string isn't a number. Everything in a URL or a form is text, so there `42` is converted, strictly.
+
+Sending a single value twice (`?id=1&id=2`) fails with `multiple_values`. Runcobo doesn't pick one for you.
+
+## Constraints
 
 ```crystal
 schema do
   required :title, String, filled: true, strip: true, min_size: 3, max_size: 80
   required :quantity, Int64, gteq: 1, lteq: 100
-  optional :ratio, Float64, gt: 0.0, lt: 1.0
-  optional :tags, Array(String), max_size: 5, items: {filled: true, max_size: 30}
   optional :sort, String, allowed_values: ["newest", "oldest"]
+  optional :tags, Array(String), max_size: 5, items: {filled: true, max_size: 30}
 end
 ```
 
-| Option | Applies to | Fails with |
+| Option | For | Error code |
 | --- | --- | --- |
-| `filled: true` | strings, arrays | `filled` |
-| `min_size:`, `max_size:`, `size:` | strings, arrays | `min_size`, `max_size`, `size` |
-| `gt:`, `gteq:`, `lt:`, `lteq:` | numbers | `gt`, `gteq`, `lt`, `lteq` |
-| `allowed_values: [...]` | strings | `enum` |
-| `strip: true` | strings | — ignores surrounding whitespace *while checking*; the value itself is unchanged |
-| `allow_blank: true` | strings, arrays | — skips the constraints for `""` or `[]` |
-| `items: {...}` | arrays of scalars | the item's own codes, with its index in the path: `["tags", 2]` |
+| `filled: true` | Strings, arrays | `filled` |
+| `min_size:`, `max_size:`, `size:` | Strings, arrays | the option's name |
+| `gt:`, `gteq:`, `lt:`, `lteq:` | Numbers | the option's name |
+| `allowed_values: [...]` | Strings | `enum` |
+| `items: {...}` | Each element of an array | the element's code, with its index: `["tags", 2]` |
+| `strip: true` | Strings | none: it ignores surrounding spaces while checking |
+| `allow_blank: true` | Strings, arrays | none: it skips the checks for `""` or `[]` |
 
-Constraint errors carry their limit in `params`: `{"code": "gteq", "params": {"num": 1}}`, or for `allowed_values`, `{"code": "enum", "params": {"list": "newest, oldest"}}`.
+`strip: true` doesn't change the value. Call `.strip` before you save it.
 
-`items:` takes the same string and number options for each element, checked after the array's own constraints pass.
+Values can be constants, such as `allowed_values: SORTS`. An option that makes no sense, such as `gt:` on a `String`, doesn't compile.
 
-Sizes, bounds and `allowed_values` can also be constants, such as `allowed_values: SORTS` with `SORTS = ["newest", "oldest"]`.
+## Objects inside objects
 
-Invalid declarations — an unknown option, `gt:` on a `String`, a negative size — are compile errors.
-
-### Arrays and nested contracts
+Use a contract as a type:
 
 ```crystal
 class AddressContract < RequestValidation::Contract
@@ -180,18 +135,18 @@ class Orders::CreateOrderContract < RequestValidation::Contract
 end
 ```
 
-`input.shipping` is an `AddressContract::Output`, not a hash. A field can also hold an array of objects — `Array(AddressContract)`. Errors inside nested values report their full path, including array indexes:
+`input.shipping.city` is a `String`. Errors say exactly where they are:
 
 ```json
 {"source": "request", "path": ["items", 1], "code": "invalid_type", "params": {"expected": "Int64"}}
 {"source": "request", "path": ["shipping", "city"], "code": "missing", "params": {}}
 ```
 
-Multi-dimensional arrays are not supported. `JSON::Any` is the escape hatch for free-form data; validate its shape yourself.
+Arrays of arrays aren't supported. For free-form data, take `JSON::Any` and check it yourself.
 
 ## Rules
 
-Use `rule` for checks that involve several fields or business logic. List the fields it depends on; the block receives their converted values, then an `errors` object:
+A `rule` checks what a single field can't express. Name the fields it needs, and the block gets their values, then `errors`:
 
 ```crystal
 class Users::CreateUserContract < RequestValidation::Contract
@@ -213,28 +168,15 @@ class Users::CreateUserContract < RequestValidation::Contract
 end
 ```
 
-- A rule runs only when all its fields passed their type and constraint checks — you never see half-validated values.
-- Required non-nullable fields arrive as `T`; optional or nullable ones as `T?`.
-- `errors.add(field, code, params)` reports a field error; `errors.base(code)` reports an error about the whole input.
-- `errors.present?(:field)` tells you whether a dependency was sent.
-- A rule without fields is written `rule do |errors| ... end`.
-- Exceptions raised inside a rule are **not** turned into validation errors; they propagate as real errors.
+- A rule runs only if its fields passed their own checks, so you never see a half-checked value.
+- `errors.add(field, code, params)` blames a field. `errors.base(code)` blames the whole input.
+- `errors.present?(:field)` says whether a field was sent.
+- You choose the codes. Submitted values are never repeated in the response, so a rule can check a password.
+- An exception in a rule is a bug, not a validation error, and is reported as one.
 
-Error codes are yours to choose. Runcobo never includes the submitted values in error responses, so rules can safely check passwords and tokens.
+### Rules that need data
 
-## Unknown fields
-
-By default, fields not declared in the contract are **stripped**: they're ignored and don't appear in `input`. To reject them with an `unexpected_key` error, pass `strict: true`:
-
-```crystal
-input = validate(CreatePostContract, strict: true)
-```
-
-Nested contracts always reject unknown keys, regardless of the parent's setting.
-
-## Contracts with dependencies
-
-Contracts are ordinary classes, so they can take constructor arguments. Pass `validate` an instance instead of the class:
+A contract is a class, so it can take arguments. Pass `validate` an instance:
 
 ```crystal [src/contracts/transfers/create_transfer_contract.cr]
 class Transfers::CreateTransferContract < RequestValidation::Contract
@@ -252,60 +194,47 @@ class Transfers::CreateTransferContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/transfers.cr]
-abstract class Transfers < Blog::BaseAction
-  post "/transfers", :create_transfer do
-    input = validate(CreateTransferContract.new(transfer_limit))
-    # ...
-  end
-
-  private def transfer_limit : Int64
-    10_000_i64   # e.g. looked up for the signed-in account
-  end
-end
+```crystal
+input = validate(CreateTransferContract.new(account.limit))
 ```
 
-With an instance, the contract's own `unknown_keys` setting decides whether unknown fields are stripped or rejected.
+## Fields you didn't declare
+
+They're dropped, and don't appear in `input`. To refuse them with `unexpected_key`:
+
+```crystal
+input = validate(CreatePostContract, strict: true)
+```
+
+An object inside the input always refuses unknown fields. A contract passed as an instance uses its own `unknown_keys` setting.
 
 ## Error responses
 
-Every failure is answered with a JSON body listing all problems:
+Each error has four parts:
 
-```json
-{
-  "errors": [
-    {"source": "request", "path": ["id"],    "code": "gt",     "params": {"num": 0}},
-    {"source": "request", "path": ["title"], "code": "filled", "params": {}}
-  ]
-}
-```
-
-| Field | Meaning |
+| | |
 | --- | --- |
-| `source` | `request` for contract errors; `json`, `form` or `body` when the body itself can't be read or isn't a JSON object; `file` for [uploads](/guide/uploads); `cursor` for a [pagination cursor](/guide/pagination); `headers` for a cross-site [session](/guide/cookies#session) request |
-| `path` | Field names and array indexes to the offending value; `[]` means the input as a whole |
-| `code` | A stable, machine-readable code — translate it on the client |
-| `params` | Extra details, such as the expected type or a limit |
-
-### Status codes
+| `source` | `request` for a contract. `json`, `form` or `body` when the body can't be read, `file` for an [upload](/guide/uploads), `cursor` for a [cursor](/guide/pagination#pages-by-cursor), `headers` for a cross-site [session](/guide/cookies#session) request |
+| `path` | Where: field names and array indexes. `[]` means the whole input |
+| `code` | What went wrong, for a program to read |
+| `params` | Details, such as `{"num": 1}` for a limit or `{"list": "newest, oldest"}` for `allowed_values` |
 
 | Status | When | Codes |
 | --- | --- | --- |
-| `422` | The input doesn't satisfy the contract | `missing`, `invalid_type`, `null_not_allowed`, `multiple_values`, `unexpected_key`, constraint and rule codes |
-| `422` | The JSON body isn't an object, e.g. an array | `expected_object` |
+| `422` | The input breaks the contract | `missing`, `invalid_type`, `null_not_allowed`, `multiple_values`, `unexpected_key`, and those of constraints and rules |
+| `422` | The JSON body isn't an object, or a cursor can't be read | `expected_object`, `invalid_cursor` |
 | `400` | The body can't be parsed | `invalid_json`, `invalid_multipart` |
 | `413` | The body is too large | `body_too_large`, `too_many_files`, `too_many_fields` |
-| `415` | A body with an unsupported `Content-Type` | `unsupported_media_type` |
-| `422` | A pagination cursor that can't be read | `invalid_cursor` |
-| `403` | A cross-site non-`GET` request that uses `session` | `cross_site_request` |
+| `415` | The `Content-Type` isn't supported | `unsupported_media_type` |
+| `403` | A cross-site request uses `session` | `cross_site_request` |
 
-If the body can't be read (`400`, `413`, `415`) or isn't a JSON object (`expected_object`), that error is returned on its own; otherwise all contract errors are returned together.
+A body that can't be read is reported alone. Contract errors come all together.
 
-### Customizing the response
+### Change the error body
 
-Override `render_validation_errors` — in `Blog::BaseAction` to change it everywhere:
+Override `render_validation_errors` in your base action:
 
-```crystal
+```crystal [src/actions/base_action.cr]
 abstract class Blog::BaseAction < ::BaseAction
   protected def render_validation_errors(issues : Array(Runcobo::Validation::Issue), *, status_code : Int32) : HTTP::Server::Context
     render_json({
@@ -316,11 +245,10 @@ abstract class Blog::BaseAction < ::BaseAction
 end
 ```
 
-Each `Runcobo::Validation::Issue` has `source`, `path`, `code` and `params`. To add text in the reader's language, map each code to a translation — see [Validation errors](/guide/i18n#validation-errors).
+To add a message in the reader's language, see [Translate validation errors](/guide/i18n#translate-validation-errors).
 
-### Gathering input another way
-
-Every `validate` reads its input from `contract_input` and turns the contract's errors into issues with `validation_issues`. Override them in a base action when an API keeps rules of its own, for example a service moved from another framework whose clients expect its parameter precedence and error order:
+::: details Match the rules of an API you're replacing
+`validate` reads its input from `contract_input`, and turns errors into issues with `validation_issues`. Override them when existing clients expect other rules:
 
 ```crystal
 abstract class Legacy::BaseAction < ::BaseAction
@@ -340,8 +268,5 @@ abstract class Legacy::BaseAction < ::BaseAction
 end
 ```
 
-A `RequestValidation::Input` (`Hash(String, JSON::Any)`) is validated as JSON. Only the input changes: OpenAPI checks in specs, body limits and `render_validation_errors` work as before.
-
-## Limits
-
-Request bodies are capped at **1 MiB** by default. See [Request Bodies & Uploads](/guide/uploads#body-size-limit) to change it per action.
+A `RequestValidation::Input`, which is a `Hash(String, JSON::Any)`, is checked by the rules for JSON.
+:::
