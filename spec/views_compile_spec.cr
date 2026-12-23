@@ -51,6 +51,16 @@ describe "view configuration diagnostics" do
   it "lets Runcobo.views replace the default root" do
     run_default_views_fixture("src/custom.cr").should eq(%({"custom":true}\n))
   end
+
+  {"water", "ecr"}.each do |engine|
+    it "renders Jbuilder partials when the default engine is #{engine}" do
+      run_default_views_fixture("src/#{engine}.cr").should eq(%({"id":1,"title":"Hello"}\n))
+    end
+  end
+
+  it "keeps the Jbuilder templates an application registered itself" do
+    run_default_views_fixture("src/own_templates.cr").should eq(%({"id":1,"title":"Hello"}\n))
+  end
 end
 
 # The fixture is compiled from its own directory, as an application would be.
