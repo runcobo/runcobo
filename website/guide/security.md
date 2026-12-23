@@ -24,7 +24,7 @@ Runcobo closes the common holes by default and leaves the rest visible in your c
 Read input only through `validate`. It checks the path, query and body together and gives you typed values:
 
 ```crystal
-call do
+patch "/posts/:id", :update_post, before: authenticate do
   input = validate(UpdatePostContract)   # anything below this line has valid input
   # ...
 end
@@ -47,14 +47,12 @@ Keep it that way: don't build SQL strings with interpolation in hand-written cod
 
 ## Authenticate before reading the body
 
-Put authentication in a `before` [filter](/guide/filters), usually on a base class, and fail closed:
+Put authentication in a `before` [filter](/guide/filters), defined in the base action, and fail closed:
 
-```crystal [src/actions/admin_action.cr]
+```crystal [src/actions/base_action.cr]
 require "crypto/subtle"
 
-abstract class Blog::AdminAction < Blog::BaseAction
-  before authenticate
-
+abstract class Blog::BaseAction < ::BaseAction
   private def authenticate
     expected = ENV["BLOG_ADMIN_TOKEN"]?
     given = request.headers["Authorization"]?.try(&.lchop?("Bearer "))
@@ -66,10 +64,12 @@ abstract class Blog::AdminAction < Blog::BaseAction
 end
 ```
 
+Ask for it on an action with `before: authenticate`, or for a whole class with `before authenticate` above its actions.
+
 - A `before` filter runs before the body is read, so an unauthenticated client can't make the server parse a large upload.
 - **Fail closed:** a missing configuration value must deny, not allow.
 - Compare secrets with `Crypto::Subtle.constant_time_compare`, not `==`, so response timing doesn't reveal how much of a token was right.
-- Prefer one protected base class over remembering a filter on every action. Opt specific actions out with [`skip`](/guide/filters#skipping-an-inherited-filter), so the exceptions are explicit.
+- When most of a class needs signing in, protect the class and opt the public actions out with [`skip:`](/guide/filters#skipping-an-inherited-filter), so the exceptions are explicit and a new action starts out protected.
 - **Authorization is separate:** after authenticating, check that *this* user may touch *this* record, typically by including the owner in the query (`WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)`).
 
 ## Escaping HTML
@@ -176,15 +176,21 @@ HTML applications should also set a `Content-Security-Policy`.
 
 ## Rate limiting
 
-`rate_limit` caps how often a client may call an action. Like filters, it's inherited, and each action counts on its own:
+`rate_limit` caps how often a client may call an action. Write it on an action, or at the top of a class to limit every action in it; each action still counts on its own:
 
 ```crystal
-class Sessions::CreateSession < BaseAction
-  post "/sessions"
-  rate_limit to: 10, within: 1.minute
+abstract class Sessions < Blog::BaseAction
   rate_limit to: 100, within: 1.hour, by: request.headers["X-Api-Key"]?, name: "api_key"
+
+  post "/sessions", :create_session, rate_limit: {to: 10, within: 1.minute} do
+    # ...
+  end
 end
 ```
+
+::: warning Failed sign-ins behind a class's filter aren't counted
+An action's `rate_limit:` runs before the action's own filters but **after** filters at the top of its class. With `before authenticate` up there, a request with a wrong token is refused before the limit sees it, so guessing tokens is never slowed down. To count those requests, write `rate_limit` above `before authenticate` in the class, or put `before: authenticate` on the action — see [Rate limits](/guide/filters#rate-limits).
+:::
 
 `by` is evaluated in the action and defaults to `request.remote_ip`; a request for which it is `nil` isn't counted by that limit. Configure [trusted proxies](/guide/proxies) behind a load balancer. Give each limit on an action its own `name`. A request over a limit gets a `429` with `Retry-After`; override `rate_limited(retry_after)` on a base action to render something else.
 
@@ -196,7 +202,8 @@ In specs, counts start from zero in every example, and the OpenAPI checks don't 
 
 - [ ] Every action reads input with `validate`, and contracts bound sizes and ranges.
 - [ ] No SQL is built by string interpolation.
-- [ ] Authentication is a `before` filter on a base class, and fails closed.
+- [ ] Authentication is a `before` filter, and fails closed.
+- [ ] Attempts to sign in are rate limited, and the limit runs before the filter that refuses them.
 - [ ] Records are scoped to the user who may access them.
 - [ ] Untrusted values never go into Water attributes or `text` unescaped.
 - [ ] Cookie-authenticated forms use `session`, or check `Origin` themselves.

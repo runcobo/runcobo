@@ -33,15 +33,15 @@ See [Installation](/guide/installation).
 
 See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| Group code | By layer or by feature package | By business area: `src/actions/posts/` |
-| One endpoint | A method on a controller class | `create_post.cr`, one class |
-| Its input | A request DTO record | `create_post_contract.cr` |
-| Its JSON | A response DTO serialized by Jackson | `create_post.jbuilder` |
-| Wiring | Component scanning | `require "./actions/**"` in `src/app.cr` |
+| Group code | By layer or by feature package | By business area: `src/actions/posts.cr` |
+| One endpoint | A method on a controller class | `post "/posts", :create_post do` in that file |
+| Its input | A request DTO record | `src/contracts/posts/create_post_contract.cr` |
+| Its JSON | A response DTO serialized by Jackson | `src/views/posts/create_post.jbuilder` |
+| Wiring | Component scanning | `require "./actions/**"` and `"./contracts/**"` in `src/app.cr` |
 
 See [Project Structure](/guide/project-structure).
 
@@ -49,7 +49,7 @@ See [Project Structure](/guide/project-structure).
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| Handle a request | `@PostMapping` method in a `@RestController` | `class Posts::CreatePost < Blog::BaseAction` with `call do ... end` |
+| Handle a request | `@PostMapping` method in a `@RestController` | `post "/posts", :create_post do ... end` in `Posts` |
 | Read typed input | `@Valid @RequestBody CreatePostRequest req` | `input = validate(CreatePostContract)` |
 | Read a header | `@RequestHeader("X-Key") String key` | `request.headers["X-Key"]?` |
 | Raw body | `@RequestBody String body` | `raw_body` |
@@ -68,10 +68,8 @@ PostResponse create(@Valid @RequestBody CreatePostRequest req) {
 
 ```crystal
 # Runcobo
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201   # → create_post.jbuilder
@@ -85,7 +83,7 @@ See [Actions](/guide/actions).
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| Declare | `@GetMapping("/posts/{id}")` | `get "/posts/:id"` |
+| Declare | `@GetMapping("/posts/{id}")` | `get "/posts/:id", :show_post do` |
 | Other methods | `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping` | `post`, `put`, `patch`, `delete`, `options`, `head` |
 | Prefix | `@RequestMapping("/posts")` on the class | Write the full path on each action |
 | Path variable | `@PathVariable Long id` | `required :id, Int64` in the contract |
@@ -132,11 +130,11 @@ See [Responses](/guide/responses).
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| Run before handlers | `HandlerInterceptor#preHandle` | `before authenticate` |
-| Run after | `postHandle` / `afterCompletion` | `after record_view` |
+| Run before handlers | `HandlerInterceptor#preHandle` | `before: authenticate` on an action |
+| Run after | `postHandle` / `afterCompletion` | `after: record_view` on an action |
 | Stop the request | Return `false` from `preHandle` | Render, then `return byebye` |
-| Protect a group | Path patterns in `addInterceptors` or Spring Security rules | Inherit from a base action that declares the filter |
-| Exempt one endpoint | `excludePathPatterns` | `skip authenticate` |
+| Protect a group | Path patterns in `addInterceptors` or Spring Security rules | `before authenticate` at the top of the class |
+| Exempt one endpoint | `excludePathPatterns` | `skip: authenticate` on the action |
 
 See [Filters](/guide/filters).
 
@@ -172,7 +170,7 @@ See [Migrations](/cli/database).
 
 | Task | Spring Boot | Runcobo |
 | --- | --- | --- |
-| JSON shape | Response DTO + Jackson annotations | A `.jbuilder` file beside the action |
+| JSON shape | Response DTO + Jackson annotations | A `.jbuilder` file named after the action |
 | Reuse a shape | A shared DTO | `json.partial! "posts/partials/post", post: post` |
 | HTML | Thymeleaf | ECR (`.ecr`) or Water (`.water`), compiled in |
 | HTML partial | A Thymeleaf fragment with `th:replace` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
@@ -257,7 +255,7 @@ See [Cookies & Sessions](/guide/cookies).
 | CSRF | On by default in Spring Security | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Spring Security defaults | Set them in a `before` filter |
 | Behind a proxy | `server.forward-headers-strategy` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
-| Rate limiting | Not built in; a library such as Bucket4j | `rate_limit to: 10, within: 1.minute` on an action |
+| Rate limiting | Not built in; a library such as Bucket4j | `rate_limit: {to: 10, within: 1.minute}` on an action |
 
 See [Security](/guide/security).
 

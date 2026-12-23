@@ -33,15 +33,15 @@ See [Installation](/guide/installation).
 
 See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| Group code | `app/Http/Controllers`, `app/Models` | By business area: `src/actions/posts/` |
-| One endpoint | A controller method, or an invokable controller | `create_post.cr`, one class |
-| Its input | A Form Request, `php artisan make:request` | `create_post_contract.cr` |
-| Its JSON | An API Resource, `php artisan make:resource` | `create_post.jbuilder` |
-| Wiring | `routes/api.php` | `require "./actions/**"` in `src/app.cr` |
+| Group code | `app/Http/Controllers`, `app/Models` | By business area: `src/actions/posts.cr` |
+| One endpoint | A controller method, or an invokable controller | `post "/posts", :create_post do` in that file |
+| Its input | A Form Request, `php artisan make:request` | `src/contracts/posts/create_post_contract.cr` |
+| Its JSON | An API Resource, `php artisan make:resource` | `src/views/posts/create_post.jbuilder` |
+| Wiring | `routes/api.php` | `require "./actions/**"` and `"./contracts/**"` in `src/app.cr` |
 
 See [Project Structure](/guide/project-structure).
 
@@ -49,7 +49,7 @@ See [Project Structure](/guide/project-structure).
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| Handle a request | `public function store(StorePostRequest $request)` | `class Posts::CreatePost < Blog::BaseAction` with `call do ... end` |
+| Handle a request | `public function store(StorePostRequest $request)` | `post "/posts", :create_post do ... end` in `Posts` |
 | Read typed input | `$request->validated()`, an array | `input = validate(CreatePostContract)`, typed |
 | Read a header | `$request->header('X-Key')` | `request.headers["X-Key"]?` |
 | Raw body | `$request->getContent()` | `raw_body` |
@@ -71,10 +71,8 @@ public function store(StorePostRequest $request)
 
 ```crystal
 # Runcobo
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201   # → create_post.jbuilder
@@ -88,7 +86,7 @@ See [Actions](/guide/actions).
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| Declare | `Route::get('/posts/{post}', [PostController::class, 'show'])` | `get "/posts/:id"` |
+| Declare | `Route::get('/posts/{post}', [PostController::class, 'show'])` | `get "/posts/:id", :show_post do` |
 | Other methods | `Route::post`, `put`, `patch`, `delete`, `options` | `post`, `put`, `patch`, `delete`, `options`, `head` |
 | Prefix | `Route::prefix('admin')->group(...)` | Write the full path on each action |
 | Path variable | `{post}`, often bound to a model | `required :id, Int64` in the contract |
@@ -135,11 +133,11 @@ See [Responses](/guide/responses).
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| Run before handlers | Middleware: code before `$next($request)` | `before authenticate` |
-| Run after | Code after `$next($request)` | `after record_view` |
+| Run before handlers | Middleware: code before `$next($request)` | `before: authenticate` on an action |
+| Run after | Code after `$next($request)` | `after: record_view` on an action |
 | Stop the request | Return a response instead of calling `$next` | Render, then `return byebye` |
-| Protect a group | `Route::middleware('auth:sanctum')->group(...)` | Inherit from a base action that declares the filter |
-| Exempt one endpoint | `->withoutMiddleware(...)` | `skip authenticate` |
+| Protect a group | `Route::middleware('auth:sanctum')->group(...)` | `before authenticate` at the top of the class |
+| Exempt one endpoint | `->withoutMiddleware(...)` | `skip: authenticate` on the action |
 
 See [Filters](/guide/filters).
 
@@ -175,7 +173,7 @@ See [Migrations](/cli/database).
 
 | Task | Laravel | Runcobo |
 | --- | --- | --- |
-| JSON shape | An API Resource's `toArray()` | A `.jbuilder` file beside the action |
+| JSON shape | An API Resource's `toArray()` | A `.jbuilder` file named after the action |
 | Reuse a shape | Nest one Resource in another | `json.partial! "posts/partials/post", post: post` |
 | HTML | Blade | ECR (`.ecr`) or Water (`.water`), compiled in |
 | HTML partial | `@include('posts.post')`, or a Blade component | `<%= partial "posts/partials/post" %>`, sees the template's variables |
@@ -260,7 +258,7 @@ See [Cookies & Sessions](/guide/cookies).
 | CSRF | On by default for `web` routes | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Your own middleware | Set them in a `before` filter |
 | Behind a proxy | `$middleware->trustProxies(at: [...])` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
-| Rate limiting | The `throttle` middleware and `RateLimiter::for` | `rate_limit to: 10, within: 1.minute` on an action |
+| Rate limiting | The `throttle` middleware and `RateLimiter::for` | `rate_limit: {to: 10, within: 1.minute}` on an action |
 
 See [Security](/guide/security).
 

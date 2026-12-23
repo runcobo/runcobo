@@ -33,15 +33,15 @@ See [Installation](/guide/installation).
 
 See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| Group code | `app/controllers`, `app/models`, `app/views` | By business area: `src/actions/posts/` |
-| One endpoint | An action method on a controller | `create_post.cr`, one class |
-| Its input | Strong parameters + model validations | `create_post_contract.cr` |
-| Its JSON | `app/views/posts/create.json.jbuilder` | `create_post.jbuilder` |
-| Wiring | `config/routes.rb` + autoloading | `require "./actions/**"` in `src/app.cr` |
+| Group code | `app/controllers`, `app/models`, `app/views` | By business area: `src/actions/posts.cr` |
+| One endpoint | An action method on a controller | `post "/posts", :create_post do` in that file |
+| Its input | Strong parameters + model validations | `src/contracts/posts/create_post_contract.cr` |
+| Its JSON | `app/views/posts/create.json.jbuilder` | `src/views/posts/create_post.jbuilder` |
+| Wiring | `config/routes.rb` + autoloading | `require "./actions/**"` and `"./contracts/**"` in `src/app.cr` |
 
 See [Project Structure](/guide/project-structure).
 
@@ -49,7 +49,7 @@ See [Project Structure](/guide/project-structure).
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| Handle a request | `def create` in `PostsController` | `class Posts::CreatePost < Blog::BaseAction` with `call do ... end` |
+| Handle a request | `def create` in `PostsController` | `post "/posts", :create_post do ... end` in `Posts` |
 | Read typed input | `params.expect(post: [:title, :body])`, all strings | `input = validate(CreatePostContract)`, typed |
 | Read a header | `request.headers["X-Key"]` | `request.headers["X-Key"]?` |
 | Raw body | `request.raw_post` | `raw_body` |
@@ -71,10 +71,8 @@ end
 
 ```crystal
 # Runcobo
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201   # → create_post.jbuilder
@@ -88,7 +86,7 @@ See [Actions](/guide/actions).
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| Declare | `get "/posts/:id", to: "posts#show"` or `resources :posts` | `get "/posts/:id"` |
+| Declare | `get "/posts/:id", to: "posts#show"` or `resources :posts` | `get "/posts/:id", :show_post do` |
 | Other methods | `post`, `put`, `patch`, `delete`, `match` | `post`, `put`, `patch`, `delete`, `options`, `head` |
 | Prefix | `namespace :admin` or `scope` | Write the full path on each action |
 | Path variable | `params[:id]`, a string | `required :id, Int64` in the contract |
@@ -135,11 +133,11 @@ See [Responses](/guide/responses).
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| Run before handlers | `before_action :authenticate` | `before authenticate` |
-| Run after | `after_action :record_view` | `after record_view` |
+| Run before handlers | `before_action :authenticate` | `before: authenticate` on an action |
+| Run after | `after_action :record_view` | `after: record_view` on an action |
 | Stop the request | Render or redirect inside the callback | Render, then `return byebye` |
-| Protect a group | Declare it in a parent controller | Inherit from a base action that declares the filter |
-| Exempt one endpoint | `skip_before_action :authenticate` | `skip authenticate` |
+| Protect a group | Declare it in a parent controller | `before authenticate` at the top of the class |
+| Exempt one endpoint | `skip_before_action :authenticate` | `skip: authenticate` on the action |
 
 See [Filters](/guide/filters).
 
@@ -175,7 +173,7 @@ See [Migrations](/cli/database).
 
 | Task | Rails | Runcobo |
 | --- | --- | --- |
-| JSON shape | Jbuilder view in `app/views` | A `.jbuilder` file beside the action |
+| JSON shape | Jbuilder view in `app/views` | A `.jbuilder` file named after the action |
 | Reuse a shape | `json.partial! "posts/post", post: post` | `json.partial! "posts/partials/post", post: post` |
 | HTML | ERB | ECR (`.ecr`) or Water (`.water`), compiled in |
 | HTML partial | `<%= render "posts/post", post: post %>` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
@@ -260,7 +258,7 @@ See [Cookies & Sessions](/guide/cookies).
 | CSRF | On by default for HTML forms | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Set by default | Set them in a `before` filter |
 | Behind a proxy | `config.action_dispatch.trusted_proxies` | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
-| Rate limiting | `rate_limit to: 10, within: 3.minutes` in a controller | `rate_limit to: 10, within: 1.minute` on an action |
+| Rate limiting | `rate_limit to: 10, within: 3.minutes` in a controller | `rate_limit: {to: 10, within: 1.minute}` on an action |
 
 See [Security](/guide/security).
 

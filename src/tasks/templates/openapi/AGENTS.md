@@ -4,7 +4,7 @@
 `config/openapi/openapi.yml` turns on documentation generated from the code. Code describes behavior; each `openapi do ... end` block describes the documentation and goes after the code it documents. Run `bin/cobo openapi` after changing an interface, and commit `swagger/`.
 
 ```crystal
-# src/actions/posts/create_post_contract.cr
+# src/contracts/posts/create_post_contract.cr
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
@@ -21,17 +21,15 @@ end
 ```
 
 ```crystal
-# src/actions/posts/create_post.cr
-class Posts::CreatePost < BaseAction
-  post "/posts"
-
-  call do
+# src/actions/posts.cr
+abstract class Posts < BaseAction
+  post "/posts", :create_post do
     input = validate(CreatePostContract)
-    cover = uploads("cover").first?
-    render :create_post, status_code: 201
+    cover = uploads("cover").first? # call upload here, not in a helper: the document is checked against it
+    render status_code: 201
   end
 
-  openapi do
+  openapi :create_post do # below its endpoint; in an action written as a class, openapi do
     summary "Create a post"
     file :cover, optional: true, desc: "Cover image", eg: "cover.png", content_types: ["image/png"]
     response 201, :create_post
@@ -41,7 +39,7 @@ end
 ```
 
 ```crystal
-# src/actions/posts/create_post.jbuilder
+# src/views/posts/create_post.jbuilder
 json.id post.id
 json.title post.title
 json.review_score post.review_score # not declared below, so not documented

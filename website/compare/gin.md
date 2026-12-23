@@ -33,15 +33,15 @@ See [Installation](/guide/installation).
 
 See the [CLI reference](/cli/).
 
-## One endpoint, three files
+## An endpoint's files
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| Group code | Your own packages | By business area: `src/actions/posts/` |
-| One endpoint | A `func(c *gin.Context)` handler | `create_post.cr`, one class |
-| Its input | A struct with `binding` tags | `create_post_contract.cr` |
-| Its JSON | A struct with `json` tags | `create_post.jbuilder` |
-| Wiring | `r.POST("/posts", createPost)` in `main` | `require "./actions/**"` in `src/app.cr` |
+| Group code | Your own packages | By business area: `src/actions/posts.cr` |
+| One endpoint | A `func(c *gin.Context)` handler | `post "/posts", :create_post do` in that file |
+| Its input | A struct with `binding` tags | `src/contracts/posts/create_post_contract.cr` |
+| Its JSON | A struct with `json` tags | `src/views/posts/create_post.jbuilder` |
+| Wiring | `r.POST("/posts", createPost)` in `main` | `require "./actions/**"` and `"./contracts/**"` in `src/app.cr` |
 
 See [Project Structure](/guide/project-structure).
 
@@ -49,7 +49,7 @@ See [Project Structure](/guide/project-structure).
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| Handle a request | A handler registered with `r.POST` | `class Posts::CreatePost < Blog::BaseAction` with `call do ... end` |
+| Handle a request | A handler registered with `r.POST` | `post "/posts", :create_post do ... end` in `Posts` |
 | Read typed input | `c.ShouldBindJSON(&req)`, then check `err` | `input = validate(CreatePostContract)` |
 | Read a header | `c.GetHeader("X-Key")` | `request.headers["X-Key"]?` |
 | Raw body | `c.GetRawData()` | `raw_body` |
@@ -76,10 +76,8 @@ func (h *Handler) CreatePost(c *gin.Context) {
 
 ```crystal
 # Runcobo
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
-
-  call do
+abstract class Posts < Blog::BaseAction
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201   # → create_post.jbuilder
@@ -93,7 +91,7 @@ See [Actions](/guide/actions).
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| Declare | `r.GET("/posts/:id", showPost)` | `get "/posts/:id"` |
+| Declare | `r.GET("/posts/:id", showPost)` | `get "/posts/:id", :show_post do` |
 | Other methods | `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD` | `post`, `put`, `patch`, `delete`, `options`, `head` |
 | Prefix | `r.Group("/posts")` | Write the full path on each action |
 | Path variable | `c.Param("id")`, a string | `required :id, Int64` in the contract |
@@ -140,11 +138,11 @@ See [Responses](/guide/responses).
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| Run before handlers | Middleware: code before `c.Next()` | `before authenticate` |
-| Run after | Code after `c.Next()` | `after record_view` |
+| Run before handlers | Middleware: code before `c.Next()` | `before: authenticate` on an action |
+| Run after | Code after `c.Next()` | `after: record_view` on an action |
 | Stop the request | `c.AbortWithStatusJSON(...)` | Render, then `return byebye` |
-| Protect a group | `r.Group("/admin", auth)` | Inherit from a base action that declares the filter |
-| Exempt one endpoint | Register it outside the group | `skip authenticate` |
+| Protect a group | `r.Group("/admin", auth)` | `before authenticate` at the top of the class |
+| Exempt one endpoint | Register it outside the group | `skip: authenticate` on the action |
 
 See [Filters](/guide/filters).
 
@@ -180,7 +178,7 @@ See [Migrations](/cli/database).
 
 | Task | Gin | Runcobo |
 | --- | --- | --- |
-| JSON shape | A response struct with `json` tags | A `.jbuilder` file beside the action |
+| JSON shape | A response struct with `json` tags | A `.jbuilder` file named after the action |
 | Reuse a shape | A shared struct | `json.partial! "posts/partials/post", post: post` |
 | HTML | `html/template` via `r.LoadHTMLGlob` | ECR (`.ecr`) or Water (`.water`), compiled in |
 | HTML partial | A named `template` in `html/template` | `<%= partial "posts/partials/post" %>`, sees the template's variables |
@@ -265,7 +263,7 @@ See [Cookies & Sessions](/guide/cookies).
 | CSRF | Not built in | Automatic when an action uses `session` on a non-GET request; otherwise check `Origin` in a `before` filter |
 | Security headers | Your own middleware, or gin-contrib/secure | Set them in a `before` filter |
 | Behind a proxy | `r.SetTrustedProxies([...])`; trusts all by default | `Runcobo::ProxyConfig.new(trusted_proxies: [...])` |
-| Rate limiting | Not built in; a middleware around `golang.org/x/time/rate` | `rate_limit to: 10, within: 1.minute` on an action |
+| Rate limiting | Not built in; a middleware around `golang.org/x/time/rate` | `rate_limit: {to: 10, within: 1.minute}` on an action |
 
 See [Security](/guide/security).
 

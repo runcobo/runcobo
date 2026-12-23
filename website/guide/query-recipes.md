@@ -23,7 +23,7 @@ LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset)::bigint;
 
 The `::bigint` / `::text` casts tell sqlc each parameter's type; using the same name twice reuses one parameter. The generated method takes nilable arguments, so optional contract fields pass straight through:
 
-```crystal [src/actions/comments/search_comments_contract.cr]
+```crystal [src/contracts/comments/search_comments_contract.cr]
 class Comments::SearchCommentsContract < RequestValidation::Contract
   schema do
     optional :post_id, Int64
@@ -35,11 +35,9 @@ class Comments::SearchCommentsContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/comments/search_comments.cr]
-class Comments::SearchComments < Blog::BaseAction
-  get "/comments"
-
-  call do
+```crystal [src/actions/comments.cr]
+abstract class Comments < Blog::BaseAction
+  get "/comments", :search_comments do
     input = validate(SearchCommentsContract)
     pagination = Runcobo::Pagination.new(input.page, input.per_page)
     comments = store.search_comments(post_id: input.post_id, author: input.author, query: input.q,
@@ -49,7 +47,7 @@ class Comments::SearchComments < Blog::BaseAction
 end
 ```
 
-```crystal [src/actions/comments/search_comments.jbuilder]
+```crystal [src/views/comments/search_comments.jbuilder]
 json.array!("comments", comments) do |json, comment|
   json.partial! "comments/partials/comment", comment: comment
 end
@@ -113,7 +111,7 @@ WHERE id = sqlc.arg(id)
 RETURNING id, title, body, created_at, updated_at;
 ```
 
-```crystal [src/actions/posts/update_post_contract.cr]
+```crystal [src/contracts/posts/update_post_contract.cr]
 class Posts::UpdatePostContract < RequestValidation::Contract
   schema do
     required :id, Int64                                               # from the path
@@ -123,11 +121,9 @@ class Posts::UpdatePostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/update_post.cr]
-class Posts::UpdatePost < Blog::AdminAction
-  patch "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  patch "/posts/:id", :update_post, before: authenticate do
     input = validate(UpdatePostContract)
     post = store.update_post?(id: input.id,
       title: input.title.try(&.strip), title_present: input.title_present?,
@@ -149,7 +145,7 @@ Both columns are `NOT NULL`, so the contract doesn't accept `null`. For a nullab
 
 Group writes that must succeed or fail together in `store.transaction`. Creating a post together with its first comment:
 
-```crystal [src/actions/posts/create_post_with_comment_contract.cr]
+```crystal [src/contracts/posts/create_post_with_comment_contract.cr]
 class Posts::CreatePostWithCommentContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, strip: true, max_size: 200
@@ -160,11 +156,9 @@ class Posts::CreatePostWithCommentContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/create_post_with_comment.cr]
-class Posts::CreatePostWithComment < Blog::AdminAction
-  post "/posts/with_comment"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  post "/posts/with_comment", :create_post_with_comment, before: authenticate do
     input = validate(CreatePostWithCommentContract)
     post = store.transaction do |tx|
       created = tx.create_post(title: input.title, body: input.body)

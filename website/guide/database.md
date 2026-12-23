@@ -173,9 +173,9 @@ Start the app with `bin/cobo dev`. It prepares the database and runs `src/main.c
 
 ## 5. Use it in actions
 
-Each endpoint is three files in `src/actions/posts/` — the action, its contract and its template ([why](/guide/project-structure#one-endpoint-three-files)). Showing a post with its comments:
+An endpoint is an action, its contract and its template ([where they go](/guide/project-structure#an-endpoint-and-its-files)). Showing a post with its comments:
 
-```crystal [src/actions/posts/show_post_contract.cr]
+```crystal [src/contracts/posts/show_post_contract.cr]
 class Posts::ShowPostContract < RequestValidation::Contract
   schema do
     required :id, Int64
@@ -183,11 +183,9 @@ class Posts::ShowPostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/show_post.cr]
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
       comments = store.list_comments_for_post(post_id: post.id)
@@ -199,7 +197,7 @@ class Posts::ShowPost < Blog::BaseAction
 end
 ```
 
-```crystal [src/actions/posts/show_post.jbuilder]
+```crystal [src/views/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.updated_at post.updated_at.to_rfc3339
 json.array!("comments", comments) do |json, comment|
@@ -207,7 +205,7 @@ json.array!("comments", comments) do |json, comment|
 end
 ```
 
-```crystal [src/actions/posts/partials/post.jbuilder]
+```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title

@@ -43,6 +43,8 @@ module Runcobo::Tasks
         "src/app.cr"                    => app_cr,
         "src/main.cr"                   => main_cr,
         "src/actions/base_action.cr"    => base_action_cr,
+        "src/contracts/.gitkeep"        => "",
+        "src/views/.gitkeep"            => "",
         "spec/spec_helper.cr"           => spec_helper_cr,
         "public/.gitkeep"               => "",
         "config/locales/app.en.yml"     => APP_LOCALE,
@@ -218,6 +220,7 @@ module Runcobo::Tasks
       lines << %(require "./actions/base_action")
       lines << %(require "./web/handlers") if database?
       lines << %(require "./actions/**")
+      lines << %(require "./contracts/**")
       lines.join("\n") + "\n"
     end
 

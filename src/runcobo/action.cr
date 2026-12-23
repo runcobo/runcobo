@@ -7,6 +7,7 @@ require "./actions/filters"
 require "./actions/live"
 require "./actions/rescuable"
 require "./actions/rate_limit"
+require "./actions/action_group"
 require "./cookies"
 
 module Runcobo
@@ -24,6 +25,7 @@ module Runcobo
     include Runcobo::Live
     include Runcobo::Rescuable
     include Runcobo::RateLimiting
+    include Runcobo::ActionGroup
 
     abstract def call
 

@@ -1,19 +1,14 @@
 ---
-description: Run code around an action with before and after filters; halt requests early; protect a group of actions; skip inherited filters.
+description: Run code around an action with before and after filters; halt requests early; protect one action or a whole class; skip inherited filters.
 ---
 
 # Filters
 
-Filters are methods that run around an action's `call` block. Declare them by name:
+Filters are methods that run before or after an action. Name them on the action that needs them:
 
 ```crystal
-class Pages::ShowPage < Blog::BaseAction
-  get "/pages/:slug"
-
-  before set_cache_headers
-  after record_view
-
-  call do
+abstract class Pages < Blog::BaseAction
+  get "/pages/:slug", :show_page, before: set_cache_headers, after: record_view do
     input = validate(ShowPageContract)
     if page = store.get_page?(slug: input.slug)
       render_json({slug: page.slug, title: page.title})
@@ -34,13 +29,15 @@ end
 
 | Filter | Runs | Typical use |
 | --- | --- | --- |
-| `before` | Before `call` | Authentication, rate limiting, [webhook signatures](/guide/uploads#reading-the-raw-body), rejecting requests cheaply |
-| `after` | After `call` finishes | Auditing, metrics, adding headers |
+| `before` | Before the action's block | Authentication, rate limiting, [webhook signatures](/guide/uploads#reading-the-raw-body), rejecting requests cheaply |
+| `after` | After the block finishes | Auditing, metrics, adding headers |
 
-Filters run in the order they're declared. They work with the raw request — headers, `request.path`, `request.route_params`. Input is validated inside `call`, so load records there, after `validate`, rather than in a filter.
+`before:`, `after:` and `skip:` take one name or several, `before: [authenticate, load_account]`, and run them in that order. To run a filter for every action of a class, write it [at the top of the class](#filters-for-a-whole-class) instead.
+
+Filters work with the raw request — headers, `request.path`, `request.route_params`. Input is validated inside the block, so load records there, after `validate`, rather than in a filter.
 
 ::: tip Authenticate in a before filter
-A `before` filter runs before a JSON body or a multipart upload is read, so it can reject a request cheaply. Put authentication there, in a base class for the actions that need it — see [Protecting a group of actions](#protecting-a-group-of-actions).
+A `before` filter runs before a JSON body or a multipart upload is read, so it can reject a request cheaply. Put authentication there — see [Protecting actions](#protecting-actions).
 :::
 
 ## The request lifecycle
@@ -49,15 +46,15 @@ For every matching request, Runcobo runs these steps in order:
 
 <Flow>
   <FlowStep title="before" note="Authentication, rate limits. Can halt the request." />
-  <FlowStep title="call" code="validate(...)" note="Invalid input → errors are sent, the block stops." />
+  <FlowStep title="The block" code="validate(...)" note="Invalid input → errors are sent, the block stops." />
   <FlowStep title="after" note="Auditing, metrics, headers." />
 </Flow>
 
-`after` filters run only when `call` reaches its end. They're skipped when:
+`after` filters run only when the block reaches its end. They're skipped when:
 
-- a `before` filter [halts the request](#halting-a-request) — `call` doesn't run either;
-- `validate` fails — Runcobo responds with the errors (`422`, or `400`/`413`/`415` for an unreadable body) and the rest of `call` is skipped. Every `before` filter has already run by then;
-- `call` returns early with `return`;
+- a `before` filter [halts the request](#halting-a-request) — the block doesn't run either;
+- `validate` fails — Runcobo responds with the errors (`422`, or `400`/`413`/`415` for an unreadable body) and the rest of the block is skipped. Every `before` filter has already run by then;
+- the block returns early with `return`;
 - an exception is raised — a [`rescue_from`](/guide/errors#known-exceptions-rescue-from) handler or the error handler responds instead.
 
 Uploaded temporary files are always cleaned up at the end, whatever happened.
@@ -66,14 +63,13 @@ Uploaded temporary files are always cleaned up at the end, whatever happened.
 
 To stop processing, write a response and return `byebye`. The blog's admin check does this when the token is missing or wrong:
 
-```crystal [src/actions/admin_action.cr]
+```crystal [src/actions/base_action.cr]
 require "crypto/subtle"
 
-# Actions that change posts. They require `Authorization: Bearer <token>`,
-# where the token is the BLOG_ADMIN_TOKEN environment variable.
-abstract class Blog::AdminAction < Blog::BaseAction
-  before authenticate
-
+abstract class Blog::BaseAction < ::BaseAction
+  # For actions that change posts: `before: authenticate`. They require
+  # `Authorization: Bearer <token>`, where the token is the BLOG_ADMIN_TOKEN
+  # environment variable.
   private def authenticate
     expected = ENV["BLOG_ADMIN_TOKEN"]?
     given = request.headers["Authorization"]?.try(&.lchop?("Bearer "))
@@ -86,34 +82,50 @@ abstract class Blog::AdminAction < Blog::BaseAction
 end
 ```
 
-When a `before` filter returns `byebye`, the remaining filters, the `call` block and every `after` filter are skipped. When an `after` filter returns it, the remaining after filters are skipped.
+When a `before` filter returns `byebye`, the remaining filters, the block and every `after` filter are skipped. When an `after` filter returns it, the remaining after filters are skipped.
 
 Any other return value — `nil`, `true`, a record — means "carry on".
 
-## Rate limits
+## Filters for a whole class
 
-`rate_limit` is a `before` filter written for you. It runs in declaration order with the others and halts the request with a `429` when the client is over the limit:
+A `before`, `after` or `rate_limit` line at the top of a class runs for every action in it:
 
-```crystal
-class Sessions::CreateSession < Blog::BaseAction
-  post "/sessions"
-  rate_limit to: 10, within: 1.minute
+```crystal [src/actions/accounts.cr]
+abstract class Accounts < Blog::BaseAction
+  before authenticate
+  after record_view
 
-  # ...
+  get "/account", :show_account do
+    # ...
+  end
+
+  patch "/account", :update_account do
+    # ...
+  end
 end
 ```
 
-See [Rate limiting](/guide/security#rate-limiting) for `by:`, `name:` and the response.
+Write these lines **above** the actions. An action takes over the filters declared so far, so one written below would miss it — and a missed `authenticate` is a hole nobody notices. Runcobo makes it a compile error:
 
-## Protecting a group of actions
+```text
+before authenticate must be written above the actions of Accounts; Accounts::ShowAccount would not get it
+```
 
-Declare the filter on an abstract class, and have the actions that need it inherit from that class. In the blog, `Blog::AdminAction` (above) holds the admin check. The actions that change posts inherit from it; the others inherit from `Blog::BaseAction` and stay public:
+### Order
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction
-  post "/posts"
+Filters run from the outside in: the base class's, then the class's, then the action's own. For `Posts::CreatePost`, `Blog::BaseAction`'s `set_locale` runs first, then `authenticate` from `before: authenticate`.
 
-  call do
+## Protecting actions
+
+In the blog, anyone can read posts and only the admin can change them, so each action that writes says so on its own line:
+
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
+    # ...
+  end
+
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
@@ -121,30 +133,71 @@ class Posts::CreatePost < Blog::AdminAction
 end
 ```
 
-The class an action inherits from tells you whether it's protected. A new action is protected by choosing its parent, not by remembering to add a filter.
+When most of a class needs signing in, turn it around: `before authenticate` at the top, and `skip: authenticate` on the few actions that are public. A new action is then protected unless you say otherwise.
 
-## Inheritance
+There's no `only:` or `except:`: a list of names at the top goes out of date when an action is renamed, and hides whether the action you're reading is protected.
 
-Filters declared on a base class run for every subclass, before the subclass's own filters. For `Posts::CreatePost`, `Blog::BaseAction`'s `set_locale` runs first, then `Blog::AdminAction`'s `authenticate`, then any filter the action declares itself.
+## Rate limits
 
-A subclass's filters also run when it inherits its `call` block from a parent action.
+`rate_limit` is a `before` filter written for you. It halts the request with a `429` when the client is over the limit. Give an action its own with `rate_limit:`, or write the line at the top of a class to limit each of its actions:
 
-### Skipping an inherited filter
-
-Use `skip` for a single action that doesn't need an inherited filter:
-
-```crystal
-class Feeds::ShowFeed < Blog::BaseAction
-  get "/feed.xml"
-  skip set_locale   # the feed is the same for every reader
-
-  # ...
+```crystal [src/actions/sessions.cr]
+abstract class Sessions < Blog::BaseAction
+  post "/sessions", :create_session, before: check_captcha, rate_limit: {to: 10, within: 1.minute} do
+    # ...
+  end
 end
 ```
 
-`skip` removes a `before` or `after` filter by name for this action and its subclasses. Skipping a filter that isn't declared is a compile error, so a renamed filter can't silently stay active.
+An action's own limit runs before its own filters, so a request that `check_captcha` refuses is counted.
 
-Don't use `skip` to open up a whole group of actions: have them inherit from a class that doesn't declare the filter.
+::: warning A class's filters run before an action's limit
+Filters at the top of the class come first. In this class, a request with a wrong token is refused by `authenticate` and never reaches the limit, so **failed sign-ins aren't counted** and someone guessing tokens is never slowed down:
+
+```crystal
+abstract class Accounts < Blog::BaseAction
+  before authenticate
+
+  post "/account/password", :change_password, rate_limit: {to: 10, within: 1.minute} do
+    # ...
+  end
+end
+```
+
+To count them, declare the limit first: put `rate_limit to: 10, within: 1.minute` above `before authenticate`, or move the filter to the action, `before: authenticate, rate_limit: {...}`.
+:::
+
+See [Rate limiting](/guide/security#rate-limiting) for `by:`, `name:` and the response.
+
+## Skipping an inherited filter
+
+Use `skip:` for a single action that doesn't need an inherited filter:
+
+```crystal
+abstract class Feeds < Blog::BaseAction
+  get "/feed.xml", :show_feed, skip: set_locale do   # the feed is the same for every reader
+    # ...
+  end
+end
+```
+
+It removes a `before` or `after` filter by name. A `skip set_locale` line at the top of a class removes it for all its actions. Skipping a filter that isn't declared is a compile error, so a renamed filter can't silently stay active.
+
+## In an action written as a class
+
+An [action with a class of its own](/guide/actions#an-action-as-a-class) writes the same filters as lines, above `call`. They run in the order they're written, `rate_limit` included:
+
+```crystal
+class Posts::ExportPost < Posts
+  get "/posts/:id/export"
+  rate_limit to: 10, within: 1.minute
+  before authenticate
+
+  call do
+    # ...
+  end
+end
+```
 
 ## Request-wide middleware
 

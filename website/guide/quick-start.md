@@ -33,89 +33,27 @@ bin/cobo init --database none
 
 ## 2. Write the endpoints
 
-Each endpoint is an action, its contract and its template, side by side in one business area: `src/actions/notes/`. `src/app.cr` already requires everything under `src/actions/`.
+One class, `Notes`, holds the three endpoints. `src/app.cr` already requires everything under `src/actions/` and `src/contracts/`:
 
-The notes themselves live in the area's `support.cr`:
-
-```crystal [src/actions/notes/support.cr]
-# Notes are kept in memory for this example.
-module Notes
+```crystal [src/actions/notes.cr]
+abstract class Notes < Notebook::BaseAction
+  # Notes are kept in memory for this example.
   record Note, id : Int64, title : String, body : String?
-
   NOTES = [] of Note
-end
-```
 
-Creating a note — the contract says what a client may send:
-
-```crystal [src/actions/notes/create_note_contract.cr]
-class Notes::CreateNoteContract < RequestValidation::Contract
-  schema do
-    required :title, String, filled: true, max_size: 100
-    optional :body, String, nullable: true
-  end
-end
-```
-
-```crystal [src/actions/notes/create_note.cr]
-class Notes::CreateNote < Notebook::BaseAction
-  post "/notes"
-
-  call do
+  post "/notes", :create_note do
     input = validate(CreateNoteContract)
     note = Note.new(NOTES.size.to_i64 + 1, input.title, input.body)
     NOTES << note
     render status_code: 201
   end
-end
-```
 
-```crystal [src/actions/notes/create_note.jbuilder]
-json.partial! "notes/partials/note", note: note
-```
-
-```crystal [src/actions/notes/partials/note.jbuilder]
-# locals: note
-json.id note.id
-json.title note.title
-json.body note.body
-```
-
-Listing notes needs no input, so it has no contract:
-
-```crystal [src/actions/notes/list_notes.cr]
-class Notes::ListNotes < Notebook::BaseAction
-  get "/notes"
-
-  call do
+  get "/notes", :list_notes do
     notes = NOTES
     render
   end
-end
-```
 
-```crystal [src/actions/notes/list_notes.jbuilder]
-json.array!("notes", notes) do |json, note|
-  json.id note.id
-  json.title note.title
-end
-```
-
-Fetching one by ID — the contract says what identifies a note in the URL:
-
-```crystal [src/actions/notes/show_note_contract.cr]
-class Notes::ShowNoteContract < RequestValidation::Contract
-  schema do
-    required :id, Int64
-  end
-end
-```
-
-```crystal [src/actions/notes/show_note.cr]
-class Notes::ShowNote < Notebook::BaseAction
-  get "/notes/:id"
-
-  call do
+  get "/notes/:id", :show_note do
     input = validate(ShowNoteContract)
     if note = NOTES.find { |candidate| candidate.id == input.id }
       render
@@ -126,18 +64,67 @@ class Notes::ShowNote < Notebook::BaseAction
 end
 ```
 
-```crystal [src/actions/notes/show_note.jbuilder]
+Each endpoint is a route, a name and a block. The name leads to its contract and its template.
+
+## 3. Say what comes in
+
+A contract says what a client may send. Creating a note takes a title and, optionally, a body:
+
+```crystal [src/contracts/notes/create_note_contract.cr]
+class Notes::CreateNoteContract < RequestValidation::Contract
+  schema do
+    required :title, String, filled: true, max_size: 100
+    optional :body, String, nullable: true
+  end
+end
+```
+
+Fetching a note takes its ID, from the URL:
+
+```crystal [src/contracts/notes/show_note_contract.cr]
+class Notes::ShowNoteContract < RequestValidation::Contract
+  schema do
+    required :id, Int64
+  end
+end
+```
+
+Listing notes needs no input, so it has no contract.
+
+## 4. Say what goes out
+
+Each endpoint renders the template with its name. Both single-note templates share a partial:
+
+```crystal [src/views/notes/create_note.jbuilder]
 json.partial! "notes/partials/note", note: note
+```
+
+```crystal [src/views/notes/partials/note.jbuilder]
+# locals: note
+json.id note.id
+json.title note.title
+json.body note.body
+```
+
+```crystal [src/views/notes/show_note.jbuilder]
+json.partial! "notes/partials/note", note: note
+```
+
+```crystal [src/views/notes/list_notes.jbuilder]
+json.array!("notes", notes) do |json, note|
+  json.id note.id
+  json.title note.title
+end
 ```
 
 A few things to notice:
 
-- Each endpoint is a class. `post "/notes"` and `get "/notes/:id"` register its routes.
-- `validate(CreateNoteContract)` checks the request against the contract and returns typed input. If the request doesn't fit, Runcobo responds with an error and the rest of `call` doesn't run.
+- `:create_note` in `Notes` is the action `Notes::CreateNote`. Its contract is `Notes::CreateNoteContract`, and its template `notes/create_note.jbuilder`.
+- `validate(CreateNoteContract)` checks the request against the contract and returns typed input. If the request doesn't fit, Runcobo responds with an error and the rest of the block doesn't run.
 - After that line, `input.title` is a `String` and `input.body` is a `String?` — the types come from the contract.
-- `render` renders the `.jbuilder` template with the action's name, beside it, using the local variables of `call`. Templates shared by an area's actions go in its `partials/`.
+- `render` can use the block's local variables, such as `note`. Templates shared by an area's actions go in its `partials/`.
 
-## 3. Run it
+## 5. Run it
 
 ```sh
 bin/cobo dev
@@ -149,7 +136,7 @@ bin/cobo dev
 
 `cobo dev` watches `src/`, rebuilds on every save and restarts the server — and if a change doesn't compile, the previous version keeps running. See [`cobo dev`](/cli/#cobo-dev).
 
-## 4. Try it
+## 6. Try it
 
 Create a note:
 
@@ -177,7 +164,7 @@ curl localhost:3000/notes/1
 # {"id":1,"title":"Hello","body":"First note"}
 ```
 
-## 5. Send something invalid
+## 7. Send something invalid
 
 ```sh
 curl -i localhost:3000/notes \
@@ -192,7 +179,7 @@ Content-Type: application/json
 {"errors":[{"source":"request","path":["title"],"code":"filled","params":{}}]}
 ```
 
-The rest of `call` never ran: `validate` rejected the request, and Runcobo answered with a structured error that a client can map to a form field. Try a few more:
+The rest of the block never ran: `validate` rejected the request, and Runcobo answered with a structured error that a client can map to a form field. Try a few more:
 
 | Request | Status | Error code |
 | --- | --- | --- |

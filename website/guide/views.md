@@ -12,23 +12,21 @@ Runcobo renders templates with three engines:
 
 Templates are **compiled into your binary**. Missing templates and layouts are compile errors, and you don't ship template files to production.
 
-## Setup: templates next to actions
+## Where templates live
 
-Each action's template sits beside the action in its [business area folder](/guide/project-structure#one-endpoint-three-files) — `posts/show_post.cr` renders `posts/show_post.jbuilder`. Runcobo looks for templates in `src/actions` and layouts in `src/actions/layouts`, with Jbuilder as the engine. There's nothing to configure; [change the defaults](#configuration) only if you need to.
+Templates go in `src/views`, in a folder per [business area](/guide/project-structure#an-endpoint-and-its-files), named after their action: `:show_post` in `Posts` renders `src/views/posts/show_post.jbuilder`. Layouts go in `src/views/layouts`. The engine is Jbuilder unless you say otherwise. There's nothing to configure; [change the defaults](#configuration) only if you need to.
 
 ## Rendering
 
 Call `render` with no arguments to render the template named after the action:
 
-```crystal [src/actions/posts/show_post.cr]
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
       comments = store.list_comments_for_post(post_id: post.id)
-      render   # → src/actions/posts/show_post.jbuilder
+      render   # → src/views/posts/show_post.jbuilder
     else
       not_found "post"
     end
@@ -36,7 +34,7 @@ class Posts::ShowPost < Blog::BaseAction
 end
 ```
 
-```crystal [src/actions/posts/show_post.jbuilder]
+```crystal [src/views/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.updated_at post.updated_at.to_rfc3339
 json.array!("comments", comments) do |json, comment|
@@ -44,11 +42,11 @@ json.array!("comments", comments) do |json, comment|
 end
 ```
 
-The template is compiled into the action's method, so it can use the **local variables** defined in `call` (`post` and `comments` above), instance variables and the action's methods — including `store`.
+The template is compiled into the action's method, so it can use the **local variables** of its block (`post` and `comments` above), instance variables and the action's methods — including `store`.
 
 ### How the template is found
 
-The action's class name, converted to `snake_case`, gives the path under the view root:
+The action's class name, converted to `snake_case`, gives the path under the view root. `:show_post` in `Posts` is `Posts::ShowPost`:
 
 | Action | `render` | `render :edit_post` | `render "posts/partials/post"` |
 | --- | --- | --- | --- |
@@ -56,7 +54,7 @@ The action's class name, converted to `snake_case`, gives the path under the vie
 | `Admin::Posts::ShowPost` | `admin/posts/show_post` | `admin/posts/edit_post` | `posts/partials/post` |
 | `Home` | `home` | `edit_post` | `posts/partials/post` |
 
-A name without `/` is looked up in the action's own folder; a name with `/` is relative to the view root. The engine's extension (`.jbuilder`, `.water` or `.ecr`) is added for you.
+A name without `/` is looked up in the area's folder; a name with `/` is relative to the view root. The engine's extension (`.jbuilder`, `.water` or `.ecr`) is added for you.
 
 ### Options
 
@@ -82,12 +80,12 @@ Jbuilder responses get `Content-Type: application/json`; Water and ECR responses
 The defaults fit a standard project. To change them, call `Runcobo.views` once, before any action is defined:
 
 ```crystal
-Runcobo.views "src/actions", engine: :water   # an HTML site: render uses Water
+Runcobo.views "src/views", engine: :water   # an HTML site: render uses Water
 ```
 
 | Argument | Default | Description |
 | --- | --- | --- |
-| root | `src/actions` | Where templates are looked up |
+| root | `src/views` | Where templates are looked up |
 | `engine:` | `:jbuilder` | The engine `render` uses unless told otherwise: `:jbuilder`, `:water` or `:ecr` |
 | `layout_dir:` | `<root>/layouts` | Where layouts are looked up |
 
@@ -95,15 +93,15 @@ Paths are relative to the project root (where you run `crystal build`). A second
 
 ## Layouts
 
-A layout wraps every template rendered with it. Set one with `layout` on an action — usually on a base class, since layouts are inherited:
+A layout wraps every template rendered with it. Set one with `layout` in a class — usually the base action, since layouts are inherited:
 
 ```crystal
 abstract class Blog::BaseAction < ::BaseAction
-  layout "api"   # src/actions/layouts/api.jbuilder
+  layout "api"   # src/views/layouts/api.jbuilder
 end
 ```
 
-```crystal [src/actions/layouts/api.jbuilder]
+```crystal [src/views/layouts/api.jbuilder]
 Jbuilder.new do |json|
   json.data do |json|
     yield_content
@@ -113,13 +111,13 @@ end
 
 Rendering `json.id 1` through this layout produces `{"data":{"id":1}}`.
 
-Override or disable the layout per action or per call:
+Override or disable the layout per class or per render:
 
 ```crystal
-class Feeds::ShowFeed < Blog::BaseAction
-  layout nil              # no layout for this action and its subclasses
+abstract class Feeds < Blog::BaseAction
+  layout nil              # no layout for these actions
 
-  call do
+  get "/feed.xml", :show_feed do
     render layout: "export"  # or choose one for a single render
   end
 end
@@ -129,7 +127,7 @@ By default (on `BaseAction`) there is no layout.
 
 ## Jbuilder
 
-```crystal [src/actions/posts/list_posts.jbuilder]
+```crystal [src/views/posts/list_posts.jbuilder]
 json.array!("posts", posts) do |json, post|
   json.partial! "posts/partials/post", post: post
   json.array!("comments", comments[post.id]? || [] of Blog::Store::ListCommentsForPostsRow) do |json, comment|
@@ -151,7 +149,7 @@ end
 
 Extract repeated fragments into partials. A partial declares the locals it needs on its first line:
 
-```crystal [src/actions/posts/partials/post.jbuilder]
+```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
@@ -175,7 +173,7 @@ See the [Jbuilder README](https://github.com/shootingfly/jbuilder) for the full 
 
 The blog's home page lists recent posts in HTML:
 
-```crystal [src/actions/home/show_home.water]
+```crystal [src/views/home/show_home.water]
 h1 I18n.t("home.heading")
 if posts.empty?
   para I18n.t("home.empty")
@@ -197,9 +195,9 @@ end
 Text passed to tags is **HTML-escaped**, so `a ..., post.title` is safe with untrusted input. Attribute strings such as `%|href="..."|` are output **as is**: interpolate only values you control, like the numeric id above, or escape them with `HTML.escape`. See [Escaping HTML](/guide/security#escaping-html).
 :::
 
-`Home::ShowHome` renders it with `render engine: :water, layout: "application"`, so this layout wraps the page:
+`:show_home` in `Home` renders it with `render engine: :water, layout: "application"`, so this layout wraps the page:
 
-```crystal [src/actions/layouts/application.water]
+```crystal [src/views/layouts/application.water]
 Water.new do
   doctype
   html %|lang="#{I18n.locale}"| {
@@ -222,7 +220,7 @@ See the [Water README](https://github.com/shootingfly/water) for the full DSL.
 
 ECR templates are HTML with Crystal in `<% %>` tags, so they can see the action's local variables like any other template:
 
-```erb [src/actions/posts/show_post.ecr]
+```erb [src/views/posts/show_post.ecr]
 <h1><%= h(post.title) %></h1>
 <% comments.each do |comment| %>
   <p><%= h(comment.body) %></p>
@@ -230,12 +228,12 @@ ECR templates are HTML with Crystal in `<% %>` tags, so they can see the action'
 ```
 
 ```crystal
-render engine: :ecr, layout: "application"   # src/actions/layouts/application.ecr
+render engine: :ecr, layout: "application"   # src/views/layouts/application.ecr
 ```
 
 A layout prints the page with `yield_content`:
 
-```erb [src/actions/layouts/application.ecr]
+```erb [src/views/layouts/application.ecr]
 <!doctype html>
 <html>
   <body><%= yield_content %></body>
@@ -244,13 +242,13 @@ A layout prints the page with `yield_content`:
 
 Render a partial with `partial`, using a path relative to the view root, as `json.partial!` does. The partial is compiled in place, so it sees the template's variables and needs no locals:
 
-```erb [src/actions/posts/list_posts.ecr]
+```erb [src/views/posts/list_posts.ecr]
 <% posts.each do |post| %>
   <%= partial "posts/partials/post" %>
 <% end %>
 ```
 
-```erb [src/actions/posts/partials/post.ecr]
+```erb [src/views/posts/partials/post.ecr]
 <article><h2><%= h(post.title) %></h2></article>
 ```
 
@@ -265,7 +263,7 @@ A missing partial is a compile error. Outside an action, write `Runcobo::Views.p
 `render_to_string` takes the same arguments as `render` but returns the output instead of writing the response — useful for emails, caching or embedding:
 
 ```crystal
-call do
+get "/digest", :preview_digest do
   html = render_to_string :digest, engine: :water, layout: nil
   # hand `html` to your mailer, store it in a cache, ...
   render_json({length: html.bytesize})

@@ -43,7 +43,7 @@ describe "view configuration diagnostics" do
     output.to_s.should eq("text/html\n<span>default water</span>\n")
   end
 
-  it "renders templates, partials and layouts from src/actions without configuration" do
+  it "renders templates, partials and layouts from src/views without configuration" do
     output = run_default_views_fixture("src/main.cr")
     output.should eq(%({"id":1,"title":"Hello"}\n{"data":{"id":1,"title":"Hello"}}\n))
   end

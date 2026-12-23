@@ -17,7 +17,7 @@ LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset)::bigint;
 
 The contract rejects a page below 1 and a page size outside 1–100 with a `422`:
 
-```crystal [src/actions/posts/list_posts_contract.cr]
+```crystal [src/contracts/posts/list_posts_contract.cr]
 class Posts::ListPostsContract < RequestValidation::Contract
   schema do
     optional :page, Int32, gteq: 1
@@ -26,11 +26,9 @@ class Posts::ListPostsContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/list_posts.cr]
-class Posts::ListPosts < Blog::BaseAction
-  get "/posts"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts", :list_posts do
     input = validate(ListPostsContract)
     pagination = Runcobo::Pagination.new(input.page, input.per_page)
     posts = store.list_posts(row_limit: pagination.per_page, row_offset: pagination.offset)
@@ -55,7 +53,7 @@ SELECT count(*) AS total FROM posts;
 
 `store.count_posts.total` is an `Int64`. Return it with the page and page size, next to the items:
 
-```crystal [src/actions/posts/list_posts.jbuilder]
+```crystal [src/views/posts/list_posts.jbuilder]
 json.array!("posts", posts) do |json, post|
   json.partial! "posts/partials/post", post: post
 end
@@ -112,7 +110,7 @@ LIMIT sqlc.arg(row_limit);
 
 The contract takes the cursor as a string:
 
-```crystal [src/actions/posts/list_posts_contract.cr]
+```crystal [src/contracts/posts/list_posts_contract.cr]
 class Posts::ListPostsContract < RequestValidation::Contract
   schema do
     optional :cursor, String
@@ -123,8 +121,8 @@ end
 
 `Runcobo::CursorPagination` reads the values out of the cursor with `get?`, by name and type, and `next` writes the cursor for the following page from the last row:
 
-```crystal [src/actions/posts/list_posts.cr]
-call do
+```crystal [src/actions/posts.cr]
+get "/posts", :list_posts do
   input = validate(ListPostsContract)
   cursor = Runcobo::CursorPagination.new(input.cursor, input.per_page)
   posts = store.list_posts_by_cursor(
@@ -136,7 +134,7 @@ call do
 end
 ```
 
-```crystal [src/actions/posts/list_posts.jbuilder]
+```crystal [src/views/posts/list_posts.jbuilder]
 json.array!("posts", posts) do |json, post|
   json.partial! "posts/partials/post", post: post
 end

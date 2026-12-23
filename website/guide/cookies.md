@@ -87,7 +87,7 @@ cookies.encrypted.get?(:cart)
 ```
 
 - **Attributes:** `HttpOnly` unless you pass `http_only: false` for a value JavaScript reads; `Secure` when the request came over HTTPS (behind a proxy, list it in [trusted proxies](/guide/proxies)); `SameSite=Lax` unless you pass `same_site: :strict` or `:none` (which always adds `Secure`); `Path=/` unless you pass `path:`, and `domain:` if you need one.
-- **`get?` sees what this request set**, so a value set in a `before` filter reads back in `call`.
+- **`get?` sees what this request set**, so a value set in a `before` filter reads back in the action.
 - **`delete` needs the same `path` and `domain`** the cookie was set with, or the browser keeps it.
 - **`clear` deletes only what it can see.** A request carries cookie names and values, not their path or domain, so `clear` deletes each with the default `Path=/`. It also deletes the session and any cookie that other scripts on your domain set. To sign out, use `session.clear`.
 - **`cookies.encrypted`** encrypts with `SESSION_SECRET`, so clients can neither read nor change the value, and `set` raises if the cookie would be over 4 KB, which browsers drop without an error.

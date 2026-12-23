@@ -4,13 +4,11 @@ description: Declare routes on actions, capture typed path parameters, and inspe
 
 # Routing
 
-Routes are declared inside the action that handles them. There is no central routes file.
+Each action starts with its route. There is no central routes file.
 
-```crystal [src/actions/posts/show_post.cr]
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
       comments = store.list_comments_for_post(post_id: post.id)
@@ -24,20 +22,20 @@ end
 
 ## HTTP methods
 
-Use the class method named after the HTTP method:
+Use the method named after the HTTP method, then the path and the action's [name](/guide/actions#the-name):
 
 | Declaration | Method |
 | --- | --- |
-| `get "/path"` | `GET` |
-| `post "/path"` | `POST` |
-| `put "/path"` | `PUT` |
-| `patch "/path"` | `PATCH` |
-| `delete "/path"` | `DELETE` |
-| `options "/path"` | `OPTIONS` |
-| `head "/path"` | `HEAD` |
-| `ws "/path"` | A WebSocket handshake (a `GET` asking to upgrade) — see [Real-time](/guide/realtime#websockets) |
+| `get "/path", :name do` | `GET` |
+| `post "/path", :name do` | `POST` |
+| `put "/path", :name do` | `PUT` |
+| `patch "/path", :name do` | `PATCH` |
+| `delete "/path", :name do` | `DELETE` |
+| `options "/path", :name do` | `OPTIONS` |
+| `head "/path", :name do` | `HEAD` |
+| `ws "/path", :name do` | A WebSocket handshake (a `GET` asking to upgrade) — see [Real-time](/guide/realtime#websockets) |
 
-For anything else — `LINK`, `PURGE`, WebDAV methods — use `route`:
+For anything else — `LINK`, `PURGE`, WebDAV methods — write the action [as a class](/guide/actions#an-action-as-a-class) and use `route`:
 
 ```crystal
 class Cache::PurgeCache < Blog::BaseAction
@@ -52,12 +50,12 @@ end
 Every path must start with `/`.
 
 ::: warning HEAD is not automatic
-A `get` route does not answer `HEAD` requests. If you need `HEAD`, declare it explicitly with `head "/path"` and decide what to send — see [Empty responses](/guide/responses#empty-responses).
+A `get` route does not answer `HEAD` requests. If you need `HEAD`, declare it explicitly with `head` and decide what to send — see [Empty responses](/guide/responses#empty-responses).
 :::
 
 ## Several routes, one action
 
-An action can register any number of routes. This is handy for aliases or for serving the same handler on two methods:
+An action written [as a class](/guide/actions#an-action-as-a-class) can register any number of routes. This is handy for aliases or for serving the same handler on two methods:
 
 ```crystal
 class Posts::SearchPosts < Blog::BaseAction
@@ -74,7 +72,7 @@ end
 
 Name a segment with `:name`, and list it in the action's contract to receive it typed:
 
-```crystal [src/actions/users/show_user_contract.cr]
+```crystal [src/contracts/users/show_user_contract.cr]
 class Users::ShowUserContract < RequestValidation::Contract
   schema do
     required :org, String
@@ -83,18 +81,16 @@ class Users::ShowUserContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/users/show_user.cr]
-class Users::ShowUser < Blog::BaseAction
-  get "/orgs/:org/users/:id"
-
-  call do
+```crystal [src/actions/users.cr]
+abstract class Users < Blog::BaseAction
+  get "/orgs/:org/users/:id", :show_user do
     input = validate(ShowUserContract)
     render_json({org: input.org, id: input.id})   # input.id is an Int64
   end
 end
 ```
 
-`GET /orgs/acme/users/abc` is rejected with a `422` and an `invalid_type` error on `["id"]` — the rest of `call` never runs.
+`GET /orgs/acme/users/abc` is rejected with a `422` and an `invalid_type` error on `["id"]` — the rest of the action never runs.
 
 ### Decoding
 

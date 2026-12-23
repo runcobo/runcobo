@@ -119,6 +119,12 @@ module Runcobo
       nil
     end
 
+    # The lines of that file that belong to the action when it shares the file with others;
+    # nil for the whole file.
+    def self.openapi_source_lines : Range(Int32, Int32)?
+      nil
+    end
+
     # The contract given by convention: `Posts::CreatePost` uses `Posts::CreatePostContract`.
     def self.openapi_convention_contract : RequestValidation::Contract.class | Nil
       {% begin %}
@@ -262,6 +268,27 @@ module Runcobo
           {% end %}
         {% end %}
         %declaration
+      end
+    end
+
+    # Documents an action written as `post "/posts", :create_post do`, below it:
+    #
+    # ```
+    # openapi :create_post do
+    #   summary "Create a post"
+    #   response 201, :create_post
+    # end
+    # ```
+    macro openapi(name, &block)
+      {% class_name = name.id.stringify.camelcase %}
+      {% action = @type.has_constant?(class_name) ? @type.constant(class_name) : nil %}
+      {% unless action.is_a?(TypeNode) && action < @type %}
+        {% name.raise "openapi #{name}: #{@type} has no action named #{name.id} above this line" %}
+      {% end %}
+      class {{class_name.id}}
+        openapi do
+          {{yield}}
+        end
       end
     end
   end

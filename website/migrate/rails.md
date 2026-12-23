@@ -8,7 +8,7 @@ Runcobo will feel familiar: actions with `before` and `after` filters, Jbuilder 
 
 This page explains the main ideas with code from the [example blog](/guide/example). For every Rails component, command and common gem with its replacement, see the [Rails → Runcobo Map](/migrate/rails-map).
 
-## A controller becomes actions
+## A controller becomes a class of actions
 
 In Rails, one controller holds every endpoint for a resource:
 
@@ -30,13 +30,11 @@ class PostsController < ApplicationController
 end
 ```
 
-In Runcobo, each endpoint is a class with its route, its input and its response next to it:
+In Runcobo, the endpoints of a resource are one class too. Each is written with its route, its name and its filters:
 
-```crystal [src/actions/posts/show_post.cr]
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
     input = validate(ShowPostContract)          # id is an Int64, or the client gets a 422
     if post = store.get_post?(id: input.id)     # nil when not found: no exception
       comments = store.list_comments_for_post(post_id: post.id)
@@ -45,14 +43,8 @@ class Posts::ShowPost < Blog::BaseAction
       not_found "post"                          # a 404, from Blog::BaseAction
     end
   end
-end
-```
 
-```crystal [src/actions/posts/create_post.cr]
-class Posts::CreatePost < Blog::AdminAction     # the admin base class authenticates
-  post "/posts"
-
-  call do
+  post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
     render status_code: 201
@@ -60,13 +52,13 @@ class Posts::CreatePost < Blog::AdminAction     # the admin base class authentic
 end
 ```
 
-There's no `only:`/`except:` on filters: actions that need authentication inherit from a base class that has it, here `Blog::AdminAction`, and the rest don't. See [Filters](/guide/filters).
+There's no `only:`/`except:` on filters: the action says itself what it needs, with `before: authenticate`, or `skip: authenticate` when the whole class has it. The methods aren't public methods of one object, though: each action is a small class of its own (`Posts::CreatePost`), so a local variable stays in its action. See [Filters](/guide/filters).
 
 ## Strong parameters become contracts
 
 A contract declares every field, its type and its constraints, and covers the path, query and body together:
 
-```crystal [src/actions/posts/create_post_contract.cr]
+```crystal [src/contracts/posts/create_post_contract.cr]
 class Posts::CreatePostContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, strip: true, max_size: 200
@@ -114,7 +106,7 @@ DROP TABLE posts;
 
 Jbuilder templates look like Rails', with explicit locals for partials:
 
-```crystal [src/actions/posts/show_post.jbuilder]
+```crystal [src/views/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.updated_at post.updated_at.to_rfc3339
 json.array!("comments", comments) do |json, comment|
@@ -122,17 +114,17 @@ json.array!("comments", comments) do |json, comment|
 end
 ```
 
-They can use the local variables of `call` (`post` and `comments` above) — there are no `@instance` variables to pass. A missing template or a typo in a variable is a compile error.
+They can use the local variables of the action (`post` and `comments` above) — there are no `@instance` variables to pass. A missing template or a typo in a variable is a compile error.
 
 For HTML, [ECR](/guide/views#ecr) is Crystal's ERB, rendered with `render engine: :ecr`. Unlike ERB it doesn't escape `<%= %>`, so wrap user input in `h(...)`, and a partial sees the template's variables instead of taking locals:
 
-```erb [src/actions/posts/list_posts.ecr]
+```erb [src/views/posts/list_posts.ecr]
 <% posts.each do |post| %>
   <%= partial "posts/partials/post" %>
 <% end %>
 ```
 
-```erb [src/actions/posts/partials/post.ecr]
+```erb [src/views/posts/partials/post.ecr]
 <article><h2><%= h(post.title) %></h2></article>
 ```
 
@@ -141,7 +133,7 @@ For HTML, [ECR](/guide/views#ecr) is Crystal's ERB, rendered with `render engine
 ## What's different
 
 - **No environments in the app.** Configuration comes from environment variables, which `cobo dev`, `cobo test` and your deploy set — see [`runcobo.yml`](/cli/configuration).
-- **No autoloading.** `src/app.cr` requires the app; `require "./actions/**"` picks up every action.
+- **No autoloading.** `src/app.cr` requires the app; `require "./actions/**"` and `require "./contracts/**"` pick up every action and contract.
 - **`session` and `cookies` use `get`/`set`.** `session.set :user_id, user.id` and `session.get?(:user_id, Int64)`, stored in an encrypted cookie only. There are no CSRF tokens: using `session` on a form submission refuses cross-site requests by `Sec-Fetch-Site`, as Rails now does by default. See [Cookies & Sessions](/guide/cookies).
 - **Exceptions aren't control flow.** Lookups return `nil`; render the `404` yourself.
 - **Compile, then run.** `cobo dev` rebuilds on every save and keeps the old version running if the new one doesn't compile.

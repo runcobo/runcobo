@@ -3,34 +3,34 @@ require "./spec_helper"
 describe Runcobo::Tasks::Watcher do
   it "reports added, modified and removed sources but not other files" do
     Runcobo::Tasks.temporary_directory("watcher-spec-") do |root|
-      Dir.mkdir_p(root / "src/actions/posts")
+      Dir.mkdir_p(root / "src/views/posts")
       Dir.mkdir_p(root / "public")
       File.write(root / "src/main.cr", "")
-      File.write(root / "src/actions/posts/show_post.jbuilder", "")
+      File.write(root / "src/views/posts/show_post.jbuilder", "")
       watcher = Runcobo::Tasks::Watcher.new(root)
       watcher.changes.should be_empty
 
       File.touch(root / "src/main.cr", Time.utc + 1.second)
-      File.write(root / "src/actions/posts/show_post.water", "")
+      File.write(root / "src/views/posts/show_post.water", "")
       File.write(root / "shard.lock", "")
       File.write(root / "public/app.css", "")
       File.write(root / "src/notes.txt", "")
-      watcher.changes.should eq(%w(shard.lock src/actions/posts/show_post.water src/main.cr))
+      watcher.changes.should eq(%w(shard.lock src/main.cr src/views/posts/show_post.water))
       watcher.changes.should be_empty
 
-      File.delete(root / "src/actions/posts/show_post.jbuilder")
-      watcher.changes.should eq(%w(src/actions/posts/show_post.jbuilder))
+      File.delete(root / "src/views/posts/show_post.jbuilder")
+      watcher.changes.should eq(%w(src/views/posts/show_post.jbuilder))
     end
   end
 
   it "reports ECR templates and translation files" do
     Runcobo::Tasks.temporary_directory("watcher-spec-") do |root|
-      Dir.mkdir_p(root / "src/actions/home")
+      Dir.mkdir_p(root / "src/views/home")
       Dir.mkdir_p(root / "config/locales")
       watcher = Runcobo::Tasks::Watcher.new(root)
-      File.write(root / "src/actions/home/show_home.ecr", "")
+      File.write(root / "src/views/home/show_home.ecr", "")
       File.write(root / "config/locales/app.en.yml", "")
-      watcher.changes.should eq(%w(config/locales/app.en.yml src/actions/home/show_home.ecr))
+      watcher.changes.should eq(%w(config/locales/app.en.yml src/views/home/show_home.ecr))
     end
   end
 

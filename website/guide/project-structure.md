@@ -1,12 +1,12 @@
 ---
-description: How a Runcobo application is organized — business areas with actions, contracts and templates side by side.
+description: How a Runcobo application is organized — actions, contracts and templates, each grouped by business area.
 ---
 
 # Project Structure
 
-A Runcobo application is organized **by business area**. Each area is one flat folder under `src/actions/`, and every endpoint in it is three files with the same name: the action, its contract and its template. Everything else in `src/` is grouped by responsibility.
+A Runcobo application keeps its actions, contracts and templates in three folders, each divided **by business area**. An area such as posts is one class of actions, `src/actions/posts.cr`, with its contracts in `src/contracts/posts/` and its templates in `src/views/posts/`. Everything else in `src/` is grouped by responsibility.
 
-[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project; business areas are folders you add, and `support.cr`, `shared/`, `integrations/` and `jobs/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
+[`bin/cobo init`](/cli/#cobo-init) creates the skeleton of this layout for a new project; business areas are what you add, and `shared/`, `integrations/` and `jobs/` come when you need them ([below](#where-everything-else-goes)). The examples throughout this guide come from the blog application in [`examples/blog`](https://github.com/runcobo/runcobo/tree/main/examples/blog):
 
 ```tree
 blog/
@@ -16,25 +16,28 @@ blog/
     seed.cr                      # Sample data for cobo db seed
     actions/
       base_action.cr             # Blog::BaseAction, the base of every action
-      admin_action.cr            # Blog::AdminAction, for actions that need the admin token
+      posts.cr                   # Posts: the endpoints of one business area
+      comments.cr
+      home.cr
+    contracts/
+      posts/
+        create_post_contract.cr  # The input of Posts::CreatePost
+        show_post_contract.cr
+        ...
+      comments/
+        create_comment_contract.cr
+    views/
       layouts/
         application.water        # The HTML layout
       home/
-        show_home.cr             # Home::ShowHome
-        show_home.water          # Its page
-      posts/                     # One business area
-        create_post.cr           # Posts::CreatePost
-        create_post_contract.cr  # Its input
-        create_post.jbuilder     # Its response
-        show_post.cr
-        show_post_contract.cr
+        show_home.water          # The home page
+      posts/
+        create_post.jbuilder     # The response of Posts::CreatePost
         show_post.jbuilder
         ...
         partials/
           post.jbuilder          # Templates shared by this area's actions
       comments/
-        create_comment.cr
-        create_comment_contract.cr
         create_comment.jbuilder
         partials/
           comment.jbuilder
@@ -58,11 +61,27 @@ blog/
   shard.yml
 ```
 
-## One endpoint, three files
+## An endpoint and its files
 
-An endpoint's files sit next to each other and share a name:
+An area's endpoints are written in one class. Each has a name, and its contract and template are found by that name:
 
-```crystal [src/actions/posts/show_post_contract.cr]
+```crystal [src/actions/posts.cr]
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
+    input = validate(ShowPostContract)   # path, query and body, checked together
+    if post = store.get_post?(id: input.id)
+      comments = store.list_comments_for_post(post_id: post.id)
+      render   # → src/views/posts/show_post.jbuilder
+    else
+      not_found "post"   # a helper in Blog::BaseAction, below
+    end
+  end
+
+  # ... the area's other endpoints
+end
+```
+
+```crystal [src/contracts/posts/show_post_contract.cr]
 class Posts::ShowPostContract < RequestValidation::Contract
   schema do
     required :id, Int64
@@ -70,23 +89,7 @@ class Posts::ShowPostContract < RequestValidation::Contract
 end
 ```
 
-```crystal [src/actions/posts/show_post.cr]
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
-    input = validate(ShowPostContract)   # path, query and body, checked together
-    if post = store.get_post?(id: input.id)
-      comments = store.list_comments_for_post(post_id: post.id)
-      render   # → src/actions/posts/show_post.jbuilder
-    else
-      not_found "post"   # a helper in Blog::BaseAction, below
-    end
-  end
-end
-```
-
-```crystal [src/actions/posts/show_post.jbuilder]
+```crystal [src/views/posts/show_post.jbuilder]
 json.partial! "posts/partials/post", post: post
 json.updated_at post.updated_at.to_rfc3339
 json.array!("comments", comments) do |json, comment|
@@ -94,7 +97,7 @@ json.array!("comments", comments) do |json, comment|
 end
 ```
 
-```crystal [src/actions/posts/partials/post.jbuilder]
+```crystal [src/views/posts/partials/post.jbuilder]
 # locals: post
 json.id post.id
 json.title post.title
@@ -102,19 +105,39 @@ json.body post.body
 json.created_at post.created_at.to_rfc3339
 ```
 
-- **Names line up.** `Posts::ShowPost` lives in `posts/show_post.cr`, its contract is `Posts::ShowPostContract` in `show_post_contract.cr`, and `render` finds `show_post.jbuilder` beside it. Inside `Posts::ShowPost`, the contract can be written as just `ShowPostContract`.
-- **Input is read with `validate`.** The first line of `call` validates the request against the action's contract and returns typed input — see [Request Contracts](/guide/contracts).
-- **Qualified class names.** Write `class Posts::ShowPost`, not a `module Posts` wrapper in every file.
-- **No per-endpoint folders.** An area stays flat. A contract's nested contracts are inner classes in the same contract file.
-- **Shared code stays in the area.** Functions several actions in an area need go in its `support.cr`; shared templates go in its `partials/`.
+- **Names line up.** `:show_post` in `Posts` is the action `Posts::ShowPost`. Its contract is `Posts::ShowPostContract`, written as just `ShowPostContract` inside `Posts`, and `render` finds `posts/show_post.jbuilder`.
+- **Input is read with `validate`.** The first line validates the request against the action's contract and returns typed input — see [Request Contracts](/guide/contracts).
+- **One contract per file.** Write `class Posts::ShowPostContract`, not a `module Posts` wrapper. A contract's nested contracts are inner classes in the same file.
+- **Shared code stays in the area.** Helpers several endpoints of an area need are private methods of its class; shared templates go in its `partials/`.
 
-Changing an endpoint means opening one folder, and everything about it — route, input, logic, response — is in front of you.
+### An action in a file of its own
+
+An endpoint that needs several routes, helpers of its own or a different body limit reads better as a class. Put it in a folder named after the area, and inherit from the area's class to get its filters and helpers:
+
+```crystal [src/actions/posts/export_post.cr]
+class Posts::ExportPost < Posts
+  get "/posts/:id/export"
+  head "/posts/:id/export"
+
+  call do
+    # ...
+  end
+end
+```
+
+Both forms define the same kind of action, so contracts, templates, `cobo routes` and OpenAPI work alike.
+
+::: warning Keep the area's class outside that folder
+`src/actions/posts.cr` loads before the files in `src/actions/posts/`. Inside the folder, a file such as `export_post.cr` would load first and the build would stop with `Posts is not a class, it's a module` or `undefined constant Posts`.
+:::
 
 ## Where everything else goes
 
 | Folder | Holds |
 | --- | --- |
-| `actions/<area>/` | Actions, contracts, templates, `support.cr`, `partials/` |
+| `actions/` | One file per area, and `actions/<area>/` for actions in files of their own |
+| `contracts/<area>/` | Request contracts |
+| `views/<area>/` | Templates, with shared ones in `partials/`; layouts in `views/layouts/` |
 | `web/` | The request boundary: route handlers, middleware, authentication |
 | `persistence/` | Database access code you write; generated queries in `persistence/generated/` |
 | `shared/` | Plain helpers used across areas |
@@ -133,12 +156,12 @@ require "./persistence/generated/queries"
 Runcobo.i18n(default: :en, available: [:en, :"zh-CN"])
 
 require "./actions/base_action"
-require "./actions/admin_action"
 require "./web/handlers"
 require "./actions/**"
+require "./contracts/**"
 ```
 
-`Runcobo.i18n` declares the application's languages and loads `config/locales/` — see [Translations](/guide/i18n). `require "./actions/**"` loads every action **and** its contract — you never require a contract by hand. Within a folder, files load in alphabetical order, so `create_post.cr` comes before `create_post_contract.cr`. That's fine: the contract is only used inside `call`, and Crystal checks method bodies after every file is loaded. Templates aren't required at all; `render` compiles them in.
+`Runcobo.i18n` declares the application's languages and loads `config/locales/` — see [Translations](/guide/i18n). `./actions/**` and `./contracts/**` load every action and contract — you never require one by hand. Actions come first, because `class Posts::ShowPostContract` needs `Posts` to be defined already. An action can still use its contract: Crystal checks the code inside an action after every file is loaded. Templates aren't required at all; `render` compiles them in.
 
 `main.cr` loads the app and starts the server:
 
@@ -186,18 +209,23 @@ abstract class Blog::BaseAction < ::BaseAction
     response.headers.add("Vary", "Accept-Language")
   end
 
+  # For actions that change posts: `before: authenticate`.
+  private def authenticate
+    # ... answers 401 without the admin token
+  end
+
   private def not_found(resource : String)
     render_json({error: "#{resource}_not_found"}, status_code: 404)
   end
 end
 ```
 
-`Blog::AdminAction` inherits from it and adds a `before` filter that checks the admin token, so the actions that change posts inherit from `Blog::AdminAction` instead — see [Filters](/guide/filters).
+`set_locale` runs for every action. `authenticate` runs only for the actions that ask for it, such as `post "/posts", :create_post, before: authenticate do` — see [Filters](/guide/filters).
 
 `store` reads the store from the request context, where `Blog::RouteHandler` in `src/web/handlers.cr` puts it for every request. [Dependency injection](/guide/server#dependency-injection) shows that wiring and why dependencies travel on the context; [Database Access](/guide/database#_4-give-actions-a-store) explains `Blog::Store`.
 
 ::: warning Require order
-Crystal needs a class defined before another class inherits from it. `require "./actions/**"` loads a folder's own files alphabetically, so `admin_action.cr` would load before `base_action.cr` — and `Blog::AdminAction` inherits from `Blog::BaseAction`. That's why `app.cr` requires the base actions explicitly, in order, before `actions/**`.
+Crystal needs a class defined before another class inherits from it. `require "./actions/**"` loads a folder's own files alphabetically, so an area that sorts before `base_action.cr`, such as `accounts.cr`, would load before `Blog::BaseAction` exists. That's why `app.cr` requires `base_action` explicitly, before `actions/**`. Do the same with any other base class you add.
 :::
 
 ## Ignored files

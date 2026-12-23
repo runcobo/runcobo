@@ -11,42 +11,43 @@ This is a [Runcobo](https://runcobo.github.io/runcobo/) application, written in 
 
 ## Actions
 
-An endpoint is an action and its contract, side by side in `src/actions/<area>/`. Examples use `Blog`; use this project's module from `src/actions/base_action.cr`.
+One class per area holds its endpoints: `src/actions/posts.cr`. Contracts go in `src/contracts/<area>/`, one per file, and templates in `src/views/<area>/`. Examples use `Blog`; use this project's module from `src/actions/base_action.cr`.
 
 ```crystal
-# src/actions/posts/show_post_contract.cr
+# src/actions/posts.cr
+abstract class Posts < Blog::BaseAction
+  get "/posts/:id", :show_post do
+    input = validate(ShowPostContract)
+    render_json({id: input.id})
+  end
+end
+
+# src/contracts/posts/show_post_contract.cr
 class Posts::ShowPostContract < RequestValidation::Contract
   schema do
     required :id, Int64
   end
 end
-
-# src/actions/posts/show_post.cr
-class Posts::ShowPost < Blog::BaseAction
-  get "/posts/:id"
-
-  call do
-    input = validate(ShowPostContract)
-    render_json({id: input.id})
-  end
-end
 ```
 
+- The name gives the rest: `:show_post` is the action `Posts::ShowPost`, with the contract `Posts::ShowPostContract` and the template `src/views/posts/show_post.jbuilder`.
 - Read input only with `validate(Contract)`; there is no `params`.
-- Filters are `before name` and `after name`. To stop a request, a `before` filter renders a response and returns `byebye`.
+- Filters: `before name` and `after name` above the endpoints run for all of them; `before: name`, `after: name` and `skip: name` on one endpoint only for it: `post "/posts", :create_post, before: authenticate do`. To stop a request, a `before` filter renders a response and returns `byebye`.
+- `rate_limit: {to: 10, within: 1.minute}` on an endpoint runs before its own filters but after the class's, so requests a class-level `before authenticate` refuses aren't counted.
+- An endpoint that needs its own helpers or several routes can be a class in its own file: `class Posts::ExportPost < Posts` in `src/actions/posts/export_post.cr`, with `get "/posts/export"` and `call do ... end`.
 - Put temporary files in `.local/`.
 
 ## Templates
 
-`render` renders the `.jbuilder` file beside the action. It's Crystal Jbuilder, not Rails Jbuilder:
+`render` renders the `.jbuilder` file named after the endpoint. It's Crystal Jbuilder, not Rails Jbuilder:
 
 ```crystal
-# src/actions/posts/list_posts.jbuilder — uses the local `posts` from `call`, not `@posts`
+# src/views/posts/list_posts.jbuilder — uses the local `posts` from the endpoint, not `@posts`
 json.array!("posts", posts) do |json, post|
   json.partial! "posts/partials/post", post: post
 end
 
-# src/actions/posts/partials/post.jbuilder — the first line declares its locals
+# src/views/posts/partials/post.jbuilder — the first line declares its locals
 # locals: post
 json.id post.id
 ```

@@ -19,7 +19,7 @@ framework for [Crystal](https://crystal-lang.org). Write actions, Jbuilder views
 SQL the way you would in Rails, and ship one small, fast binary in which every type, from
 the request to the SQL, is checked by the compiler.
 
-- **Typed actions** — one class per endpoint, with its route and input contract in one place. Your code gets typed values; bad input gets a structured `422` automatically.
+- **Typed actions** — one short block per endpoint, with its route, its filters and a typed input contract. Your code gets typed values; bad input gets a structured `422` automatically.
 - **Jbuilder views** — write JSON the way you do in Rails, and HTML with Water or ECR. Templates are compiled in, so a missing one fails the build, not a request.
 - **Swagger UI from your code** — OpenAPI is generated from your actions, contracts and templates, with Swagger UI at `/docs`. Your API docs can't drift from your code.
 - **Type-safe SQL** — write plain SQL and get typed Crystal methods for PostgreSQL, MySQL or SQLite. A misspelled column fails the build, not production.
@@ -28,10 +28,20 @@ the request to the SQL, is checked by the compiler.
 
 ## See it
 
-An endpoint is three small files side by side: the action, its contract and its template.
+One class holds an area's endpoints. Each endpoint has its contract and its template in files of their own:
 
 ```crystal
-# src/actions/notes/create_note_contract.cr
+# src/actions/notes.cr
+abstract class Notes < Blog::BaseAction
+  post "/notes", :create_note do
+    input = validate(CreateNoteContract) # input.title is a String
+    render status_code: 201
+  end
+end
+```
+
+```crystal
+# src/contracts/notes/create_note_contract.cr
 class Notes::CreateNoteContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
@@ -39,20 +49,8 @@ class Notes::CreateNoteContract < RequestValidation::Contract
 end
 ```
 
-```crystal
-# src/actions/notes/create_note.cr
-class Notes::CreateNote < Blog::BaseAction
-  post "/notes"
-
-  call do
-    input = validate(CreateNoteContract) # input.title is a String
-    render status_code: 201
-  end
-end
-```
-
 ```ruby
-# src/actions/notes/create_note.jbuilder
+# src/views/notes/create_note.jbuilder
 json.title input.title
 ```
 
