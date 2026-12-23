@@ -18,8 +18,10 @@ module Runcobo::Commands::AppProgram
     temporary = File.tempfile(".cobo-#{command}-", ".cr", dir: root.to_s)
     begin
       temporary.puts "require #{("./" + source.relative_to(root).to_s).inspect}"
-      if entry.nil? && source == root / "src/runcobo.cr" && Dir.exists?(root / "src/actions")
-        temporary.puts "require \"./src/actions/**\""
+      if entry.nil? && source == root / "src/runcobo.cr"
+        %w(actions contracts).each do |folder|
+          temporary.puts "require \"./src/#{folder}/**\"" if Dir.exists?(root / "src" / folder)
+        end
       end
       requires.each { |file| temporary.puts "require #{file.inspect}" }
       temporary.puts code

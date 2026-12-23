@@ -7,3 +7,4 @@ Runcobo.i18n(default: :en, available: [:en, :"zh-CN"])
 require "./actions/base_action"
 require "./web/handlers"
 require "./actions/**"
+require "./contracts/**"

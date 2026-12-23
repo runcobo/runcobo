@@ -246,7 +246,7 @@ describe "cobo openapi" do
       explained = OpenAPITaskSpec.cobo(root, ["openapi", "--explain", "posts.createPost"])
       explained.exit_code.should eq(0), explained.output + explained.error
       explained.output.should contain("posts.createPost  POST /posts  Posts::CreatePost (src/actions/posts/create_post.cr)")
-      explained.output.should contain("dry_run: query (in: in src/actions/posts/create_post_contract.cr:25)")
+      explained.output.should contain("dry_run: query (in: in src/contracts/posts/create_post_contract.cr:25)")
       explained.output.should contain("title: body (convention: POST → body)")
       explained.output.should contain("response 422 (convention: the action validates a contract)")
       explained.output.should contain("response 401 (default_responses in config/openapi/openapi.yml)")
@@ -309,7 +309,7 @@ describe "cobo openapi" do
       main = JSON.parse(File.read(root / "swagger/openapi.json"))
       main["components"]["schemas"]["CreatePost"]["properties"]["title"]["description"].should eq("Title, unique per author")
 
-      contract = root / "src/actions/posts/create_post_contract.cr"
+      contract = root / "src/contracts/posts/create_post_contract.cr"
       File.write(contract, File.read(contract).sub("Title, unique per author", "Post title"))
       OpenAPITaskSpec.cobo(root, ["openapi"]).error.should contain(%(CreatePost.title: was "Title, unique per author", now "Post title"))
       JSON.parse(File.read(root / "swagger/openapi.zh.json"))["components"]["schemas"]["CreatePost"]["properties"]["title"]["description"].should eq("Post title")
@@ -338,7 +338,8 @@ describe "cobo openapi" do
       OpenAPITaskSpec.cobo(root, ["openapi"]).exit_code.should eq(0)
       %w(v1 v2).each do |version|
         Dir.mkdir_p(root / "src/actions/#{version}/posts")
-        Dir.mkdir_p(root / "src/actions/#{version}/errors")
+        Dir.mkdir_p(root / "src/views/#{version}/posts")
+        Dir.mkdir_p(root / "src/views/#{version}/errors")
         File.write(root / "src/actions/#{version}/posts/show.cr", <<-CRYSTAL)
           class #{version.upcase}::Posts::Show < BaseAction
             get "/#{version}/posts/:id"
@@ -353,13 +354,13 @@ describe "cobo openapi" do
             end
           end
           CRYSTAL
-        File.write(root / "src/actions/#{version}/posts/show.jbuilder", <<-JBUILDER)
+        File.write(root / "src/views/#{version}/posts/show.jbuilder", <<-JBUILDER)
           json.title "Hello"
           openapi do
             field :title, String, desc: "#{version} title", eg: "Hello"
           end
           JBUILDER
-        File.write(root / "src/actions/#{version}/errors/show.jbuilder", <<-JBUILDER)
+        File.write(root / "src/views/#{version}/errors/show.jbuilder", <<-JBUILDER)
           json.#{version}_error "x"
           openapi do
             field :#{version}_error, String, desc: "Error", eg: "x"
@@ -456,8 +457,8 @@ describe "cobo openapi" do
           end
         end
         CRYSTAL
-      Dir.mkdir(root / "src/actions/albums")
-      File.write(root / "src/actions/albums/album_contract.cr", <<-CRYSTAL)
+      Dir.mkdir(root / "src/contracts/albums")
+      File.write(root / "src/contracts/albums/album_contract.cr", <<-CRYSTAL)
         class Albums::AlbumContract < RequestValidation::Contract
           schema do
             required :title, String
@@ -484,21 +485,21 @@ describe "cobo openapi" do
   it "fails with the file, line and a fix when declarations disagree with the code" do
     Runcobo::Tasks.temporary_directory("openapi-broken-") do |root|
       OpenAPITaskSpec.project(root)
-      template = root / "src/actions/posts/create_post.jbuilder"
+      template = root / "src/views/posts/create_post.jbuilder"
       File.write(template, File.read(template).sub("field :title, String", "field :titel, String"))
       action = root / "src/actions/uploads/image.cr"
       File.write(action, File.read(action).sub(%(photos = uploads("photos")), %(photos = uploads("pictures"))))
-      contract = root / "src/actions/posts/create_post_contract.cr"
+      contract = root / "src/contracts/posts/create_post_contract.cr"
       File.write(contract, File.read(contract).sub(%(eg: "published"), %(eg: "archived")))
       feed = root / "src/actions/feed.cr"
       File.write(feed, File.read(feed).sub("    response 200,", "    document :nope\n    response 200,"))
       result = OpenAPITaskSpec.cobo(root, ["openapi"])
       result.exit_code.should_not eq(0)
       result.error.should contain("src/actions/feed.cr:8: document :nope is not under documents in config/openapi/openapi.yml")
-      result.error.should contain("src/actions/posts/create_post.jbuilder:7: field :titel is declared, but the template never writes json.titel; did you mean title?")
+      result.error.should contain("src/views/posts/create_post.jbuilder:7: field :titel is declared, but the template never writes json.titel; did you mean title?")
       result.error.should contain(%(src/actions/uploads/image.cr:6: uploads("pictures") has no file declaration; add file :pictures, Array))
       result.error.should contain(%(file :photos is declared, but src/actions/uploads/image.cr never calls upload("photos")))
-      result.error.should contain(%(src/actions/posts/create_post_contract.cr:23: eg: "archived" does not fit status))
+      result.error.should contain(%(src/contracts/posts/create_post_contract.cr:23: eg: "archived" does not fit status))
       File.exists?(root / "swagger/openapi.json").should be_false
     end
   end

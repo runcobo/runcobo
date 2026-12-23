@@ -1,4 +1,4 @@
-# An application that chooses its own view root, although src/actions exists.
+# An application that chooses its own view root, although src/views exists.
 require "../../../../src/runcobo"
 
 Runcobo.views "views"

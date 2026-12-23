@@ -45,7 +45,7 @@ describe Runcobo::Tasks::ProjectInit do
       File.exists?(root / "src/blog.cr").should be_false
       File.exists?(root / "spec/blog_spec.cr").should be_false
       output.should contain("  remove  src/blog.cr")
-      %w(runcobo.yml sqlc.yaml src/app.cr src/main.cr src/actions/base_action.cr src/web/handlers.cr
+      %w(runcobo.yml sqlc.yaml src/app.cr src/main.cr src/actions/base_action.cr src/contracts/.gitkeep src/views/.gitkeep src/web/handlers.cr
         spec/spec_helper.cr spec/store_spec.cr
         db/migrations/.gitkeep db/queries/health.sql public/.gitkeep AGENTS.md
         config/locales/app.en.yml config/locales/rosetta.en.yml).each do |path|
@@ -81,7 +81,7 @@ describe Runcobo::Tasks::ProjectInit do
 
       %w(sqlc.yaml src/web/handlers.cr db).each { |path| File.exists?(root / path).should be_false, path }
       File.read(root / "src/main.cr").should eq(%(require "./app"\n\nRuncobo.start\n))
-      File.read(root / "src/app.cr").should eq(%(require "runcobo"\n\nRuncobo.i18n(default: :en)\n\nrequire "./actions/base_action"\nrequire "./actions/**"\n))
+      File.read(root / "src/app.cr").should eq(%(require "runcobo"\n\nRuncobo.i18n(default: :en)\n\nrequire "./actions/base_action"\nrequire "./actions/**"\nrequire "./contracts/**"\n))
       File.exists?(root / "config/locales/app.en.yml").should be_true
       File.exists?(root / "spec/store_spec.cr").should be_false
       File.read(root / "shard.yml").should_not contain("crystal-pg")

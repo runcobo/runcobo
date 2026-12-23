@@ -21,8 +21,11 @@ module Runcobo
   # its contract is `Posts::ShowPostContract` and its template `posts/show_post`, as for
   # an action written as a class. `before`, `after` and `skip` take one method or an
   # array and apply to that action only; its `rate_limit` runs before its own filters.
-  # Keep the group in `src/actions/posts.cr`, which loads before the contracts in
-  # `src/actions/posts/`.
+  # A shared `before` runs ahead of an action's own `rate_limit`, which then doesn't
+  # count the requests it refuses.
+  #
+  # Keep the group in `src/actions/posts.cr`, so `Posts` is defined before the contracts
+  # and any action of the area that has a file of its own in `src/actions/posts/`.
   module ActionGroup
     {% for method in %w(get post put patch delete options head ws) %}
       macro {{method.id}}(url, name, *, before = nil, after = nil, skip = nil, rate_limit = nil, &block)

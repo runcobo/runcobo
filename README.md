@@ -28,10 +28,20 @@ the request to the SQL, is checked by the compiler.
 
 ## See it
 
-An endpoint is three small files side by side: the action, its contract and its template.
+One class holds an area's endpoints. Each endpoint has its contract and its template in files of their own:
 
 ```crystal
-# src/actions/notes/create_note_contract.cr
+# src/actions/notes.cr
+abstract class Notes < Blog::BaseAction
+  post "/notes", :create_note do
+    input = validate(CreateNoteContract) # input.title is a String
+    render status_code: 201
+  end
+end
+```
+
+```crystal
+# src/contracts/notes/create_note_contract.cr
 class Notes::CreateNoteContract < RequestValidation::Contract
   schema do
     required :title, String, filled: true, max_size: 100
@@ -39,20 +49,8 @@ class Notes::CreateNoteContract < RequestValidation::Contract
 end
 ```
 
-```crystal
-# src/actions/notes/create_note.cr
-class Notes::CreateNote < Blog::BaseAction
-  post "/notes"
-
-  call do
-    input = validate(CreateNoteContract) # input.title is a String
-    render status_code: 201
-  end
-end
-```
-
 ```ruby
-# src/actions/notes/create_note.jbuilder
+# src/views/notes/create_note.jbuilder
 json.title input.title
 ```
 

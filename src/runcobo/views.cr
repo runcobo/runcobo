@@ -4,8 +4,8 @@ require "ecr"
 require "html"
 
 module Runcobo
-  # Templates live beside their actions in src/actions, rendered with Jbuilder (JSON),
-  # Water or ECR (HTML), with layouts in src/actions/layouts. Call `Runcobo.views` only to change that;
+  # Templates live in src/views, rendered with Jbuilder (JSON), Water or ECR (HTML),
+  # with layouts in src/views/layouts. Call `Runcobo.views` only to change that;
   # paths are relative to the project root.
   macro views(root, *, engine = :jbuilder, layout_dir = nil)
     {% unless root.is_a?(StringLiteral) && (layout_dir == nil || layout_dir.is_a?(StringLiteral)) %}
@@ -36,8 +36,8 @@ module Runcobo
   # program is known, so Jbuilder partials work without any configuration.
   macro finished
     {% unless @type.has_constant?("VIEW_OPTIONS") %}
-      {% if file_exists?("src/actions") %}
-        ::Runcobo.views "src/actions"
+      {% if file_exists?("src/views") %}
+        ::Runcobo.views "src/views"
       {% end %}
     {% end %}
   end
@@ -50,13 +50,13 @@ module Runcobo
   # Shared compile-time path, layout and engine handling for all render entries.
   module Views
     # Renders an ECR partial to a string, with a path relative to the view root:
-    # `<%= partial "posts/partials/post" %>` reads src/actions/posts/partials/post.ecr.
+    # `<%= partial "posts/partials/post" %>` reads src/views/posts/partials/post.ecr.
     # The partial is compiled in place, so it sees the template's variables.
     macro partial(name)
       {% unless name.is_a?(StringLiteral) || name.is_a?(SymbolLiteral) %}
         {% name.raise "Partial names must be string or symbol literals" %}
       {% end %}
-      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/actions/"} %}
+      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/views/"} %}
       {% root = options[:root] %}
       {% filename = (root.empty? || root.ends_with?("/") ? root : root + "/") + name.id.stringify + ".ecr" %}
       {% unless file_exists?(filename) %}
@@ -68,7 +68,7 @@ module Runcobo
     macro render(template = nil, *, action_type = nil, relative_to_action = true,
                  layout = :inherit, dir = nil, layout_dir = nil, engine = nil,
                  context = nil, status_code = 200)
-      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/actions/", engine: :jbuilder, layout_dir: "src/actions/layouts/"} %}
+      {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : {root: "src/views/", engine: :jbuilder, layout_dir: "src/views/layouts/"} %}
       {% selected_engine = engine || options[:engine] %}
       {% unless [:jbuilder, :water, :ecr].includes?(selected_engine) %}
         {% selected_engine.raise "View engine must be :jbuilder, :water or :ecr" %}

@@ -78,11 +78,9 @@ module Runcobo
         <p class="versions">Runcobo #{VERSION} &middot; Crystal #{Crystal::VERSION}</p>
         <ol>
           <li><b>Create your first action</b>
-            <pre><span class="comment"># src/actions/home/show_home.cr</span>
-      <span class="kw">class</span> <span class="type">Home::ShowHome</span> &lt; <span class="type">BaseAction</span>
-        <span class="fn">get</span> <span class="str">"/"</span>
-
-        <span class="fn">call</span> <span class="kw">do</span>
+            <pre><span class="comment"># src/actions/home.cr</span>
+      <span class="kw">abstract class</span> <span class="type">Home</span> &lt; <span class="type">BaseAction</span>
+        <span class="fn">get</span> <span class="str">"/"</span>, <span class="str">:show_home</span> <span class="kw">do</span>
           <span class="fn">render_plain</span> <span class="str">"Hello, world!"</span>
         <span class="kw">end</span>
       <span class="kw">end</span></pre></li>
