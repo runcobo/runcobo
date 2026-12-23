@@ -104,6 +104,16 @@ abstract class ActionGroupRescueSpec < BaseAction
   end
 end
 
+abstract class ActionGroupHelperSpec < BaseAction
+  get "/action_group_helper", :remove_item do
+    render_plain delete("7")
+  end
+
+  private def delete(id : String) : String
+    "deleted #{id}"
+  end
+end
+
 abstract class ActionGroupLoginSpec < BaseAction
   post "/action_group_login", :login, before: deny, rate_limit: {to: 1, within: 1.minute} do
     render_plain "never reached"
@@ -199,6 +209,10 @@ describe "actions in one class" do
     group_request("GET", "/action_group_rescue?index=5").status_code.should eq(404)
   end
 
+  it "calls a helper named like a route macro" do
+    group_request("GET", "/action_group_helper").body.should eq("deleted 7")
+  end
+
   it "keeps the file and lines of an action and its openapi block" do
     action = ActionGroupOpenAPISpec::CreateItem
     action.openapi_source_file.should eq(__FILE__)
@@ -215,6 +229,8 @@ end
 describe "actions in one class, compile-time checks" do
   {
     "undefined_method" => "In spec/fixtures/action_group/undefined_method.cr:6:18",
+    "route_only"       => "get \"/items\" in FixtureGroup needs a name for its action",
+    "missing_name"     => "get \"/items/:id\" in FixtureGroup needs a name for its action",
     "filter_below"     => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
     "rate_limit_below" => "rate_limit must be written above the actions of FixtureGroup",
     "same_limit_name"  => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
