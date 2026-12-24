@@ -7,7 +7,7 @@ description: Declare routes, read path parameters with their types, and list eve
 A route is the first line of its action. There is no separate routes file.
 
 ```crystal
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     # ...
   end
@@ -25,7 +25,7 @@ Use `get`, `post`, `put`, `patch`, `delete`, `options` or `head`, or `ws` for a 
 A `:name` in the path matches one segment. List it in the contract to get it with its type:
 
 ```crystal [src/actions/users.cr]
-abstract class Users < Blog::BaseAction
+class Users < Blog::BaseAction
   get "/orgs/:org/users/:id", :show_user do
     input = validate(ShowUserContract)
     render_json({org: input.org, id: input.id})   # id is an Int64

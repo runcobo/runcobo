@@ -52,7 +52,7 @@ db/
 ::: code-group
 
 ```crystal [posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)          # typed, or a 422
     post = store.create_post(title: input.title.strip, body: input.body)

@@ -53,7 +53,7 @@ Knowing who someone is doesn't say what they may touch. Put the owner in the que
 Cap how often a client may call an action:
 
 ```crystal
-abstract class Sessions < Blog::BaseAction
+class Sessions < Blog::BaseAction
   post "/sessions", :create_session, rate_limit: {to: 10, within: 1.minute} do
     # ...
   end
@@ -65,7 +65,7 @@ Over the limit, the client gets a `429` with `Retry-After`. Override `rate_limit
 A client is an IP address unless you say otherwise. `by:` takes any expression, and a second limit needs a `name:`:
 
 ```crystal
-abstract class Reports < Blog::BaseAction
+class Reports < Blog::BaseAction
   rate_limit to: 100, within: 1.hour, by: request.headers["X-Api-Key"]?, name: "api_key"
   # ...
 end

@@ -450,7 +450,7 @@ describe "cobo openapi" do
       OpenAPITaskSpec.project(root)
       group = root / "src/actions/albums.cr"
       File.write(group, <<-CRYSTAL)
-        abstract class Albums < BaseAction
+        class Albums < BaseAction
           post "/albums", :create_album do
             validate(AlbumContract, strict: true)
             upload("cover")

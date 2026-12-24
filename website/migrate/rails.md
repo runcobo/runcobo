@@ -35,7 +35,7 @@ end
 In Runcobo it's one class too. Each endpoint has its route, its name and its filters on one line:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     input = validate(ShowPostContract)          # id is an Int64, or the client gets a 422
     if post = store.get_post?(id: input.id)     # nil when there's no such post

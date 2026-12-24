@@ -1,4 +1,4 @@
-abstract class Comments < Blog::BaseAction
+class Comments < Blog::BaseAction
   # Anyone can comment; only the admin token can change posts.
   post "/posts/:post_id/comments", :create_comment do
     input = validate(CreateCommentContract)

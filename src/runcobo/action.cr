@@ -17,6 +17,9 @@ module Runcobo
     TREE = ::Radix::Tree(self.class).new
     # Route table
     ROUTES = [] of Runcobo::Route
+    # Routes without a name, checked below: {class, URL, error message}
+    # :nodoc:
+    NAMELESS_ROUTES = [] of Crystal::Macros::TupleLiteral
     extend Runcobo::Router
     include Runcobo::Redirector
     include Runcobo::Render
@@ -27,7 +30,22 @@ module Runcobo
     include Runcobo::RateLimiting
     include Runcobo::ActionGroup
 
-    abstract def call
+    # Replaced by an action's `call do`. A class that only holds actions, such as
+    # `Posts`, keeps this one and never runs it, because it has no route.
+    # :nodoc:
+    def call
+      raise "#{self.class} has no call"
+    end
+
+    # A route without a name needs a `call` in its class, or in one it inherits from.
+    macro finished
+      {% for route in NAMELESS_ROUTES %}
+        {% classes = [route[0]] + route[0].ancestors.select { |type| type < @type } %}
+        {% unless classes.any? { |type| type.methods.any? { |method| method.name.stringify == "call" } } %}
+          {% route[1].raise route[2] %}
+        {% end %}
+      {% end %}
+    end
 
     property context : HTTP::Server::Context
     property request : HTTP::Request

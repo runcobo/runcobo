@@ -1,6 +1,6 @@
 require "../../../src/runcobo"
 
-abstract class FixtureGroup < BaseAction
+class FixtureGroup < BaseAction
   get "/items/:id", :show_item do
     id = request.path
     render_plain load_item(id)

@@ -15,7 +15,7 @@ One class per area holds its endpoints: `src/actions/posts.cr`. Contracts go in 
 
 ```crystal
 # src/actions/posts.cr
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     render_json({id: input.id})

@@ -27,7 +27,7 @@ New project: `crystal init app blog`, add `runcobo` to `shard.yml`, `shards inst
 ## An endpoint
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   before load_locale                             # for every action below
 
   get "/posts/:id", :show_post do

@@ -2,7 +2,7 @@ module Runcobo
   # Several actions in one class, each written as one call with a name:
   #
   # ```
-  # abstract class Posts < Blog::BaseAction
+  # class Posts < Blog::BaseAction
   #   before load_locale # for every action below
   #
   #   get "/posts/:id", :show_post do
@@ -62,12 +62,21 @@ module Runcobo
       macro {{method.id}}(url, &block)
         \{% if @def %} # a helper of the action that has the same name
           self.{{method.id}}(\{{url}}) \{{block}}
-        \{% elsif block || @type.abstract? %}
-          \{% url.raise "{{method.id}} #{url} in #{@type} needs a name for its action: {{method.id}} #{url}, :show_item do" %}
         \{% else %}
-          route {{method.id.stringify.upcase}}, \{{url}}
+          \{% message = "{{method.id}} #{url} in #{@type} needs a name for its action: {{method.id}} #{url}, :show_item do. An action written as a class needs call do instead" %}
+          \{% url.raise message if block %}
+          \{% ::Runcobo::Action::NAMELESS_ROUTES << {@type, url, message} %}
+          self.route {{method.id.stringify.upcase}}, \{{url}}
         \{% end %}
       end
     {% end %}
+
+    # :nodoc:
+    macro route(method, url)
+      {% unless @def %} # a helper of the action that has the same name
+        {% ::Runcobo::Action::NAMELESS_ROUTES << {@type, url, "route #{method}, #{url} in #{@type} needs call do"} %}
+      {% end %}
+      self.route({{method}}, {{url}})
+    end
   end
 end

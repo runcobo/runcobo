@@ -9,7 +9,7 @@ description: Accept file uploads, check webhook signatures against the raw body,
 `upload` returns the file sent under a name:
 
 ```crystal [src/actions/avatars.cr]
-abstract class Avatars < Blog::BaseAction
+class Avatars < Blog::BaseAction
   post "/avatar", :create_avatar, before: authenticate do
     file = upload("avatar")
     file.save("storage/avatars/#{UUID.random}.png")
@@ -45,7 +45,7 @@ An upload is a temporary file, deleted when the request ends, whatever happens. 
 Check the text fields with a contract, and fetch the file next to it:
 
 ```crystal [src/actions/attachments.cr]
-abstract class Attachments < Blog::BaseAction
+class Attachments < Blog::BaseAction
   post "/posts/:post_id/attachments", :create_attachment, before: authenticate do
     input = validate(CreateAttachmentContract)
     file = upload("file")
@@ -96,7 +96,7 @@ Webhooks are often signed. `raw_body` returns the body as a `String`, in a `befo
 require "openssl/hmac"
 require "crypto/subtle"
 
-abstract class Webhooks < Blog::BaseAction
+class Webhooks < Blog::BaseAction
   post "/webhooks/payments", :receive_payment, before: verify_signature do
     input = validate(ReceivePaymentContract)
     # ...

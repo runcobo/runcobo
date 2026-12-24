@@ -22,7 +22,7 @@ end
 
 ```crystal
 # src/actions/posts.cr
-abstract class Posts < BaseAction
+class Posts < BaseAction
   post "/posts", :create_post do
     input = validate(CreatePostContract)
     cover = uploads("cover").first? # call upload here, not in a helper: the document is checked against it

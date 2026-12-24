@@ -94,7 +94,7 @@ Run it again whenever you change a migration or a query, and commit the result.
 `store` is there in every action:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)

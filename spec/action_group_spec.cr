@@ -1,6 +1,6 @@
 require "./spec_helper"
 
-abstract class ActionGroupSpec < BaseAction
+class ActionGroupSpec < BaseAction
   before record_shared
 
   get "/action_group", :list_items do
@@ -64,7 +64,7 @@ class ActionGroupSpec::UpdateItemContract < RequestValidation::Contract
   end
 end
 
-abstract class ActionGroupLimitSpec < BaseAction
+class ActionGroupLimitSpec < BaseAction
   rate_limit to: 2, within: 1.minute
 
   get "/action_group_limit/first", :first do
@@ -80,7 +80,7 @@ abstract class ActionGroupLimitSpec < BaseAction
   end
 end
 
-abstract class ActionGroupGuardedSpec < BaseAction
+class ActionGroupGuardedSpec < BaseAction
   before deny
 
   post "/action_group_guarded", :change_item, rate_limit: {to: 1, within: 1.minute} do
@@ -93,7 +93,7 @@ abstract class ActionGroupGuardedSpec < BaseAction
   end
 end
 
-abstract class ActionGroupRescueSpec < BaseAction
+class ActionGroupRescueSpec < BaseAction
   record Item, id : Int32
   ITEMS = [Item.new(1)]
 
@@ -104,7 +104,7 @@ abstract class ActionGroupRescueSpec < BaseAction
   end
 end
 
-abstract class ActionGroupHelperSpec < BaseAction
+class ActionGroupHelperSpec < BaseAction
   get "/action_group_helper", :remove_item do
     render_plain delete("7")
   end
@@ -114,7 +114,7 @@ abstract class ActionGroupHelperSpec < BaseAction
   end
 end
 
-abstract class ActionGroupLoginSpec < BaseAction
+class ActionGroupLoginSpec < BaseAction
   post "/action_group_login", :login, before: deny, rate_limit: {to: 1, within: 1.minute} do
     render_plain "never reached"
   end
@@ -125,9 +125,33 @@ abstract class ActionGroupLoginSpec < BaseAction
   end
 end
 
+# A class can hold only actions that are written as classes.
+class ActionGroupClassesSpec < BaseAction
+  before record
+
+  @trail = [] of String
+
+  private def record
+    @trail << "shared"
+  end
+end
+
+class ActionGroupClassesSpec::ShowItem < ActionGroupClassesSpec
+  get "/action_group_classes"
+
+  call do
+    render_plain @trail.join
+  end
+end
+
+# Its `call` is the one it inherits.
+class ActionGroupClassesSpec::ShowOldItem < ActionGroupClassesSpec::ShowItem
+  get "/action_group_classes/old"
+end
+
 ACTION_GROUP_SPEC_LINE = __LINE__
 
-abstract class ActionGroupOpenAPISpec < BaseAction
+class ActionGroupOpenAPISpec < BaseAction
   post "/action_group_openapi", :create_item do
     render_plain "ok"
   end
@@ -187,6 +211,11 @@ describe "actions in one class" do
     group_request("GET", "/action_group/7").body.should eq("shared first")
   end
 
+  it "takes a class that holds only actions written as classes, and an inherited call" do
+    group_request("GET", "/action_group_classes").body.should eq("shared")
+    group_request("GET", "/action_group_classes/old").body.should eq("shared")
+  end
+
   it "counts the shared limit for each action, and an action's own limit besides" do
     2.times { group_request("GET", "/action_group_limit/first").body.should eq("first") }
     group_request("GET", "/action_group_limit/first").status_code.should eq(429)
@@ -226,23 +255,34 @@ describe "actions in one class" do
   end
 end
 
+private def compile_fixture(name : String) : String
+  output = IO::Memory.new
+  result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/action_group/#{name}.cr"], output: output, error: output)
+  result.success?.should be_false
+  output.to_s
+end
+
 describe "actions in one class, compile-time checks" do
   {
-    "undefined_method" => "In spec/fixtures/action_group/undefined_method.cr:6:18",
-    "route_only"       => "get \"/items\" in FixtureGroup needs a name for its action",
-    "missing_name"     => "get \"/items/:id\" in FixtureGroup needs a name for its action",
-    "filter_below"     => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
-    "rate_limit_below" => "rate_limit must be written above the actions of FixtureGroup",
-    "same_limit_name"  => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
-    "same_name"        => "FixtureGroup already has ShowItem; give each action a different name",
-    "unknown_openapi"  => "openapi :shwo_item: FixtureGroup has no action named shwo_item above this line",
-    "unknown_skip"     => "skip authenticate: no such filter is declared on FixtureGroup::ShowItem",
+    "undefined_method"           => "In spec/fixtures/action_group/undefined_method.cr:6:18",
+    "route_only"                 => "get \"/items\" in FixtureGroup needs a name for its action",
+    "missing_name"               => "get \"/items/:id\" in FixtureGroup needs a name for its action",
+    "missing_call"               => "get \"/items/:id\" in FixtureGroup::ShowItem needs a name for its action: get \"/items/:id\", :show_item do. An action written as a class needs call do instead",
+    "missing_call_custom_method" => "route \"LINK\", \"/items\" in FixtureGroup needs call do",
+    "filter_below"               => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
+    "rate_limit_below"           => "rate_limit must be written above the actions of FixtureGroup",
+    "same_limit_name"            => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
+    "same_name"                  => "FixtureGroup already has ShowItem; give each action a different name",
+    "unknown_openapi"            => "openapi :shwo_item: FixtureGroup has no action named shwo_item above this line",
+    "unknown_skip"               => "skip authenticate: no such filter is declared on FixtureGroup::ShowItem",
   }.each do |fixture, message|
     it "rejects #{fixture}" do
-      output = IO::Memory.new
-      result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/action_group/#{fixture}.cr"], output: output, error: output)
-      result.success?.should be_false
-      output.to_s.should contain(message)
+      compile_fixture(fixture).should contain(message)
     end
+  end
+
+  it "points at the route that has no action" do
+    compile_fixture("route_only").should contain("In spec/fixtures/action_group/route_only.cr:4:7")
+    compile_fixture("missing_call").should contain("In spec/fixtures/action_group/missing_call.cr:10:7")
   end
 end

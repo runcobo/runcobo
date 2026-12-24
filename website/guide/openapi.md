@@ -20,7 +20,7 @@ Add an `openapi` block to each file of the endpoint. None of them runs while the
 **The action** says what the endpoint is for and how it can answer:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)

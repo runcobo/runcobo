@@ -9,7 +9,7 @@ Runcobo is a web framework for [Crystal](https://crystal-lang.org), a language t
 Here is an endpoint from the [example blog](/guide/example):
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)

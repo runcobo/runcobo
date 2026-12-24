@@ -30,7 +30,7 @@ An endpoint has a route, a name and a block:
 
 ```crystal
 # src/actions/posts.cr
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   post "/posts", :create_post, before: authenticate do
     input = validate(CreatePostContract)
     post = store.create_post(title: input.title.strip, body: input.body)
