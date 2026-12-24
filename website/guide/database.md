@@ -167,7 +167,7 @@ sqlite3:                             # require "sqlite3"
 
 **The engine,** in `sqlc.yaml`: `engine: mysql` or `engine: sqlite`.
 
-Write queries in your engine's SQL. MySQL, for example, has no `RETURNING`. The crsql guides for [MySQL](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/mysql.md) and [SQLite](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/sqlite.md) cover types and connections.
+Write queries in your engine's SQL. MySQL, for example, has no `RETURNING`. The crsql guides for [MySQL](https://shootingfly.github.io/sqlc-gen-crystal/guide/mysql) and [SQLite](https://shootingfly.github.io/sqlc-gen-crystal/guide/sqlite) cover types and connections.
 
 ## Next
 

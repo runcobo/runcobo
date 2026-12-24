@@ -80,7 +80,7 @@ sql:
           module: Blog::Store      # the generated module
 ```
 
-[crsql](https://github.com/shootingfly/sqlc-gen-crystal) documents its other options.
+crsql's [configuration reference](https://shootingfly.github.io/sqlc-gen-crystal/reference/configuration) has its other options.
 
 ## Other commands
 
