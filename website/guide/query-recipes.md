@@ -142,4 +142,4 @@ What you get for it: the SQL in your files is the SQL that runs. You can use all
 
 ## More
 
-The crsql [query guide](https://github.com/shootingfly/sqlc-gen-crystal/blob/main/docs/queries.md) has bulk inserts, `COPY` and other kinds of queries.
+The crsql guides cover [bulk inserts and `COPY`](https://shootingfly.github.io/sqlc-gen-crystal/guide/batches) and [other kinds of queries](https://shootingfly.github.io/sqlc-gen-crystal/guide/queries).

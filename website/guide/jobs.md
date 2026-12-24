@@ -115,7 +115,7 @@ end
 
 In `perform` you also have `attempt`, `job_id`, `queue_name` and `enqueued_at`, and `retry_job(30.seconds, "reason")` runs the job again later.
 
-To run code when a whole group is done, create a `Slate::Batch`. The [Slate README](https://github.com/runcobo/slate#readme) covers batches and every other option.
+To run code when a whole group is done, create a [batch](https://runcobo.github.io/slate/guide/batches). The [Slate documentation](https://runcobo.github.io/slate/) covers every other option.
 
 ## The worker
 
