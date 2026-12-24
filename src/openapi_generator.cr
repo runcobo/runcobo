@@ -15,11 +15,11 @@ module Runcobo::OpenAPI
     {% end %}
   end
 
-  # Templates of the configured jbuilder root, with their `openapi` declarations.
+  # Jbuilder templates of the view root, with their `openapi` declarations.
   def self.templates : Array(Jbuilder::OpenAPI::Template)
     {% begin %}
       {% options = ::Runcobo.resolve.has_constant?("VIEW_OPTIONS") ? ::Runcobo.resolve.constant("VIEW_OPTIONS") : nil %}
-      {% if options && options[:engine] == :jbuilder %}
+      {% if options %}
         Jbuilder.openapi_templates({{options[:root]}})
       {% else %}
         [] of Jbuilder::OpenAPI::Template
