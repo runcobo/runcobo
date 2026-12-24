@@ -57,7 +57,7 @@ format-check:
 	crystal tool format --check src spec examples/blog/src examples/blog/spec
 
 check:
-	python3 scripts/docs_run.py
+	python3 scripts/contracts_run.py
 
 install-dbmate:
 	sh scripts/install-dbmate.sh "$(LOCAL_DIR)/runcobo-dbmate"

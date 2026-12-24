@@ -29,6 +29,8 @@ If anything is wrong, Runcobo answers with a `422` that lists every problem, and
 {"errors": [{"source": "request", "path": ["title"], "code": "missing", "params": {}}]}
 ```
 
+For whole endpoints, see the [complete examples](#complete-examples): a search, an order, a partial update and a booking.
+
 Call `validate` once, on the first line, before doing any work. Contracts come from the [request_validation](https://github.com/shootingfly/request-validation) library, which Runcobo installs for you.
 
 ## One contract, the whole request
@@ -207,6 +209,222 @@ input = validate(CreatePostContract, strict: true)
 ```
 
 An object inside the input always refuses unknown fields. A contract passed as an instance uses its own `unknown_keys` setting.
+
+## Complete examples
+
+Four endpoints from the request to the response. Each contract goes in `src/contracts/`, and `store` runs [your own queries](/guide/database).
+
+### Search with filters
+
+Filters come from the query string, and each can be left out. The rule compares two of them:
+
+::: code-group
+
+```crystal [src/contracts/products/search_products_contract.cr]
+class Products::SearchProductsContract < RequestValidation::Contract
+  schema do
+    optional :q, String, max_size: 100
+    optional :min_price, Int32, gteq: 0
+    optional :max_price, Int32, gteq: 0
+    optional :sort, String, allowed_values: ["newest", "cheapest"]
+    optional :page, Int32, gteq: 1
+  end
+
+  rule :min_price, :max_price do |min, max, errors|
+    errors.add(:max_price, :below_min_price) if min && max && max < min
+  end
+end
+```
+
+```crystal [src/actions/products.cr]
+get "/products", :search_products do
+  input = validate(SearchProductsContract)
+  pagination = Runcobo::Pagination.new(input.page)
+  products = store.search_products(q: input.q, min_price: input.min_price, max_price: input.max_price,
+    sort: input.sort || "newest", row_limit: pagination.per_page, row_offset: pagination.offset)
+  render_json({page: pagination.page, products: products.map(&.name)})
+end
+```
+
+:::
+
+A field has no default value in a contract. Write it where you use the field, as in `input.sort || "newest"`.
+
+```sh
+curl 'localhost:3000/products?q=tea&max_price=20'
+# {"page":1,"products":["Green tea"]}
+
+curl 'localhost:3000/products?sort=oldest&min_price=50&max_price=10'
+# {"errors":[
+#   {"source":"request","path":["sort"],"code":"enum","params":{"list":"newest, cheapest"}},
+#   {"source":"request","path":["max_price"],"code":"below_min_price","params":{}}]}
+```
+
+### Create an order with its lines
+
+A list of objects is an array of another contract. Define that one first, in the same file:
+
+::: code-group
+
+```crystal [src/contracts/orders/create_order_contract.cr]
+class Orders::LineContract < RequestValidation::Contract
+  schema do
+    required :product_id, Int64
+    required :quantity, Int32, gteq: 1, lteq: 99
+  end
+end
+
+class Orders::CreateOrderContract < RequestValidation::Contract
+  schema do
+    required :email, String, filled: true
+    required :lines, Array(LineContract), filled: true, max_size: 50
+  end
+
+  # Each product once, so a quantity can't be split over two lines.
+  rule :lines do |lines, errors|
+    seen = Set(Int64).new
+    lines.each_with_index do |line, index|
+      next if seen.add?(line.product_id)
+      errors.add(["lines", index, "product_id"] of RequestValidation::PathSegment, :duplicate)
+    end
+  end
+end
+```
+
+```crystal [src/actions/orders.cr]
+post "/orders", :create_order do
+  input = validate(CreateOrderContract)
+  order = store.transaction do |tx|
+    created = tx.create_order(email: input.email)
+    input.lines.each do |line|
+      tx.create_order_line(order_id: created.id, product_id: line.product_id, quantity: line.quantity)
+    end
+    created
+  end.not_nil!
+  render_json({id: order.id, lines: input.lines.size}, status_code: 201)
+end
+```
+
+:::
+
+Every error names the line it's about, so a form can mark the right row:
+
+```sh
+curl localhost:3000/orders -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","lines":[{"product_id":7,"quantity":2}]}'
+# {"id":1,"lines":1}
+
+curl localhost:3000/orders -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","lines":[{"product_id":7,"quantity":2},{"product_id":8,"quantity":0}]}'
+# {"errors":[{"source":"request","path":["lines",1,"quantity"],"code":"gteq","params":{"num":1}}]}
+
+curl localhost:3000/orders -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","lines":[{"product_id":7,"quantity":2},{"product_id":7,"quantity":1}]}'
+# {"errors":[{"source":"request","path":["lines",1,"product_id"],"code":"duplicate","params":{}}]}
+```
+
+### Change part of a profile
+
+The `id` comes from the path and the rest from the body. The rule refuses a request that changes nothing:
+
+::: code-group
+
+```crystal [src/contracts/users/update_user_contract.cr]
+class Users::UpdateUserContract < RequestValidation::Contract
+  schema do
+    required :id, Int64
+    optional :name, String, filled: true, strip: true, max_size: 80
+    optional :bio, String, nullable: true, max_size: 500
+  end
+
+  rule :name, :bio do |name, bio, errors|
+    errors.base(:nothing_to_change) unless errors.present?(:name) || errors.present?(:bio)
+  end
+end
+```
+
+```crystal [src/actions/users.cr]
+patch "/users/:id", :update_user do
+  input = validate(UpdateUserContract)
+  user = store.update_user?(id: input.id,
+    name: input.name.try(&.strip), name_present: input.name_present?,
+    bio: input.bio, bio_present: input.bio_present?)
+  if user
+    render_json({id: user.id, name: user.name, bio: user.bio})
+  else
+    render_json({error: "user_not_found"}, status_code: 404)
+  end
+end
+```
+
+:::
+
+```sh
+curl -X PATCH localhost:3000/users/1 -H 'Content-Type: application/json' -d '{"name":" Ada L. "}'
+# {"id":1,"name":"Ada L.","bio":"Hi"}
+
+curl -X PATCH localhost:3000/users/1 -H 'Content-Type: application/json' -d '{"bio":null}'
+# {"id":1,"name":"Ada L.","bio":null}
+
+curl -X PATCH localhost:3000/users/1 -H 'Content-Type: application/json' -d '{}'
+# {"errors":[{"source":"request","path":[],"code":"nothing_to_change","params":{}}]}
+```
+
+### Book between two dates
+
+There's no date type. Take a `String`, and let a rule check that it's a date:
+
+::: code-group
+
+```crystal [src/contracts/bookings/create_booking_contract.cr]
+class Bookings::CreateBookingContract < RequestValidation::Contract
+  schema do
+    required :check_in, String
+    required :check_out, String
+  end
+
+  rule :check_in, :check_out do |check_in, check_out, errors|
+    first = date?(check_in)
+    last = date?(check_out)
+    errors.add(:check_in, :invalid_date) unless first
+    errors.add(:check_out, :invalid_date) unless last
+    errors.add(:check_out, :not_after_check_in) if first && last && last <= first
+  end
+
+  # A date such as 2027-01-31, or nil.
+  private def date?(text : String) : Time?
+    Time.parse_utc(text, "%F") if text.matches?(/\A\d{4}-\d{2}-\d{2}\z/)
+  rescue Time::Format::Error | ArgumentError
+    nil
+  end
+end
+```
+
+```crystal [src/actions/bookings.cr]
+post "/bookings", :create_booking do
+  input = validate(CreateBookingContract)
+  check_in = Time.parse_utc(input.check_in, "%F")   # can't fail: the rule parsed it
+  check_out = Time.parse_utc(input.check_out, "%F")
+  booking = store.create_booking(check_in: check_in, check_out: check_out)
+  render_json({id: booking.id, nights: (check_out - check_in).days}, status_code: 201)
+end
+```
+
+:::
+
+```sh
+curl localhost:3000/bookings -H 'Content-Type: application/json' \
+  -d '{"check_in":"2027-01-30","check_out":"2027-02-02"}'
+# {"id":1,"nights":3}
+
+curl localhost:3000/bookings -H 'Content-Type: application/json' \
+  -d '{"check_in":"2027-02-30","check_out":"2027-02-02"}'
+# {"errors":[{"source":"request","path":["check_in"],"code":"invalid_date","params":{}}]}
+
+curl localhost:3000/bookings -H 'Content-Type: application/json' \
+  -d '{"check_in":"2027-02-02","check_out":"2027-01-30"}'
+# {"errors":[{"source":"request","path":["check_out"],"code":"not_after_check_in","params":{}}]}
+```
 
 ## Error responses
 
