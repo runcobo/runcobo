@@ -62,19 +62,20 @@ module Runcobo
       macro {{method.id}}(url, &block)
         \{% if @def %} # a helper of the action that has the same name
           self.{{method.id}}(\{{url}}) \{{block}}
+        \{% elsif block %}
+          \{% url.raise "{{method.id}} #{url} in #{@type} needs a name for its action: {{method.id}} #{url}, :show_item do" %}
         \{% else %}
-          \{% message = "{{method.id}} #{url} in #{@type} needs a name for its action: {{method.id}} #{url}, :show_item do. An action written as a class needs call do instead" %}
-          \{% url.raise message if block %}
-          \{% ::Runcobo::Action::NAMELESS_ROUTES << {@type, url, message} %}
-          self.route {{method.id.stringify.upcase}}, \{{url}}
+          route {{method.id.stringify.upcase}}, \{{url}}
         \{% end %}
       end
     {% end %}
 
+    # Marks the class, so that `Runcobo::Action#call` can tell when its own is missing.
     # :nodoc:
     macro route(method, url)
-      {% unless @def %} # a helper of the action that has the same name
-        {% ::Runcobo::Action::NAMELESS_ROUTES << {@type, url, "route #{method}, #{url} in #{@type} needs call do"} %}
+      {% unless @def || @type.has_constant?(:ROUTED) %}
+        # :nodoc:
+        ROUTED = {{"#{method.id} #{url} (#{url.filename.id}:#{url.line_number})"}}
       {% end %}
       self.route({{method}}, {{url}})
     end

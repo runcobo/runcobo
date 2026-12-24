@@ -9,3 +9,6 @@ end
 class FixtureGroup::ShowItem < FixtureGroup
   get "/items/:id"
 end
+
+context = HTTP::Server::Context.new(HTTP::Request.new("GET", "/"), HTTP::Server::Response.new(IO::Memory.new))
+Runcobo::RouteHandler.new.call(context)

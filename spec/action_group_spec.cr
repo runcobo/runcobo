@@ -255,20 +255,13 @@ describe "actions in one class" do
   end
 end
 
-private def compile_fixture(name : String) : String
-  output = IO::Memory.new
-  result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/action_group/#{name}.cr"], output: output, error: output)
-  result.success?.should be_false
-  output.to_s
-end
-
 describe "actions in one class, compile-time checks" do
   {
     "undefined_method"           => "In spec/fixtures/action_group/undefined_method.cr:6:18",
-    "route_only"                 => "get \"/items\" in FixtureGroup needs a name for its action",
+    "route_only"                 => "route_only.cr:4) in FixtureGroup needs a name and a block, or a call do in its class",
     "missing_name"               => "get \"/items/:id\" in FixtureGroup needs a name for its action",
-    "missing_call"               => "get \"/items/:id\" in FixtureGroup::ShowItem needs a name for its action: get \"/items/:id\", :show_item do. An action written as a class needs call do instead",
-    "missing_call_custom_method" => "route \"LINK\", \"/items\" in FixtureGroup needs call do",
+    "missing_call"               => "missing_call.cr:10) in FixtureGroup::ShowItem needs a name and a block, or a call do in its class",
+    "missing_call_custom_method" => "missing_call_custom_method.cr:4) in FixtureGroup needs a name and a block, or a call do in its class",
     "filter_below"               => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
     "rate_limit_below"           => "rate_limit must be written above the actions of FixtureGroup",
     "same_limit_name"            => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
@@ -277,12 +270,10 @@ describe "actions in one class, compile-time checks" do
     "unknown_skip"               => "skip authenticate: no such filter is declared on FixtureGroup::ShowItem",
   }.each do |fixture, message|
     it "rejects #{fixture}" do
-      compile_fixture(fixture).should contain(message)
+      output = IO::Memory.new
+      result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/action_group/#{fixture}.cr"], output: output, error: output)
+      result.success?.should be_false
+      output.to_s.should contain(message)
     end
-  end
-
-  it "points at the route that has no action" do
-    compile_fixture("route_only").should contain("In spec/fixtures/action_group/route_only.cr:4:7")
-    compile_fixture("missing_call").should contain("In spec/fixtures/action_group/missing_call.cr:10:7")
   end
 end

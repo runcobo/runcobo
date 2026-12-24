@@ -17,9 +17,6 @@ module Runcobo
     TREE = ::Radix::Tree(self.class).new
     # Route table
     ROUTES = [] of Runcobo::Route
-    # Routes without a name, checked below: {class, URL, error message}
-    # :nodoc:
-    NAMELESS_ROUTES = [] of Crystal::Macros::TupleLiteral
     extend Runcobo::Router
     include Runcobo::Redirector
     include Runcobo::Render
@@ -34,17 +31,10 @@ module Runcobo
     # `Posts`, keeps this one and never runs it, because it has no route.
     # :nodoc:
     def call
-      raise "#{self.class} has no call"
-    end
-
-    # A route without a name needs a `call` in its class, or in one it inherits from.
-    macro finished
-      {% for route in NAMELESS_ROUTES %}
-        {% classes = [route[0]] + route[0].ancestors.select { |type| type < @type } %}
-        {% unless classes.any? { |type| type.methods.any? { |method| method.name.stringify == "call" } } %}
-          {% route[1].raise route[2] %}
-        {% end %}
+      {% if @type.has_constant?(:ROUTED) %}
+        {% raise "#{@type.constant(:ROUTED).id} in #{@type} needs a name and a block, or a call do in its class" %}
       {% end %}
+      raise "#{self.class} has no call"
     end
 
     property context : HTTP::Server::Context
