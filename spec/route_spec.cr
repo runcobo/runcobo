@@ -15,6 +15,17 @@ class EightKindsRouterSpec < BaseAction
   end
 end
 
+class ComputedRoutesSpec < BaseAction
+  get "/computed/never" if ENV["RUNCOBO_NEVER_SET"]?
+  get "/computed/always" unless ENV["RUNCOBO_NEVER_SET"]?
+  %w(one two).each { |name| get "/computed/#{name}" }
+  %w(LINK UNLINK).each { |method| route method, "/computed" }
+
+  call do
+    render_plain "#{request.method} #{request.path}"
+  end
+end
+
 class DecodedNameRouteContract < RequestValidation::Contract
   schema do
     required :name, String
@@ -43,6 +54,12 @@ describe "Route" do
     client.patch("/patch/example").body.should eq "/patch/example"
     client.exec("LINK", "/link/example").body.should eq "/link/example"
     client.head("/head/example").body.should eq "" # HEAD request always returns blank response
+  end
+
+  it "adds routes in a condition or a loop" do
+    client.get("/computed/never").status_code.should eq(404)
+    %w(always one two).each { |name| client.get("/computed/#{name}").body.should eq("GET /computed/#{name}") }
+    %w(LINK UNLINK).each { |method| client.exec(method, "/computed").body.should eq("#{method} /computed") }
   end
 
   it "decodes each route parameter after matching the raw path" do

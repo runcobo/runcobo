@@ -28,12 +28,9 @@ module Runcobo
     include Runcobo::ActionGroup
 
     # Replaced by an action's `call do`. A class that only holds actions, such as
-    # `Posts`, keeps this one and never runs it, because it has no route.
+    # `Posts`, keeps this one and never runs it: `route` takes no class without its own.
     # :nodoc:
     def call
-      {% if @type.has_constant?(:ROUTED) %}
-        {% raise "#{@type.constant(:ROUTED).id} in #{@type} needs a name and a block, or a call do in its class" %}
-      {% end %}
       raise "#{self.class} has no call"
     end
 

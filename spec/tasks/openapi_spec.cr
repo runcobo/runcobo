@@ -499,6 +499,17 @@ describe "cobo openapi" do
     end
   end
 
+  it "documents no route that has no action" do
+    Runcobo::Tasks.temporary_directory("openapi-nameless-") do |root|
+      OpenAPITaskSpec.project(root)
+      File.write(root / "src/actions/health.cr", "class Health < BaseAction\n  get \"/up\"\nend\n")
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should_not eq(0)
+      result.error.should contain("Health has a route but no action")
+      File.exists?(root / "swagger/openapi.json").should be_false
+    end
+  end
+
   it "fails with the file, line and a fix when declarations disagree with the code" do
     Runcobo::Tasks.temporary_directory("openapi-broken-") do |root|
       OpenAPITaskSpec.project(root)

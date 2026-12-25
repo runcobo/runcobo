@@ -16,6 +16,13 @@ module Runcobo
     # end
     # ```
     def route(method : String, url : String)
+      {%
+        action = @type.instance
+        owner = ([action] + action.ancestors).find(&.methods.any?(&.name.==("call")))
+        if action.abstract? || owner == Runcobo::Action
+          raise "#{action} has a route but no action: give the route a name and a block, or write call do in the class"
+        end
+      %}
       raise "URL must start with /" unless url.starts_with?("/")
       add_route(method, url, self)
     end

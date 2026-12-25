@@ -69,15 +69,5 @@ module Runcobo
         \{% end %}
       end
     {% end %}
-
-    # Marks the class, so that `Runcobo::Action#call` can tell when its own is missing.
-    # :nodoc:
-    macro route(method, url)
-      {% unless @def || @type.has_constant?(:ROUTED) %}
-        # :nodoc:
-        ROUTED = {{"#{method.id} #{url} (#{url.filename.id}:#{url.line_number})"}}
-      {% end %}
-      self.route({{method}}, {{url}})
-    end
   end
 end

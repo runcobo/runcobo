@@ -88,6 +88,10 @@ CR
       failed.exit_code.should_not eq(0)
       failed.error.should contain("UndefinedRouteFixtureConstant")
       Dir.glob((root / ".cobo-routes-*.cr").to_s).should be_empty
+      File.write(root / "src/app.cr", "require \"runcobo\"\n\nclass Health < BaseAction\n  get \"/up\"\nend\n")
+      nameless = TaskSpec.route_command(root)
+      nameless.exit_code.should_not eq(0)
+      nameless.error.should contain("Health has a route but no action")
       invalid = TaskSpec.route_command(root, ["extra"])
       invalid.exit_code.should_not eq(0)
       Dir.glob((root / ".cobo-routes-*.cr").to_s).should be_empty

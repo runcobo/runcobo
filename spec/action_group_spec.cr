@@ -255,25 +255,39 @@ describe "actions in one class" do
   end
 end
 
+private def compile_fixture(name : String) : String
+  output = IO::Memory.new
+  result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/action_group/#{name}.cr"], output: output, error: output)
+  result.success?.should be_false
+  output.to_s
+end
+
 describe "actions in one class, compile-time checks" do
   {
-    "undefined_method"           => "In spec/fixtures/action_group/undefined_method.cr:6:18",
-    "route_only"                 => "route_only.cr:4) in FixtureGroup needs a name and a block, or a call do in its class",
-    "missing_name"               => "get \"/items/:id\" in FixtureGroup needs a name for its action",
-    "missing_call"               => "missing_call.cr:10) in FixtureGroup::ShowItem needs a name and a block, or a call do in its class",
-    "missing_call_custom_method" => "missing_call_custom_method.cr:4) in FixtureGroup needs a name and a block, or a call do in its class",
-    "filter_below"               => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
-    "rate_limit_below"           => "rate_limit must be written above the actions of FixtureGroup",
-    "same_limit_name"            => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
-    "same_name"                  => "FixtureGroup already has ShowItem; give each action a different name",
-    "unknown_openapi"            => "openapi :shwo_item: FixtureGroup has no action named shwo_item above this line",
-    "unknown_skip"               => "skip authenticate: no such filter is declared on FixtureGroup::ShowItem",
+    "undefined_method" => "In spec/fixtures/action_group/undefined_method.cr:6:18",
+    "missing_name"     => "get \"/items/:id\" in FixtureGroup needs a name for its action",
+    "filter_below"     => "before authenticate must be written above the actions of FixtureGroup; FixtureGroup::ShowItem would not get it",
+    "rate_limit_below" => "rate_limit must be written above the actions of FixtureGroup",
+    "same_limit_name"  => "rate_limit: FixtureGroup::ShowItem already has a limit named default",
+    "same_name"        => "FixtureGroup already has ShowItem; give each action a different name",
+    "unknown_openapi"  => "openapi :shwo_item: FixtureGroup has no action named shwo_item above this line",
+    "unknown_skip"     => "skip authenticate: no such filter is declared on FixtureGroup::ShowItem",
   }.each do |fixture, message|
     it "rejects #{fixture}" do
-      output = IO::Memory.new
-      result = Process.run("crystal", ["build", "--no-codegen", "--no-color", "spec/fixtures/action_group/#{fixture}.cr"], output: output, error: output)
-      result.success?.should be_false
-      output.to_s.should contain(message)
+      compile_fixture(fixture).should contain(message)
+    end
+  end
+
+  {
+    "route_only"                 => {"4:3", "FixtureGroup"},
+    "route_in_abstract_class"    => {"4:3", "FixtureGroup"},
+    "missing_call"               => {"10:3", "FixtureGroup::ShowItem"},
+    "missing_call_custom_method" => {"4:3", "FixtureGroup"},
+  }.each do |fixture, (position, action)|
+    it "rejects #{fixture} and points at the route" do
+      output = compile_fixture(fixture)
+      output.should contain("In spec/fixtures/action_group/#{fixture}.cr:#{position}")
+      output.should contain("#{action} has a route but no action")
     end
   end
 end
