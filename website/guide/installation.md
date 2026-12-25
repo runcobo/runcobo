@@ -64,7 +64,7 @@ bin/cobo dev
 ```
 
 ```text
-... INFO - runcobo: Runcobo 3.7.0 (development) is listening on http://localhost:3000
+... INFO - runcobo: Runcobo 3.7.1 (development) is listening on http://localhost:3000
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Until you write a `get "/"` endpoint, you'll see this page, in development only:
