@@ -1,4 +1,4 @@
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts", :list_posts do
     input = validate(ListPostsContract)
     pagination = Runcobo::Pagination.new(input.page, input.per_page)

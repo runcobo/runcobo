@@ -45,7 +45,7 @@ module AppLayoutSpec
         end
         CRYSTAL
       write(root, "src/actions/posts.cr", <<-CRYSTAL)
-        abstract class Posts < BaseAction
+        class Posts < BaseAction
           before mark
 
           get "/posts/:id", :show_post do

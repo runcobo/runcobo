@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The class of an area is a plain class, `class Posts < Blog::BaseAction`, without
+  `abstract`. A route that no action answers is still a compile error.
+
 ## 3.7.0 - 2026-12-23
 
 ### Added

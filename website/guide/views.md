@@ -176,7 +176,7 @@ abstract class Blog::BaseAction < ::BaseAction
   layout "api"
 end
 
-abstract class Feeds < Blog::BaseAction
+class Feeds < Blog::BaseAction
   layout nil   # none here
 end
 ```

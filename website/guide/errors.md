@@ -36,7 +36,7 @@ Where you can, let the query say it. The blog's `CreateComment` inserts only if 
 To refuse an email address that's already there, let the unique index decide, and rescue its error in the action:
 
 ```crystal [src/actions/subscribers.cr]
-abstract class Subscribers < Blog::BaseAction
+class Subscribers < Blog::BaseAction
   post "/subscribers", :create_subscriber do
     input = validate(CreateSubscriberContract)
     subscriber = store.create_subscriber(email: input.email)

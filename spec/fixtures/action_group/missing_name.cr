@@ -1,6 +1,6 @@
 require "../../../src/runcobo"
 
-abstract class FixtureGroup < BaseAction
+class FixtureGroup < BaseAction
   get "/items/:id" do
     render
   end

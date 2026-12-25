@@ -27,7 +27,12 @@ module Runcobo
     include Runcobo::RateLimiting
     include Runcobo::ActionGroup
 
-    abstract def call
+    # Replaced by an action's `call do`. A class that only holds actions, such as
+    # `Posts`, keeps this one and never runs it: `route` takes no class without its own.
+    # :nodoc:
+    def call
+      raise "#{self.class} has no call"
+    end
 
     property context : HTTP::Server::Context
     property request : HTTP::Request

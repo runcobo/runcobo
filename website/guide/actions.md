@@ -7,7 +7,7 @@ description: Write endpoints as actions — a route, a name and a block — and 
 An **action** handles one endpoint. You write it as a route, a name and a block, inside the class of its [area](/guide/project-structure):
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
@@ -21,7 +21,7 @@ end
 
 Most actions have the same three parts: read the input with [`validate`](/guide/contracts), do the work, and send a response with [`render`](/guide/views) or one of the [other render methods](/guide/responses).
 
-The class is `abstract` because it holds actions and isn't one itself. The name must be unique in its class, and [leads to the contract and the template](/guide/project-structure#how-names-connect-files).
+The name must be unique in its class, and [leads to the contract and the template](/guide/project-structure#how-names-connect-files).
 
 ## What you can use in the block
 

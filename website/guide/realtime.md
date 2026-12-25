@@ -55,7 +55,7 @@ Each client takes a connection and a fiber, which is cheap. A database connectio
 ## WebSockets
 
 ```crystal [src/actions/chat.cr]
-abstract class Chat < Blog::BaseAction
+class Chat < Blog::BaseAction
   ws "/chat/:room", :join_room, before: authenticate do
     input = validate(JoinRoomContract)
     websocket do |socket|

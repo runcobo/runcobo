@@ -37,7 +37,7 @@ Open [http://localhost:3000](http://localhost:3000). A welcome page means it wor
 Create a file for everything about notes:
 
 ```crystal [src/actions/notes.cr]
-abstract class Notes < Notebook::BaseAction
+class Notes < Notebook::BaseAction
   get "/notes", :list_notes do
     render_json({notes: ["Buy milk", "Call Ada"]})
   end
@@ -69,7 +69,7 @@ end
 Then use it. Replace `notes.cr` with:
 
 ```crystal [src/actions/notes.cr]
-abstract class Notes < Notebook::BaseAction
+class Notes < Notebook::BaseAction
   record Note, id : Int64, title : String, body : String?
   NOTES = [] of Note   # in memory, so a restart clears it
 

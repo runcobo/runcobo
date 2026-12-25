@@ -7,7 +7,7 @@ description: Run code before and after an action — protect one endpoint or a w
 A filter is a method that runs before or after an action. Name it on the actions that need it:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     # anyone
   end
@@ -44,7 +44,7 @@ The action doesn't run, and neither do the remaining filters. Any other return v
 Written at the top of a class, a filter runs for every action in it:
 
 ```crystal [src/actions/accounts.cr]
-abstract class Accounts < Blog::BaseAction
+class Accounts < Blog::BaseAction
   before authenticate
   after record_view
 
@@ -87,7 +87,7 @@ Then the block runs, then `after` filters.
 Here, a request with a wrong token is refused in step 2 and never reaches the limit in step 3. **Failed attempts aren't counted**, so nothing slows down someone guessing tokens:
 
 ```crystal
-abstract class Accounts < Blog::BaseAction
+class Accounts < Blog::BaseAction
   before authenticate
 
   post "/account/password", :change_password, rate_limit: {to: 10, within: 1.minute} do

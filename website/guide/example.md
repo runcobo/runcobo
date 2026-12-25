@@ -139,7 +139,7 @@ end
 Now the endpoints:
 
 ```crystal [src/actions/posts.cr]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   get "/posts/:id", :show_post do
     input = validate(ShowPostContract)
     if post = store.get_post?(id: input.id)
@@ -285,7 +285,7 @@ end
 ```
 
 ```crystal [src/actions/comments.cr]
-abstract class Comments < Blog::BaseAction
+class Comments < Blog::BaseAction
   # Anyone can comment; only the admin token can change posts.
   post "/posts/:post_id/comments", :create_comment do
     input = validate(CreateCommentContract)
@@ -473,7 +473,7 @@ LIMIT sqlc.arg(row_limit);
 Run `bin/cobo generate`, then render it with [Water](/guide/views#water), which writes HTML in Crystal:
 
 ```crystal [src/actions/home.cr]
-abstract class Home < Blog::BaseAction
+class Home < Blog::BaseAction
   get "/", :show_home do
     posts = store.list_recent_posts_with_comment_counts(row_limit: 20)
     render engine: :water, layout: "application"

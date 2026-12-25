@@ -15,7 +15,7 @@ PostResponse create(@Valid @RequestBody CreatePostRequest req) {
 ```
 
 ```crystal [Runcobo]
-abstract class Posts < Blog::BaseAction
+class Posts < Blog::BaseAction
   post "/posts", :create_post do
     input = validate(CreatePostContract)   # invalid input gets a 422 here
     post = store.create_post(title: input.title, body: input.body)

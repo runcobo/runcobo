@@ -450,7 +450,7 @@ describe "cobo openapi" do
       OpenAPITaskSpec.project(root)
       group = root / "src/actions/albums.cr"
       File.write(group, <<-CRYSTAL)
-        abstract class Albums < BaseAction
+        class Albums < BaseAction
           post "/albums", :create_album do
             validate(AlbumContract, strict: true)
             upload("cover")
@@ -496,6 +496,17 @@ describe "cobo openapi" do
       result.exit_code.should_not eq(0)
       result.error.should contain(%(src/actions/albums.cr:16: upload("back") has no file declaration; add file :back))
       result.error.should_not contain(%(upload("cover")))
+    end
+  end
+
+  it "documents no route that has no action" do
+    Runcobo::Tasks.temporary_directory("openapi-nameless-") do |root|
+      OpenAPITaskSpec.project(root)
+      File.write(root / "src/actions/health.cr", "class Health < BaseAction\n  get \"/up\"\nend\n")
+      result = OpenAPITaskSpec.cobo(root, ["openapi"])
+      result.exit_code.should_not eq(0)
+      result.error.should contain("Health has a route but no action")
+      File.exists?(root / "swagger/openapi.json").should be_false
     end
   end
 
